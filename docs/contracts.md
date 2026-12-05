@@ -314,7 +314,7 @@ Where a course's lecture files come from. A course has zero or more sources; eac
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | uuid | Created by the app |
+| `id` | uuid | Created by the app. A course's **first source** has a fixed id: uuid v5 of the course id (as lowercase text) in namespace `6f0b3d2a-6c64-4b8e-9a51-0c6e1d4b7f10`, Postgres `course_first_source_id(course_id)`. The migration backfills it that way, and a device that finds a course without a source (e.g. made by an older build) creates that same row, so two devices never create two sources for one course. Further sources get random ids |
 | `course_id` | uuid | |
 | `kind` | enum | `folder` \| `moodle` |
 | `name` | string | Shown to the user, e.g. "Teams: Linear Algebra - Documents" or "Moodle: Algebră liniară" |
