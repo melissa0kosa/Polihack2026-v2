@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/flashcard.dart';
+import '../../flashcards/widgets/flourish.dart';
 import '../../shell/study_pattern.dart';
 import '../data/today_session.dart';
 import 'section_card.dart';
@@ -214,6 +215,8 @@ class _Face extends StatelessWidget {
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
+            Center(child: Flourish(color: p.muted)),
+            const SizedBox(height: 6),
             Text(label, style: theme.textTheme.labelSmall),
             Expanded(
               child: Align(
@@ -231,6 +234,7 @@ class _Face extends StatelessWidget {
                 ),
               ),
             ),
+            Center(child: Flourish(color: p.muted, upsideDown: true)),
           ],
         ),
       ),
