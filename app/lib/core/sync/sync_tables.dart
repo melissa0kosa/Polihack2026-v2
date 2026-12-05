@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../db/database.dart';
+import '../db/study_preferences_repository.dart';
 
 /// Converts local rows to and from the JSON Supabase sends and accepts (contracts §1):
 /// timestamps as ISO 8601 UTC strings, numbers as numbers, and jsonb values (arrays and objects)
@@ -45,6 +46,7 @@ class SyncTable {
     this.remoteOwned = const {},
     this.remoteOwnedValues = const {},
     this.localRequestValues = const {},
+    this.beforePush,
   });
 
   /// Table name, the same locally and in Supabase.
@@ -89,6 +91,10 @@ class SyncTable {
   /// reach the server even though the server still says `failed` or `ready` (#100). A stale
   /// `queued` still loses.
   final Map<String, Set<Object?>> localRequestValues;
+
+  /// Runs before this table's dirty rows are read for a push, e.g. to fold rows the server
+  /// would reject into one it accepts (`study_preferences`, #247).
+  final Future<void> Function(AppDatabase db)? beforePush;
 
   /// Turns a local row into the JSON pushed to Supabase.
   Map<String, Object?> toRemote(DataClass row) {
@@ -215,5 +221,7 @@ final List<SyncTable> syncTables = [
     table: (db) => db.studyPreferences,
     fromJson: StudyPreferencesRow.fromJson,
     jsonColumns: const {'rest_days'},
+    // One live row per user on the server (#247).
+    beforePush: StudyPreferencesRepository.mergeDuplicates,
   ),
 ];
