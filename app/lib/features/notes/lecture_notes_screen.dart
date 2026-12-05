@@ -79,7 +79,7 @@ class LectureNotesScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
-                onPressed: () => context.go(
+                onPressed: () => context.push(
                   '/courses/${Uri.encodeComponent(courseId)}'
                   '/lectures/${Uri.encodeComponent(lectureId)}/quiz',
                 ),
@@ -92,7 +92,7 @@ class LectureNotesScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
-                onPressed: () => context.go(
+                onPressed: () => context.push(
                   '/courses/${Uri.encodeComponent(courseId)}/chat'
                   '?lecture=${Uri.encodeComponent(lectureId)}',
                 ),

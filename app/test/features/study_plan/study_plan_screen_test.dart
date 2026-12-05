@@ -213,6 +213,12 @@ void main() {
     await tester.tap(find.byTooltip('Open').first);
     await settle(tester);
     expect(find.byType(LectureNotesScreen), findsOneWidget);
+
+    // Back returns to the plan, not to Courses (#240).
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(find.byType(LectureNotesScreen), findsNothing);
+    expect(find.text('Exam day. Good luck!'), findsOneWidget);
   });
 
   testWidgets('warns when the material does not fit', (tester) async {
