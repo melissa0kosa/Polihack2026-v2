@@ -23,6 +23,10 @@ abstract interface class ProcessedLectureSink {
 
   /// Processing failed; [error.code] is a contract error code (§3.6).
   Future<void> lectureFailed(String lectureId, WorkerException error);
+
+  /// The worker found the same content in lecture [duplicateOf] and generated nothing
+  /// (contracts §2.3): this lecture's files move to that one and this lecture goes away.
+  Future<void> lectureDuplicate(String lectureId, String duplicateOf);
 }
 
 /// Uploads a lecture file, follows the job and hands the results to a sink.
@@ -79,6 +83,15 @@ class LectureProcessor {
       await for (final job in client.watchJob(jobId, interval: pollInterval)) {
         last = job;
         if (!job.isFinished) await sink.lectureProgress(lectureId, job);
+      }
+      if (last?.status == WorkerJobStatus.duplicate) {
+        final original = last!.duplicateOf;
+        if (original == null || original == lectureId) {
+          await sink.lectureFailed(lectureId, _unexpected);
+          return false;
+        }
+        await sink.lectureDuplicate(lectureId, original);
+        return true;
       }
       if (last == null || last.status == WorkerJobStatus.failed) {
         await sink.lectureFailed(

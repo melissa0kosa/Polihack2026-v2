@@ -209,6 +209,10 @@ class RecordingSink implements ProcessedLectureSink {
     events.add('failed ${error.code}');
     failure = error;
   }
+
+  @override
+  Future<void> lectureDuplicate(String lectureId, String duplicateOf) async =>
+      events.add('duplicate of $duplicateOf');
 }
 
 void main() {
@@ -241,6 +245,34 @@ void main() {
       expect(metadata['lecture_id'], lectureId);
       expect(metadata['order_index'], 4);
       expect(metadata['source_language'], 'auto');
+      expect(
+        metadata.containsKey('compare_lecture_ids'),
+        isFalse,
+        reason: 'omitted when there is nothing to compare (#140)',
+      );
+    });
+
+    test('compare_lecture_ids are sent, at most 200 (#140)', () {
+      final ids = [for (var i = 0; i < 250; i++) 'l$i'];
+      final json = UploadMetadata(
+        lectureId: lectureId,
+        courseId: 'c1',
+        title: 't',
+        orderIndex: 0,
+        outputLanguage: 'en',
+        compareLectureIds: ids,
+      ).toJson();
+      expect(json['compare_lecture_ids'], ids.take(200).toList());
+    });
+
+    test('a duplicate job is finished and names the original (#140)', () {
+      final parsed = WorkerJob.fromJson({
+        ...job('duplicate'),
+        'duplicate_of': 'l-original',
+      });
+      expect(parsed.status, WorkerJobStatus.duplicate);
+      expect(parsed.duplicateOf, 'l-original');
+      expect(parsed.isFinished, isTrue);
     });
 
     test('unsupported files are rejected before uploading', () async {
@@ -629,6 +661,49 @@ void main() {
       expect(sink.quiz, hasLength(1));
       expect(sink.flashcards, hasLength(1));
     });
+
+    test('a duplicate job ends in lectureDuplicate, without fetching results (#140)', () async {
+      final worker = happyWorker(
+        jobStates: [
+          job('processing', stage: 'extracting'),
+          {...job('duplicate'), 'duplicate_of': 'l-original'},
+        ],
+      );
+      final sink = RecordingSink();
+      final ok = await LectureProcessor(
+        client: clientFor(worker),
+        sink: sink,
+        pollInterval: Duration.zero,
+      ).process(filePath: pdf.path, fileName: 'lecture.pdf', metadata: meta());
+
+      expect(ok, isTrue);
+      expect(sink.events.last, 'duplicate of l-original');
+      expect(sink.events, isNot(contains('ready')));
+      expect(
+        worker.requests.where((r) => r.uri.path.endsWith('/notes')),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a duplicate without duplicate_of is an unreadable response',
+      () async {
+        final worker = happyWorker(jobStates: [job('duplicate')]);
+        final sink = RecordingSink();
+        final ok =
+            await LectureProcessor(
+              client: clientFor(worker),
+              sink: sink,
+              pollInterval: Duration.zero,
+            ).process(
+              filePath: pdf.path,
+              fileName: 'lecture.pdf',
+              metadata: meta(),
+            );
+        expect(ok, isFalse);
+        expect(sink.events.last, 'failed invalid_response');
+      },
+    );
 
     test('a failed job ends in lectureFailed with its code', () async {
       final worker = happyWorker(

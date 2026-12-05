@@ -1,7 +1,7 @@
 import '../models/enum_parsing.dart';
 
 /// Status of a worker job (contracts §3.3, `GET /v1/jobs/{job_id}`).
-enum WorkerJobStatus { queued, processing, ready, failed }
+enum WorkerJobStatus { queued, processing, ready, failed, duplicate }
 
 /// Processing stage of a worker job.
 enum WorkerJobStage {
@@ -84,6 +84,7 @@ class WorkerJob {
     required this.stage,
     required this.progress,
     this.error,
+    this.duplicateOf,
   });
 
   factory WorkerJob.fromJson(Map<String, Object?> json) {
@@ -99,6 +100,7 @@ class WorkerJob {
       stage: _parseStage(json['stage']),
       progress: ((json['progress'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
       error: error is Map ? WorkerException.fromErrorJson(error) : null,
+      duplicateOf: json['duplicate_of'] as String?,
     );
   }
 
@@ -113,8 +115,14 @@ class WorkerJob {
   /// Set when [status] is [WorkerJobStatus.failed].
   final WorkerException? error;
 
+  /// Set when [status] is [WorkerJobStatus.duplicate]: the lecture with the same content
+  /// (contracts §3.3). Nothing was generated for this one.
+  final String? duplicateOf;
+
   bool get isFinished =>
-      status == WorkerJobStatus.ready || status == WorkerJobStatus.failed;
+      status == WorkerJobStatus.ready ||
+      status == WorkerJobStatus.failed ||
+      status == WorkerJobStatus.duplicate;
 }
 
 WorkerJobStage _parseStage(Object? value) => switch (value) {
@@ -170,7 +178,11 @@ class UploadMetadata {
     required this.orderIndex,
     required this.outputLanguage,
     this.sourceLanguage = 'auto',
+    this.compareLectureIds = const [],
   });
+
+  /// At most this many `compare_lecture_ids` are sent (contracts §3.3).
+  static const maxCompareLectureIds = 200;
 
   final String lectureId;
   final String courseId;
@@ -181,6 +193,10 @@ class UploadMetadata {
   /// BCP-47 code, or `auto` to let the worker detect it.
   final String sourceLanguage;
 
+  /// The course's other ready lectures: the worker checks the new file against them before
+  /// any AI call and reports `duplicate` when it has the same content (#140).
+  final List<String> compareLectureIds;
+
   Map<String, Object?> toJson() => {
     'lecture_id': lectureId,
     'course_id': courseId,
@@ -188,5 +204,9 @@ class UploadMetadata {
     'order_index': orderIndex,
     'output_language': outputLanguage,
     'source_language': sourceLanguage,
+    if (compareLectureIds.isNotEmpty)
+      'compare_lecture_ids': compareLectureIds
+          .take(maxCompareLectureIds)
+          .toList(),
   };
 }

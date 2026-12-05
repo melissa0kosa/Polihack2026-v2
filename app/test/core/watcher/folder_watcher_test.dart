@@ -279,7 +279,44 @@ void main() {
       events[algo]!.add(write(algo, 'L1 (1).pdf', 'same').path);
       await settle();
       expect(await lectures(), hasLength(1));
+      // The copy is recorded on the same lecture (contracts §2.2, #140).
+      final files = await db.select(db.sourceFiles).get();
+      expect(
+        files.map((f) => f.fileName),
+        unorderedEquals(['L1.pdf', 'L1 (1).pdf']),
+      );
+      expect(files.map((f) => f.lectureId).toSet(), hasLength(1));
+      // A rescan does not add it again.
+      events[algo]!.add('$algo${Platform.pathSeparator}L1 (1).pdf');
+      await settle();
+      expect(await db.select(db.sourceFiles).get(), hasLength(2));
     });
+
+    test(
+      'a moved copy updates its own record, not a third one (#140)',
+      () async {
+        final algo = dir('Algorithms');
+        write(algo, 'L1.pdf', 'same');
+        await watcher.start();
+        await watcher.addFolder(algo);
+        await settle();
+        final copy = write(algo, 'L1 (1).pdf', 'same');
+        events[algo]!.add(copy.path);
+        await settle();
+        final moved = copy.renameSync(
+          '$algo${Platform.pathSeparator}Heaps.pdf',
+        );
+        events[algo]!.add(moved.path);
+        await settle();
+
+        final files = await db.select(db.sourceFiles).get();
+        expect(
+          files.map((f) => f.fileName),
+          unorderedEquals(['L1.pdf', 'Heaps.pdf']),
+        );
+        expect(await lectures(), hasLength(1));
+      },
+    );
 
     test('a renamed file keeps its lecture and gets the new path', () async {
       final algo = dir('Algorithms');

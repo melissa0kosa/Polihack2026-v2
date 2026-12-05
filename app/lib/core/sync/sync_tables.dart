@@ -158,6 +158,7 @@ final List<SyncTable> syncTables = [
     fromJson: SourceFileRow.fromJson,
     localOnly: const {'local_path'},
     omitWhenNull: const {'course_source_id'},
+    beforePush: CourseSourcesRepository.linkFiles,
   ),
   SyncTable(
     name: 'lectures',

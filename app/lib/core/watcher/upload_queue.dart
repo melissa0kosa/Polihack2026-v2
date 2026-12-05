@@ -401,6 +401,30 @@ class LectureUploadQueue {
     return byLecture;
   }
 
+  /// `course|name without extension` of every lecture being uploaded or processed now.
+  Future<Set<String>> _busyNames() async {
+    final busy =
+        await (_db.select(_db.lectures)..where(
+              (l) =>
+                  l.deletedAt.isNull() &
+                  (l.status.isIn(const ['queued', 'processing']) |
+                      l.id.isIn(_active)),
+            ))
+            .get();
+    final files = await _filesOf([for (final l in busy) l.id]);
+    return {
+      for (final lecture in busy)
+        for (final file in files[lecture.id] ?? const <SourceFileRow>[])
+          _sameNameKey(lecture.courseId, file.fileName),
+    };
+  }
+
+  static String _sameNameKey(String courseId, String fileName) {
+    final name = fileName.trim().toLowerCase();
+    final dot = name.lastIndexOf('.');
+    return '$courseId|${dot > 0 ? name.substring(0, dot) : name}';
+  }
+
   /// The file to upload [lecture] from: a local copy (its own source file first), else one in
   /// the cloud when [_cloudCopy] is set and the lecture has been quiet for [cloudGrace].
   ({SourceFileRow file, bool fromCloud})? _fileFor(
@@ -469,6 +493,7 @@ class LectureUploadQueue {
       return rank[x]!.compareTo(rank[y]!);
     });
     final files = await _filesOf(rank.keys);
+    final busy = await _busyNames();
     final result =
         <({LectureRow lecture, SourceFileRow file, bool fromCloud})>[];
     for (final row in rows) {
@@ -487,6 +512,10 @@ class LectureUploadQueue {
       // upload here.
       final source = _fileFor(lecture, files[lecture.id] ?? const []);
       if (source == null) continue;
+      // `Curs 3.pptx` waits while `Curs 3.pdf` of the same course is being processed, so the
+      // worker can compare it with the finished one (contracts §2.2).
+      final name = _sameNameKey(lecture.courseId, source.file.fileName);
+      if (!busy.add(name)) continue;
       result.add((
         lecture: lecture,
         file: source.file,
@@ -540,12 +569,33 @@ class LectureUploadQueue {
           title: lecture.title,
           orderIndex: lecture.orderIndex,
           outputLanguage: lecture.outputLanguage,
+          compareLectureIds: await _compareWith(lecture),
         ),
       );
     } finally {
       _active.remove(lecture.id);
       kick();
     }
+  }
+
+  /// The course's other live, ready lectures, for the worker's duplicate check (contracts
+  /// §3.3). Lectures still in progress are not compared: the same-name rule in [_nextPending]
+  /// keeps a PPTX and its PDF export apart until the first one is ready.
+  Future<List<String>> _compareWith(LectureRow lecture) async {
+    final rows =
+        await (_db.selectOnly(_db.lectures)
+              ..addColumns([_db.lectures.id])
+              ..where(
+                _db.lectures.courseId.equals(lecture.courseId) &
+                    _db.lectures.id.equals(lecture.id).not() &
+                    _db.lectures.status.equals('ready') &
+                    _db.lectures.deletedAt.isNull(),
+              )
+              ..orderBy([OrderingTerm(expression: _db.lectures.orderIndex)])
+              ..limit(UploadMetadata.maxCompareLectureIds))
+            .map((r) => r.read(_db.lectures.id)!)
+            .get();
+    return rows;
   }
 
   /// `source_file_id` is the file the lecture was last processed from (contracts §2.2).
@@ -698,6 +748,10 @@ class _QueueSink implements ProcessedLectureSink {
   @override
   Future<void> lectureFailed(String lectureId, WorkerException error) =>
       _queue._failed(lectureId, error);
+
+  @override
+  Future<void> lectureDuplicate(String lectureId, String duplicateOf) =>
+      _sink.lectureDuplicate(lectureId, duplicateOf);
 }
 
 /// The upload queue, started when first read. Read it at app start.

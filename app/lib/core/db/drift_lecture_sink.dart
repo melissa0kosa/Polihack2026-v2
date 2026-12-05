@@ -56,6 +56,35 @@ class DriftLectureSink implements ProcessedLectureSink {
       );
 
   @override
+  Future<void> lectureDuplicate(String lectureId, String duplicateOf) {
+    final now = _clock();
+    // One write, pushed together (contracts §2.3): the files move to the original lecture and
+    // this one is soft-deleted, so no device ever sees a live `duplicate` lecture.
+    return _db.transaction(() async {
+      await (_db.update(
+            _db.sourceFiles,
+          )..where((s) => s.lectureId.equals(lectureId) & s.deletedAt.isNull()))
+          .write(
+            SourceFilesCompanion(
+              lectureId: Value(duplicateOf),
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+      await (_db.update(_lectures)..where((l) => l.id.equals(lectureId))).write(
+        LecturesCompanion(
+          status: const Value('duplicate'),
+          duplicateOf: Value(duplicateOf),
+          errorCode: const Value(null),
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+          dirty: const Value(true),
+        ),
+      );
+    });
+  }
+
+  @override
   Future<void> lectureReady({
     required WorkerLectureInfo lecture,
     required Note note,
