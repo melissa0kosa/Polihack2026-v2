@@ -14,5 +14,17 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""
 
+    # Speech-to-text: any OpenAI-compatible /audio/transcriptions endpoint.
+    # OpenAI: https://api.openai.com/v1 + whisper-1
+    # Groq:   https://api.groq.com/openai/v1 + whisper-large-v3-turbo
+    transcription_api_url: str = "https://api.openai.com/v1"
+    transcription_api_key: str = ""
+    transcription_model: str = "whisper-1"
+    # Providers cap uploads at ~25 MB; 20 min of 24 kbps Opus is ~3.6 MB.
+    transcription_chunk_sec: int = 1200
+
+    # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
+    ffmpeg_path: str = ""
+
 
 settings = Settings()
