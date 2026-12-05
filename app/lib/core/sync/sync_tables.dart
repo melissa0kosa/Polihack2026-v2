@@ -232,7 +232,7 @@ final List<SyncTable> syncTables = [
     name: 'study_plans',
     table: (db) => db.studyPlans,
     fromJson: StudyPlanRow.fromJson,
-    jsonColumns: const {'hours_per_day', 'adjustments'},
+    jsonColumns: const {'hours_per_day', 'adjustments', 'pinned_lecture_ids'},
   ),
   SyncTable(
     name: 'study_tasks',
@@ -243,7 +243,7 @@ final List<SyncTable> syncTables = [
     name: 'study_preferences',
     table: (db) => db.studyPreferences,
     fromJson: StudyPreferencesRow.fromJson,
-    jsonColumns: const {'rest_days'},
+    jsonColumns: const {'rest_days', 'break_dates'},
     // One live row per user on the server (#247).
     beforePush: StudyPreferencesRepository.mergeDuplicates,
   ),

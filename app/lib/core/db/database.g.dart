@@ -8737,6 +8737,18 @@ class $StudyPlansTable extends StudyPlans
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _pinnedLectureIdsMeta = const VerificationMeta(
+    'pinnedLectureIds',
+  );
+  @override
+  late final GeneratedColumn<String> pinnedLectureIds = GeneratedColumn<String>(
+    'pinned_lecture_ids',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -8756,6 +8768,7 @@ class $StudyPlansTable extends StudyPlans
     generatedAt,
     adjustments,
     adviceText,
+    pinnedLectureIds,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8897,6 +8910,15 @@ class $StudyPlansTable extends StudyPlans
         adviceText.isAcceptableOrUnknown(data['advice_text']!, _adviceTextMeta),
       );
     }
+    if (data.containsKey('pinned_lecture_ids')) {
+      context.handle(
+        _pinnedLectureIdsMeta,
+        pinnedLectureIds.isAcceptableOrUnknown(
+          data['pinned_lecture_ids']!,
+          _pinnedLectureIdsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8974,6 +8996,10 @@ class $StudyPlansTable extends StudyPlans
         DriftSqlType.string,
         data['${effectivePrefix}advice_text'],
       ),
+      pinnedLectureIds: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}pinned_lecture_ids'],
+      )!,
     );
   }
 
@@ -9023,6 +9049,10 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
 
   /// The AI's suggestion from `POST /v1/plan/advice`, at most 300 characters (v7).
   final String? adviceText;
+
+  /// Lectures the student chose to "Plan it anyway": triage never drops them. Uuids as a
+  /// JSON array (contracts §2.11, v10).
+  final String pinnedLectureIds;
   const StudyPlanRow({
     required this.createdAt,
     required this.updatedAt,
@@ -9041,6 +9071,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     required this.generatedAt,
     required this.adjustments,
     this.adviceText,
+    required this.pinnedLectureIds,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -9072,6 +9103,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     if (!nullToAbsent || adviceText != null) {
       map['advice_text'] = Variable<String>(adviceText);
     }
+    map['pinned_lecture_ids'] = Variable<String>(pinnedLectureIds);
     return map;
   }
 
@@ -9104,6 +9136,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       adviceText: adviceText == null && nullToAbsent
           ? const Value.absent()
           : Value(adviceText),
+      pinnedLectureIds: Value(pinnedLectureIds),
     );
   }
 
@@ -9134,6 +9167,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       generatedAt: serializer.fromJson<DateTime>(json['generated_at']),
       adjustments: serializer.fromJson<String>(json['adjustments']),
       adviceText: serializer.fromJson<String?>(json['advice_text']),
+      pinnedLectureIds: serializer.fromJson<String>(json['pinned_lecture_ids']),
     );
   }
   @override
@@ -9157,6 +9191,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       'generated_at': serializer.toJson<DateTime>(generatedAt),
       'adjustments': serializer.toJson<String>(adjustments),
       'advice_text': serializer.toJson<String?>(adviceText),
+      'pinned_lecture_ids': serializer.toJson<String>(pinnedLectureIds),
     };
   }
 
@@ -9178,6 +9213,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     DateTime? generatedAt,
     String? adjustments,
     Value<String?> adviceText = const Value.absent(),
+    String? pinnedLectureIds,
   }) => StudyPlanRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -9198,6 +9234,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     generatedAt: generatedAt ?? this.generatedAt,
     adjustments: adjustments ?? this.adjustments,
     adviceText: adviceText.present ? adviceText.value : this.adviceText,
+    pinnedLectureIds: pinnedLectureIds ?? this.pinnedLectureIds,
   );
   StudyPlanRow copyWithCompanion(StudyPlansCompanion data) {
     return StudyPlanRow(
@@ -9232,6 +9269,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       adviceText: data.adviceText.present
           ? data.adviceText.value
           : this.adviceText,
+      pinnedLectureIds: data.pinnedLectureIds.present
+          ? data.pinnedLectureIds.value
+          : this.pinnedLectureIds,
     );
   }
 
@@ -9254,7 +9294,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           ..write('requiredHoursPerDay: $requiredHoursPerDay, ')
           ..write('generatedAt: $generatedAt, ')
           ..write('adjustments: $adjustments, ')
-          ..write('adviceText: $adviceText')
+          ..write('adviceText: $adviceText, ')
+          ..write('pinnedLectureIds: $pinnedLectureIds')
           ..write(')'))
         .toString();
   }
@@ -9278,6 +9319,7 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     generatedAt,
     adjustments,
     adviceText,
+    pinnedLectureIds,
   );
   @override
   bool operator ==(Object other) =>
@@ -9299,7 +9341,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           other.requiredHoursPerDay == this.requiredHoursPerDay &&
           other.generatedAt == this.generatedAt &&
           other.adjustments == this.adjustments &&
-          other.adviceText == this.adviceText);
+          other.adviceText == this.adviceText &&
+          other.pinnedLectureIds == this.pinnedLectureIds);
 }
 
 class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
@@ -9320,6 +9363,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
   final Value<DateTime> generatedAt;
   final Value<String> adjustments;
   final Value<String?> adviceText;
+  final Value<String> pinnedLectureIds;
   final Value<int> rowid;
   const StudyPlansCompanion({
     this.createdAt = const Value.absent(),
@@ -9339,6 +9383,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     this.generatedAt = const Value.absent(),
     this.adjustments = const Value.absent(),
     this.adviceText = const Value.absent(),
+    this.pinnedLectureIds = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StudyPlansCompanion.insert({
@@ -9359,6 +9404,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     required DateTime generatedAt,
     this.adjustments = const Value.absent(),
     this.adviceText = const Value.absent(),
+    this.pinnedLectureIds = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        courseId = Value(courseId),
@@ -9385,6 +9431,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Expression<DateTime>? generatedAt,
     Expression<String>? adjustments,
     Expression<String>? adviceText,
+    Expression<String>? pinnedLectureIds,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9406,6 +9453,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       if (generatedAt != null) 'generated_at': generatedAt,
       if (adjustments != null) 'adjustments': adjustments,
       if (adviceText != null) 'advice_text': adviceText,
+      if (pinnedLectureIds != null) 'pinned_lecture_ids': pinnedLectureIds,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9428,6 +9476,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Value<DateTime>? generatedAt,
     Value<String>? adjustments,
     Value<String?>? adviceText,
+    Value<String>? pinnedLectureIds,
     Value<int>? rowid,
   }) {
     return StudyPlansCompanion(
@@ -9448,6 +9497,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       generatedAt: generatedAt ?? this.generatedAt,
       adjustments: adjustments ?? this.adjustments,
       adviceText: adviceText ?? this.adviceText,
+      pinnedLectureIds: pinnedLectureIds ?? this.pinnedLectureIds,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9508,6 +9558,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     if (adviceText.present) {
       map['advice_text'] = Variable<String>(adviceText.value);
     }
+    if (pinnedLectureIds.present) {
+      map['pinned_lecture_ids'] = Variable<String>(pinnedLectureIds.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9534,6 +9587,7 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
           ..write('generatedAt: $generatedAt, ')
           ..write('adjustments: $adjustments, ')
           ..write('adviceText: $adviceText, ')
+          ..write('pinnedLectureIds: $pinnedLectureIds, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10587,6 +10641,18 @@ class $StudyPreferencesTable extends StudyPreferences
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _breakDatesMeta = const VerificationMeta(
+    'breakDates',
+  );
+  @override
+  late final GeneratedColumn<String> breakDates = GeneratedColumn<String>(
+    'break_dates',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -10603,6 +10669,7 @@ class $StudyPreferencesTable extends StudyPreferences
     mix,
     adaptToActivity,
     aiAdvice,
+    breakDates,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -10714,6 +10781,12 @@ class $StudyPreferencesTable extends StudyPreferences
         aiAdvice.isAcceptableOrUnknown(data['ai_advice']!, _aiAdviceMeta),
       );
     }
+    if (data.containsKey('break_dates')) {
+      context.handle(
+        _breakDatesMeta,
+        breakDates.isAcceptableOrUnknown(data['break_dates']!, _breakDatesMeta),
+      );
+    }
     return context;
   }
 
@@ -10779,6 +10852,10 @@ class $StudyPreferencesTable extends StudyPreferences
         DriftSqlType.bool,
         data['${effectivePrefix}ai_advice'],
       )!,
+      breakDates: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}break_dates'],
+      )!,
     );
   }
 
@@ -10820,6 +10897,9 @@ class StudyPreferencesRow extends DataClass
   final String mix;
   final bool adaptToActivity;
   final bool aiAdvice;
+
+  /// Specific days off, `YYYY-MM-DD` as a JSON array (contracts §2.15, v10).
+  final String breakDates;
   const StudyPreferencesRow({
     required this.createdAt,
     required this.updatedAt,
@@ -10835,6 +10915,7 @@ class StudyPreferencesRow extends DataClass
     required this.mix,
     required this.adaptToActivity,
     required this.aiAdvice,
+    required this.breakDates,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -10859,6 +10940,7 @@ class StudyPreferencesRow extends DataClass
     map['mix'] = Variable<String>(mix);
     map['adapt_to_activity'] = Variable<bool>(adaptToActivity);
     map['ai_advice'] = Variable<bool>(aiAdvice);
+    map['break_dates'] = Variable<String>(breakDates);
     return map;
   }
 
@@ -10884,6 +10966,7 @@ class StudyPreferencesRow extends DataClass
       mix: Value(mix),
       adaptToActivity: Value(adaptToActivity),
       aiAdvice: Value(aiAdvice),
+      breakDates: Value(breakDates),
     );
   }
 
@@ -10909,6 +10992,7 @@ class StudyPreferencesRow extends DataClass
       mix: serializer.fromJson<String>(json['mix']),
       adaptToActivity: serializer.fromJson<bool>(json['adapt_to_activity']),
       aiAdvice: serializer.fromJson<bool>(json['ai_advice']),
+      breakDates: serializer.fromJson<String>(json['break_dates']),
     );
   }
   @override
@@ -10929,6 +11013,7 @@ class StudyPreferencesRow extends DataClass
       'mix': serializer.toJson<String>(mix),
       'adapt_to_activity': serializer.toJson<bool>(adaptToActivity),
       'ai_advice': serializer.toJson<bool>(aiAdvice),
+      'break_dates': serializer.toJson<String>(breakDates),
     };
   }
 
@@ -10947,6 +11032,7 @@ class StudyPreferencesRow extends DataClass
     String? mix,
     bool? adaptToActivity,
     bool? aiAdvice,
+    String? breakDates,
   }) => StudyPreferencesRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -10966,6 +11052,7 @@ class StudyPreferencesRow extends DataClass
     mix: mix ?? this.mix,
     adaptToActivity: adaptToActivity ?? this.adaptToActivity,
     aiAdvice: aiAdvice ?? this.aiAdvice,
+    breakDates: breakDates ?? this.breakDates,
   );
   StudyPreferencesRow copyWithCompanion(StudyPreferencesCompanion data) {
     return StudyPreferencesRow(
@@ -10993,6 +11080,9 @@ class StudyPreferencesRow extends DataClass
           ? data.adaptToActivity.value
           : this.adaptToActivity,
       aiAdvice: data.aiAdvice.present ? data.aiAdvice.value : this.aiAdvice,
+      breakDates: data.breakDates.present
+          ? data.breakDates.value
+          : this.breakDates,
     );
   }
 
@@ -11012,7 +11102,8 @@ class StudyPreferencesRow extends DataClass
           ..write('taskOrder: $taskOrder, ')
           ..write('mix: $mix, ')
           ..write('adaptToActivity: $adaptToActivity, ')
-          ..write('aiAdvice: $aiAdvice')
+          ..write('aiAdvice: $aiAdvice, ')
+          ..write('breakDates: $breakDates')
           ..write(')'))
         .toString();
   }
@@ -11033,6 +11124,7 @@ class StudyPreferencesRow extends DataClass
     mix,
     adaptToActivity,
     aiAdvice,
+    breakDates,
   );
   @override
   bool operator ==(Object other) =>
@@ -11051,7 +11143,8 @@ class StudyPreferencesRow extends DataClass
           other.taskOrder == this.taskOrder &&
           other.mix == this.mix &&
           other.adaptToActivity == this.adaptToActivity &&
-          other.aiAdvice == this.aiAdvice);
+          other.aiAdvice == this.aiAdvice &&
+          other.breakDates == this.breakDates);
 }
 
 class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
@@ -11069,6 +11162,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
   final Value<String> mix;
   final Value<bool> adaptToActivity;
   final Value<bool> aiAdvice;
+  final Value<String> breakDates;
   final Value<int> rowid;
   const StudyPreferencesCompanion({
     this.createdAt = const Value.absent(),
@@ -11085,6 +11179,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
     this.mix = const Value.absent(),
     this.adaptToActivity = const Value.absent(),
     this.aiAdvice = const Value.absent(),
+    this.breakDates = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StudyPreferencesCompanion.insert({
@@ -11102,6 +11197,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
     this.mix = const Value.absent(),
     this.adaptToActivity = const Value.absent(),
     this.aiAdvice = const Value.absent(),
+    this.breakDates = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id);
   static Insertable<StudyPreferencesRow> custom({
@@ -11119,6 +11215,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
     Expression<String>? mix,
     Expression<bool>? adaptToActivity,
     Expression<bool>? aiAdvice,
+    Expression<String>? breakDates,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -11136,6 +11233,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
       if (mix != null) 'mix': mix,
       if (adaptToActivity != null) 'adapt_to_activity': adaptToActivity,
       if (aiAdvice != null) 'ai_advice': aiAdvice,
+      if (breakDates != null) 'break_dates': breakDates,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -11155,6 +11253,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
     Value<String>? mix,
     Value<bool>? adaptToActivity,
     Value<bool>? aiAdvice,
+    Value<String>? breakDates,
     Value<int>? rowid,
   }) {
     return StudyPreferencesCompanion(
@@ -11172,6 +11271,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
       mix: mix ?? this.mix,
       adaptToActivity: adaptToActivity ?? this.adaptToActivity,
       aiAdvice: aiAdvice ?? this.aiAdvice,
+      breakDates: breakDates ?? this.breakDates,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -11221,6 +11321,9 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
     if (aiAdvice.present) {
       map['ai_advice'] = Variable<bool>(aiAdvice.value);
     }
+    if (breakDates.present) {
+      map['break_dates'] = Variable<String>(breakDates.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -11244,6 +11347,7 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
           ..write('mix: $mix, ')
           ..write('adaptToActivity: $adaptToActivity, ')
           ..write('aiAdvice: $aiAdvice, ')
+          ..write('breakDates: $breakDates, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -15263,6 +15367,7 @@ typedef $$StudyPlansTableCreateCompanionBuilder = StudyPlansCompanion Function({
   required DateTime generatedAt,
   Value<String> adjustments,
   Value<String?> adviceText,
+  Value<String> pinnedLectureIds,
   Value<int> rowid,
 });
 typedef $$StudyPlansTableUpdateCompanionBuilder = StudyPlansCompanion Function({
@@ -15283,6 +15388,7 @@ typedef $$StudyPlansTableUpdateCompanionBuilder = StudyPlansCompanion Function({
   Value<DateTime> generatedAt,
   Value<String> adjustments,
   Value<String?> adviceText,
+  Value<String> pinnedLectureIds,
   Value<int> rowid,
 });
 
@@ -15377,6 +15483,11 @@ class $$StudyPlansTableFilterComposer
 
   ColumnFilters<String> get adviceText => $composableBuilder(
     column: $table.adviceText,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get pinnedLectureIds => $composableBuilder(
+    column: $table.pinnedLectureIds,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -15474,6 +15585,11 @@ class $$StudyPlansTableOrderingComposer
     column: $table.adviceText,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get pinnedLectureIds => $composableBuilder(
+    column: $table.pinnedLectureIds,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StudyPlansTableAnnotationComposer
@@ -15549,6 +15665,11 @@ class $$StudyPlansTableAnnotationComposer
     column: $table.adviceText,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get pinnedLectureIds => $composableBuilder(
+    column: $table.pinnedLectureIds,
+    builder: (column) => column,
+  );
 }
 
 class $$StudyPlansTableTableManager
@@ -15599,6 +15720,7 @@ class $$StudyPlansTableTableManager
                 Value<DateTime> generatedAt = const Value.absent(),
                 Value<String> adjustments = const Value.absent(),
                 Value<String?> adviceText = const Value.absent(),
+                Value<String> pinnedLectureIds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPlansCompanion(
                 createdAt: createdAt,
@@ -15618,6 +15740,7 @@ class $$StudyPlansTableTableManager
                 generatedAt: generatedAt,
                 adjustments: adjustments,
                 adviceText: adviceText,
+                pinnedLectureIds: pinnedLectureIds,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -15639,6 +15762,7 @@ class $$StudyPlansTableTableManager
                 required DateTime generatedAt,
                 Value<String> adjustments = const Value.absent(),
                 Value<String?> adviceText = const Value.absent(),
+                Value<String> pinnedLectureIds = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPlansCompanion.insert(
                 createdAt: createdAt,
@@ -15658,6 +15782,7 @@ class $$StudyPlansTableTableManager
                 generatedAt: generatedAt,
                 adjustments: adjustments,
                 adviceText: adviceText,
+                pinnedLectureIds: pinnedLectureIds,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -16113,6 +16238,7 @@ typedef $$StudyPreferencesTableCreateCompanionBuilder =
       Value<String> mix,
       Value<bool> adaptToActivity,
       Value<bool> aiAdvice,
+      Value<String> breakDates,
       Value<int> rowid,
     });
 typedef $$StudyPreferencesTableUpdateCompanionBuilder =
@@ -16131,6 +16257,7 @@ typedef $$StudyPreferencesTableUpdateCompanionBuilder =
       Value<String> mix,
       Value<bool> adaptToActivity,
       Value<bool> aiAdvice,
+      Value<String> breakDates,
       Value<int> rowid,
     });
 
@@ -16210,6 +16337,11 @@ class $$StudyPreferencesTableFilterComposer
 
   ColumnFilters<bool> get aiAdvice => $composableBuilder(
     column: $table.aiAdvice,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get breakDates => $composableBuilder(
+    column: $table.breakDates,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -16292,6 +16424,11 @@ class $$StudyPreferencesTableOrderingComposer
     column: $table.aiAdvice,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get breakDates => $composableBuilder(
+    column: $table.breakDates,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StudyPreferencesTableAnnotationComposer
@@ -16354,6 +16491,11 @@ class $$StudyPreferencesTableAnnotationComposer
 
   GeneratedColumn<bool> get aiAdvice =>
       $composableBuilder(column: $table.aiAdvice, builder: (column) => column);
+
+  GeneratedColumn<String> get breakDates => $composableBuilder(
+    column: $table.breakDates,
+    builder: (column) => column,
+  );
 }
 
 class $$StudyPreferencesTableTableManager
@@ -16407,6 +16549,7 @@ class $$StudyPreferencesTableTableManager
                 Value<String> mix = const Value.absent(),
                 Value<bool> adaptToActivity = const Value.absent(),
                 Value<bool> aiAdvice = const Value.absent(),
+                Value<String> breakDates = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPreferencesCompanion(
                 createdAt: createdAt,
@@ -16423,6 +16566,7 @@ class $$StudyPreferencesTableTableManager
                 mix: mix,
                 adaptToActivity: adaptToActivity,
                 aiAdvice: aiAdvice,
+                breakDates: breakDates,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -16441,6 +16585,7 @@ class $$StudyPreferencesTableTableManager
                 Value<String> mix = const Value.absent(),
                 Value<bool> adaptToActivity = const Value.absent(),
                 Value<bool> aiAdvice = const Value.absent(),
+                Value<String> breakDates = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPreferencesCompanion.insert(
                 createdAt: createdAt,
@@ -16457,6 +16602,7 @@ class $$StudyPreferencesTableTableManager
                 mix: mix,
                 adaptToActivity: adaptToActivity,
                 aiAdvice: aiAdvice,
+                breakDates: breakDates,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

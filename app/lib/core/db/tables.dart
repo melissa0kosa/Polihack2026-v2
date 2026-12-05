@@ -265,6 +265,10 @@ class StudyPlans extends Table with SyncColumns {
   /// The AI's suggestion from `POST /v1/plan/advice`, at most 300 characters (v7).
   TextColumn get adviceText => text().nullable()();
 
+  /// Lectures the student chose to "Plan it anyway": triage never drops them. Uuids as a
+  /// JSON array (contracts §2.11, v10).
+  TextColumn get pinnedLectureIds => text().withDefault(const Constant('[]'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -313,6 +317,9 @@ class StudyPreferences extends Table with SyncColumns {
   BoolColumn get adaptToActivity =>
       boolean().withDefault(const Constant(true))();
   BoolColumn get aiAdvice => boolean().withDefault(const Constant(false))();
+
+  /// Specific days off, `YYYY-MM-DD` as a JSON array (contracts §2.15, v10).
+  TextColumn get breakDates => text().withDefault(const Constant('[]'))();
 
   @override
   Set<Column> get primaryKey => {id};

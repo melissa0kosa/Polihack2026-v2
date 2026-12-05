@@ -26,6 +26,7 @@ class StudyPlanView {
     required this.tasks,
     this.adjustments = const [],
     this.adviceText,
+    this.pinnedLectureIds = const {},
   }) : examDateOrNull = examDate;
 
   final String id;
@@ -64,6 +65,10 @@ class StudyPlanView {
   /// The AI's 1–2 sentence suggestion (contracts §2.11 `advice_text`), shown in addition to
   /// the app's own text and marked as a suggestion; null without AI advice.
   final String? adviceText;
+
+  /// Lectures the student chose to "Plan it anyway" (contracts §2.11 `pinned_lecture_ids`,
+  /// v10): triage never drops them. See [StudyPlanRepository.pinLecture].
+  final Set<String> pinnedLectureIds;
 
   List<StudyTaskView> tasksOn(CalendarDate date) =>
       tasks.where((t) => t.date == date).toList();
@@ -243,6 +248,64 @@ class StudyPlanRepository {
       advice: (weights: weights, text: text),
     );
   });
+
+  /// "Plan it anyway" (contracts §2.11 `pinned_lecture_ids`, v10, #179): the lecture is never
+  /// dropped by triage when the work doesn't fit. Saved on the course's plan (synced) and the
+  /// plan is regenerated. Does nothing without a plan, or for a lecture that is not a live
+  /// lecture of the course.
+  Future<void> pinLecture(String courseId, String lectureId) =>
+      _setPinned(courseId, lectureId, pinned: true);
+
+  /// Undoes [pinLecture]: triage may drop the lecture again.
+  Future<void> unpinLecture(String courseId, String lectureId) =>
+      _setPinned(courseId, lectureId, pinned: false);
+
+  Future<void> _setPinned(
+    String courseId,
+    String lectureId, {
+    required bool pinned,
+  }) => _db.transaction(() async {
+    final plan = await _livePlan(courseId);
+    if (plan == null) return;
+    final ids = pinnedIdsOf(plan.pinnedLectureIds);
+    if (pinned) {
+      final lecture =
+          await (_db.select(_db.lectures)..where(
+                (l) =>
+                    l.id.equals(lectureId) &
+                    l.courseId.equals(courseId) &
+                    l.deletedAt.isNull(),
+              ))
+              .getSingleOrNull();
+      if (lecture == null || !ids.add(lectureId)) return;
+    } else if (!ids.remove(lectureId)) {
+      return;
+    }
+    await (_db.update(
+      _db.studyPlans,
+    )..where((p) => p.id.equals(plan.id))).write(
+      StudyPlansCompanion(
+        pinnedLectureIds: Value(jsonEncode((ids.toList()..sort()))),
+        updatedAt: Value(_now),
+        dirty: const Value(true),
+      ),
+    );
+    await regenerate(courseId);
+  });
+
+  /// The uuids of a `pinned_lecture_ids` JSON array; anything else is skipped.
+  static Set<String> pinnedIdsOf(String json) {
+    try {
+      final list = jsonDecode(json);
+      if (list is! List) return {};
+      return {
+        for (final id in list)
+          if (id is String && id.isNotEmpty) id,
+      };
+    } on FormatException {
+      return {};
+    }
+  }
 
   /// Regenerates every live plan, e.g. once a day at app start.
   Future<void> regenerateAll() async {
@@ -876,6 +939,7 @@ class StudyPlanRepository {
         generatedAt: plan.generatedAt.toUtc(),
         adjustments: _adjustments(plan.adjustments),
         adviceText: plan.adviceText,
+        pinnedLectureIds: pinnedIdsOf(plan.pinnedLectureIds),
         tasks: [
           for (final t in rows)
             StudyTaskView(
