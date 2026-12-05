@@ -13,6 +13,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
+from app.chat.embed import get_embedder
+from app.chat.index import build_index
 from app.config import settings
 from app.extract import ExtractionError, SourceKind, extract_file
 from app.generate.cards import generate_cards
@@ -100,8 +102,14 @@ class JobRunner:
             record.duration_sec = extraction.duration_sec
         record.estimated_minutes = extraction.estimated_minutes
         record.processed_at = now()
+        index = _build_index(extraction, record)
         saved = store.save_results(
-            record, notes.note, cards.flashcards, cards.questions, slides_src=work_dir / "slides"
+            record,
+            notes.note,
+            cards.flashcards,
+            cards.questions,
+            slides_src=work_dir / "slides",
+            index=index,
         )
         if not saved:
             log.info(
@@ -197,3 +205,15 @@ def get_runner() -> JobRunner:
 def new_job(lecture_id: UUID, user_id: UUID, job_id: UUID) -> Job:
     t = now()
     return Job(job_id=job_id, lecture_id=lecture_id, user_id=user_id, created_at=t, updated_at=t)
+
+
+def _build_index(extraction, record: LectureRecord):
+    """Chat search index (#72). Never fails the job: without it the lecture is still ready,
+    chat just can't use it (contract #71: 409 not_ready)."""
+    try:
+        return build_index(
+            extraction, record.id, record.suggested_title or record.title, get_embedder()
+        )
+    except Exception:
+        log.exception("Lecture %s: building the chat index failed", record.id)
+        return None

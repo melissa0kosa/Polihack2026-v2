@@ -71,6 +71,7 @@ def llm_test_env(monkeypatch):
     Tests for routing/escalation override the tier models themselves.
     """
     from app import llm
+    from app.chat.embed import set_embedder
     from app.config import settings
     from app.llm.pricing import ledger
 
@@ -80,6 +81,8 @@ def llm_test_env(monkeypatch):
     for tier in ("fast", "standard", "premium"):
         monkeypatch.setattr(settings, f"claude_{tier}_model", "claude-opus-5-5")
     ledger.entries.clear()
+    set_embedder(None)  # keyword-only search unless a test installs a fake embedder
     yield
     llm.set_providers(None)
+    set_embedder(None)
     ledger.entries.clear()
