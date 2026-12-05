@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'core/config.dart';
 import 'core/moodle/moodle_sync.dart';
+import 'core/notifications/reminders.dart';
 import 'core/sync/sync_providers.dart';
 import 'core/watcher/folder_watcher.dart';
 import 'core/watcher/upload_queue.dart';
@@ -34,6 +35,8 @@ Future<void> main() async {
     container.read(lectureUploadQueueProvider);
     // Brings in new Moodle files after sign-in and every 30 minutes.
     container.read(moodleSyncControllerProvider);
+    // Schedules the daily study reminders (shown even when the app is closed).
+    container.read(reminderSchedulerProvider);
   }
   runApp(
     UncontrolledProviderScope(container: container, child: const StudyApp()),
