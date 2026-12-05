@@ -29,11 +29,9 @@ class StudyPlanScreen extends ConsumerWidget {
         AsyncData(value: final list) when list.isEmpty => MessageView(
           icon: Icons.school_outlined,
           title: 'No courses yet',
-          message:
-              'Add a course folder or connect Moodle, then plan your exam '
-              'here.',
-          actionLabel: 'Go to Sources',
-          onAction: () => context.go('/sources'),
+          message: 'Add a course first, then plan your exam here.',
+          actionLabel: 'Add a course',
+          onAction: () => context.go('/courses/start'),
         ),
         AsyncData(value: final list) => _CoursePicker(courses: list),
         AsyncError() => ErrorView(

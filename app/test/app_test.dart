@@ -257,4 +257,22 @@ void main() {
     expect(theme().scaffoldBackgroundColor, AppPalette.roseDark.background);
     expect(theme().colorScheme.primary, AppPalette.roseDark.accent);
   });
+
+  testWidgets('Courses show where lectures come from', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/courses');
+    expect(find.text('LECTURES COME FROM'), findsOneWidget);
+    Finder pill(String text) => find.textContaining(text, findRichText: true);
+    expect(pill('Teams / OneDrive · no folders'), findsOneWidget);
+    expect(pill('Moodle · not connected'), findsOneWidget);
+    expect(pill('Canvas · coming soon'), findsOneWidget);
+
+    await tester.tap(find.text('Manage'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(find.text('Watched folders'), findsOneWidget);
+
+    await tester.tap(navItem(NavigationRail, 'Today'));
+    await tester.pumpAndSettle();
+    expect(find.text('LECTURES COME FROM', skipOffstage: true), findsNothing);
+  });
 }
