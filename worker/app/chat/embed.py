@@ -16,7 +16,12 @@ from typing import Protocol
 from google.genai import errors, types
 
 from app.config import settings
-from app.llm.providers.gemini import SERVER_BACKOFF, TRANSPORT_ERRORS, default_client
+from app.llm.providers.gemini import (
+    SERVER_BACKOFF,
+    TRANSPORT_ERRORS,
+    default_client,
+    is_closed_client,
+)
 
 log = logging.getLogger(__name__)
 
@@ -83,6 +88,15 @@ class GeminiEmbedder:
                     self._sleep(SERVER_BACKOFF[min(attempt, len(SERVER_BACKOFF)) - 1])
                     continue
                 raise EmbeddingError("Could not reach Gemini for embeddings.") from exc
+            except RuntimeError as exc:  # closed client (#105): rebuild and retry
+                if not is_closed_client(exc):
+                    raise
+                if self._client is None:
+                    default_client.cache_clear()
+                    client = default_client()
+                if not last:
+                    continue
+                raise EmbeddingError("The Gemini connection was closed.") from exc
         raise EmbeddingError("Embedding request failed.")  # pragma: no cover
 
 

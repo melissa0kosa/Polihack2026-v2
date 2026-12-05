@@ -271,3 +271,24 @@ def test_gemini_embedder_retries_then_raises_embedding_error():
     short = SimpleNamespace(embeddings=[])
     with pytest.raises(EmbeddingError, match="wrong number"):
         GeminiEmbedder(FakeGenai(short), model="m", dims=2).embed(["a"], query=True)
+
+
+def test_gemini_embedder_rebuilds_a_closed_client(monkeypatch):
+    from app.config import settings
+    from app.llm.providers import gemini as gemini_module
+
+    closed = RuntimeError("Cannot send a request, as the client has been closed.")
+    built = []
+
+    def make_client(api_key):
+        built.append(FakeGenai(closed) if not built else FakeGenai(vectors_for))
+        return built[-1]
+
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(gemini_module.genai, "Client", make_client)
+    gemini_module.default_client.cache_clear()
+    try:
+        out = GeminiEmbedder(model="m", dims=2, sleep=lambda s: None).embed(["a"], query=True)
+    finally:
+        gemini_module.default_client.cache_clear()
+    assert out == [[0.6, 0.8]] and len(built) == 2

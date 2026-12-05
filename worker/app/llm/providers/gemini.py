@@ -42,6 +42,13 @@ def _transport_errors() -> tuple[type[BaseException], ...]:
 TRANSPORT_ERRORS = _transport_errors()
 
 
+def is_closed_client(exc: BaseException) -> bool:
+    """httpx refuses to send on a closed client (issue #105). Seen once in a live run
+    with parallel jobs; the cause is not confirmed, so the client is rebuilt and the
+    request retried instead of failing the lecture."""
+    return isinstance(exc, RuntimeError) and "client has been closed" in str(exc)
+
+
 @functools.cache
 def default_client() -> genai.Client:
     if not settings.gemini_api_key:
@@ -148,6 +155,15 @@ class GeminiProvider:
                 raise GenerationError(
                     "Could not reach Gemini (the connection kept dropping); try again."
                 ) from exc
+            except RuntimeError as exc:
+                if not is_closed_client(exc):
+                    raise
+                if self._client is None:
+                    default_client.cache_clear()  # the next access builds a fresh client
+                if not last:
+                    log.warning("Gemini client was closed; retrying with a new client")
+                    continue
+                raise GenerationError("The Gemini connection was closed; try again.") from exc
         raise GenerationError("Gemini request failed.")  # pragma: no cover
 
     def _retry_later(self, attempt: int, reason: str) -> None:
