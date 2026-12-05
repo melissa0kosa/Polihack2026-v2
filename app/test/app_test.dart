@@ -227,9 +227,12 @@ void main() {
     await tapInSettings(tester, find.text('Reduce motion'));
     expect(media().disableAnimations, isTrue);
 
-    await tapInSettings(tester, find.text('Reset reading and study settings'));
-    expect(media().disableAnimations, isFalse);
-    expect(media().textScaler.scale(10), closeTo(10, 0.01));
+    const reset = 'Reset reading and study settings';
+    await tapInSettings(tester, find.text(reset));
+    // The preview has scrolled out of the list by now: read from the button.
+    final after = MediaQuery.of(tester.element(find.text(reset)));
+    expect(after.disableAnimations, isFalse);
+    expect(after.textScaler.scale(10), closeTo(10, 0.01));
   });
 
   testWidgets('Settings: light and dark theme, no colour palettes', (

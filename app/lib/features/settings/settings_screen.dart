@@ -7,6 +7,7 @@ import '../../core/config.dart';
 import '../account/widgets/account_section.dart';
 import '../courses/widgets/state_views.dart';
 import 'widgets/reminder_section.dart';
+import 'widgets/study_preferences_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -137,10 +138,14 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
             _Group(
-              title: 'Study',
+              title: 'Study plan',
               children: [
+                const StudyPreferencesSection(),
+                const Divider(height: 24),
+                const ReminderSection(),
+                const Divider(height: 24),
                 _Row(
-                  label: 'Default session length',
+                  label: 'Quick session on Today',
                   control: SegmentedButton<int>(
                     showSelectedIcon: false,
                     segments: [
@@ -164,7 +169,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            _Group(title: 'Reminders', children: const [ReminderSection()]),
             _Group(title: 'Account', children: const [AccountSection()]),
             _Group(
               title: 'Sync',
