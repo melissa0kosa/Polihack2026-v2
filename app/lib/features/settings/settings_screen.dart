@@ -5,6 +5,7 @@ import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
 import '../../core/config.dart';
 import '../account/widgets/account_section.dart';
+import '../courses/data/lecture_files.dart';
 import '../courses/widgets/state_views.dart';
 import 'widgets/reminder_section.dart';
 import 'widgets/study_preferences_section.dart';
@@ -184,11 +185,45 @@ class SettingsScreen extends ConsumerWidget {
                         : 'Supabase not configured (see app/README.md)',
                   ),
                 ),
+                const _UploadFilesSwitch(),
               ],
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// "Upload lecture files to the cloud", for this device only (#188, #263).
+class _UploadFilesSwitch extends ConsumerWidget {
+  const _UploadFilesSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final enabled = ref.watch(fileUploadEnabledProvider).value;
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Upload lecture files to the cloud'),
+      subtitle: Text(
+        enabled == false
+            ? 'Off on this device: its lecture files open only here.'
+            : 'PDFs and slides up to 50 MB, so they open on your other '
+                  'devices. Only for this device.',
+      ),
+      value: enabled ?? true,
+      onChanged: enabled == null
+          ? null
+          : (v) async {
+              try {
+                await ref.read(fileUploadSettingsProvider).save(enabled: v);
+              } catch (_) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Could not save. Try again.')),
+                );
+              }
+            },
     );
   }
 }

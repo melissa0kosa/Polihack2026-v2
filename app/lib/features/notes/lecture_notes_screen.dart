@@ -10,6 +10,7 @@ import '../../core/models/lecture.dart';
 import '../chat/chat_feature.dart';
 import '../courses/data/courses_providers.dart';
 import '../courses/data/processing_status.dart';
+import '../courses/widgets/cloud_file_marker.dart';
 import '../courses/widgets/lecture_status_badge.dart';
 import '../courses/widgets/resync_button.dart';
 import '../courses/widgets/state_views.dart';
@@ -84,6 +85,8 @@ class LectureNotesScreen extends ConsumerWidget {
             AsyncData(value: final l?),
           ))
             ResyncButton(course: c, lectureId: l.id),
+          if (lecture case AsyncData(value: final l?))
+            OpenLectureFileButton(lectureId: l.id),
           if (lecture case AsyncData(value: final l?)
               when l.status == LectureStatus.ready)
             Padding(
