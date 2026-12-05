@@ -1,4 +1,8 @@
 import 'package:flutter/services.dart';
+
+import '../../core/db/task_time_tracker.dart';
+import '../study_plan/widgets/study_time_scope.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -149,7 +153,11 @@ class _FlashcardReviewScreenState extends ConsumerState<FlashcardReviewScreen> {
     } else {
       body = switch (cards) {
         AsyncData(value: final list) => switch (_sessionFor(list)) {
-          final s? => _reviewing(s),
+          final s? => StudyTimeScope(
+            activity: StudyActivity.flashcards,
+            courseId: widget.courseId,
+            child: _reviewing(s),
+          ),
           null => _nothingDue(list),
         },
         AsyncError() => ErrorView(

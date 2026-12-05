@@ -1,4 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/db/task_time_tracker.dart';
+import '../study_plan/widgets/study_time_scope.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,10 +62,16 @@ class LectureNotesScreen extends ConsumerWidget {
           title: 'Notes are not here yet',
           message: 'They’re ready but haven’t synced to this device yet.',
         ),
-      (AsyncData(value: final l?), AsyncData(value: final n?)) => NoteView(
-        note: n,
-        header: _LectureHeader(lecture: l),
-      ),
+      (AsyncData(value: final l?), AsyncData(value: final n?)) =>
+        StudyTimeScope(
+          activity: StudyActivity.notes,
+          courseId: courseId,
+          lectureId: lectureId,
+          child: NoteView(
+            note: n,
+            header: _LectureHeader(lecture: l),
+          ),
+        ),
       _ => const LoadingView(),
     };
 
