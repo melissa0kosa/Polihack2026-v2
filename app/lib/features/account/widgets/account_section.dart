@@ -18,6 +18,8 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _code = TextEditingController();
+  final _codeForm = GlobalKey<FormState>();
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
   bool _showPassword = false;
@@ -28,6 +30,7 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -75,15 +78,36 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
         );
         if (mustConfirm && mounted) setState(() => _mode = _Mode.confirm);
       } else {
-        await _service.signIn(email: email, password: password);
+        try {
+          await _service.signIn(email: email, password: password);
+        } on AccountException catch (e) {
+          // Signed up earlier but never entered the code: ask for it here.
+          if (e.code != AccountErrorCode.emailNotConfirmed) rethrow;
+          if (mounted) setState(() => _mode = _Mode.confirm);
+          rethrow;
+        }
       }
       if (mounted) _password.clear();
     });
   }
 
+  void _confirmCode() {
+    if (_busy || !_codeForm.currentState!.validate()) return;
+    _run(() async {
+      await _service.confirmSignUp(
+        email: _email.text.trim(),
+        code: _code.text.trim(),
+      );
+      if (mounted) {
+        _code.clear();
+        setState(() => _mode = _Mode.signIn);
+      }
+    });
+  }
+
   void _resend() => _run(() async {
     await _service.resendConfirmation(_email.text.trim());
-    if (mounted) setState(() => _info = 'Sent again. Check your inbox.');
+    if (mounted) setState(() => _info = 'New code sent. Check your inbox.');
   });
 
   Future<void> _signOut() async {
@@ -198,38 +222,72 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
     ),
   );
 
-  Widget _confirm() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.mark_email_unread_outlined),
-        title: const Text('Confirm your email'),
-        subtitle: Text(
-          'We sent a link to ${_email.text.trim()}. Open it, then sign in.',
+  Widget _confirm() => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
+      child: Form(
+        key: _codeForm,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.mark_email_unread_outlined),
+              title: const Text('Confirm your email'),
+              subtitle: Text(
+                'We sent a code to ${_email.text.trim()}. Enter it here.',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: _code,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              autofillHints: const [AutofillHints.oneTimeCode],
+              onFieldSubmitted: (_) => _confirmCode(),
+              decoration: const InputDecoration(
+                labelText: 'Code',
+                border: OutlineInputBorder(),
+              ),
+              validator: (v) {
+                final code = v?.trim() ?? '';
+                if (code.isEmpty) return 'Enter the code from the email';
+                return RegExp(r'^\d{6,10}$').hasMatch(code)
+                    ? null
+                    : 'The code is the 6 digits in the email';
+              },
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                FilledButton(
+                  onPressed: _busy ? null : _confirmCode,
+                  child: const Text('Confirm'),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _resend,
+                  child: const Text('Send a new code'),
+                ),
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() {
+                          _mode = _Mode.signIn;
+                          _error = null;
+                          _info = null;
+                          _code.clear();
+                        }),
+                  child: const Text('Back to sign in'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
-      Wrap(
-        spacing: 12,
-        runSpacing: 8,
-        children: [
-          FilledButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _mode = _Mode.signIn;
-                    _error = null;
-                    _info = null;
-                  }),
-            child: const Text('I confirmed it, sign in'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : _resend,
-            child: const Text('Send the link again'),
-          ),
-        ],
-      ),
-    ],
+    ),
   );
 
   Widget _signInForm() {

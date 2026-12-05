@@ -13,6 +13,7 @@ class AccountUser {
 enum AccountErrorCode {
   invalidCredentials,
   emailNotConfirmed,
+  invalidCode,
   emailTaken,
   weakPassword,
   invalidEmail,
@@ -30,7 +31,9 @@ class AccountException implements Exception {
   String get message => switch (code) {
     AccountErrorCode.invalidCredentials => 'Wrong email or password.',
     AccountErrorCode.emailNotConfirmed =>
-      'Confirm your email first: open the link we sent you, then sign in.',
+      'Confirm your email first: enter the code we sent you.',
+    AccountErrorCode.invalidCode =>
+      'This code is wrong or has expired. Check the email, or send a new code.',
     AccountErrorCode.emailTaken =>
       'There is already an account with this email. Sign in instead.',
     AccountErrorCode.weakPassword =>
@@ -62,6 +65,7 @@ AccountErrorCode accountErrorFor(Object error) {
     return switch (error.code) {
       'invalid_credentials' => AccountErrorCode.invalidCredentials,
       'email_not_confirmed' => AccountErrorCode.emailNotConfirmed,
+      'otp_expired' || 'otp_disabled' => AccountErrorCode.invalidCode,
       'user_already_exists' || 'email_exists' => AccountErrorCode.emailTaken,
       'weak_password' => AccountErrorCode.weakPassword,
       'email_address_invalid' ||
@@ -89,6 +93,10 @@ abstract interface class AccountService {
   /// Creates the account. Returns true when the email must be confirmed
   /// before signing in.
   Future<bool> signUp({required String email, required String password});
+
+  /// Confirms a new account with the code from the email, and signs in (#196). A code, not a
+  /// link: email link scanners opened links and confirmed accounts without the student.
+  Future<void> confirmSignUp({required String email, required String code});
 
   Future<void> resendConfirmation(String email);
 
@@ -118,6 +126,10 @@ class UnavailableAccountService implements AccountService {
 
   @override
   Future<bool> signUp({required String email, required String password}) =>
+      throw const AccountException(AccountErrorCode.unknown);
+
+  @override
+  Future<void> confirmSignUp({required String email, required String code}) =>
       throw const AccountException(AccountErrorCode.unknown);
 
   @override
@@ -186,6 +198,19 @@ class SupabaseAccountService implements AccountService {
           throw const AccountException(AccountErrorCode.emailTaken);
         }
         return response.session == null;
+      });
+
+  @override
+  Future<void> confirmSignUp({required String email, required String code}) =>
+      _guard(() async {
+        final response = await auth.verifyOTP(
+          type: OtpType.signup,
+          email: email,
+          token: code,
+        );
+        if (response.session == null) {
+          throw const AccountException(AccountErrorCode.invalidCode);
+        }
       });
 
   @override
