@@ -37,6 +37,18 @@ String? workerMimeTypeFor(String fileName) {
 /// Every failure is thrown as a [WorkerException] with the contract error
 /// code; network problems use `network_error` / `timeout`. GET requests are
 /// retried on network errors and 5xx responses; uploads are not.
+/// How long the app waits for plan advice (contracts §3.3: the worker answers within 20 s).
+const planAdviceTimeout = Duration(seconds: 30);
+
+/// The worker's answer to `POST /v1/plan/advice`: review weights by lecture id and 1–2
+/// sentences of advice.
+class PlanAdvice {
+  const PlanAdvice({required this.weights, required this.text});
+
+  final Map<String, double> weights;
+  final String text;
+}
+
 class WorkerClient {
   WorkerClient({
     required String baseUrl,
@@ -250,6 +262,47 @@ class WorkerClient {
     throw WorkerException(
       'invalid_response',
       'Unexpected chat response from the worker.',
+      statusCode: response.statusCode,
+    );
+  }
+
+  /// Optional AI advice for a study plan (`POST /v1/plan/advice`, contracts §3.3, #174).
+  /// [summary] is the plan summary (`StudyPlanRepository.adviceSummary`). Not retried: the
+  /// caller asks at most once per plan per day and keeps the plan without advice on any error.
+  /// Waits up to [planAdviceTimeout]. Errors: `quota_exceeded` (with `retryAt`),
+  /// `generation_failed`, `invalid_response`, plus `network_error` / `timeout` /
+  /// `unauthorized`.
+  Future<PlanAdvice> planAdvice(Map<String, Object?> summary) async {
+    final response = await _send(
+      () async => _dio.post<Object?>(
+        '/v1/plan/advice',
+        data: summary,
+        options: await _auth(
+          Options(
+            contentType: Headers.jsonContentType,
+            receiveTimeout: planAdviceTimeout,
+          ),
+        ),
+      ),
+      retry: false,
+    );
+    final json = _jsonMap(response);
+    if (json case {
+      'advice_text': String text,
+      'weights': List<Object?> weights,
+    }) {
+      return PlanAdvice(
+        weights: {
+          for (final w in weights)
+            if (w case {'lecture_id': String id, 'factor': num factor})
+              id: factor.toDouble(),
+        },
+        text: text,
+      );
+    }
+    throw WorkerException(
+      'invalid_response',
+      'Unexpected plan advice from the worker.',
       statusCode: response.statusCode,
     );
   }

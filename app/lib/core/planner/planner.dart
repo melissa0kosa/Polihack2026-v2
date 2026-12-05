@@ -46,7 +46,7 @@ export 'activity.dart' show LectureStrength, StudyMix, TaskOrder;
 ///   lecture that needs more on a day gets several tasks that day.
 /// - **weak / strong lectures** ([PlannerLecture.strength]): in review rounds a weak lecture
 ///   comes up twice as often (still at most once a day), a strong one only until it was quizzed
-///   once.
+///   once. An AI weight ([PlannerLecture.reviewWeight]) can move a lecture either way.
 /// - **breaks** ([PlannerInput.breakMinutes]): a break before every block of a day but the
 ///   first, taken from that day's hours. After a break, a block is at least [minBlockMinutes]
 ///   (or what is left of the lecture), so a day never ends in a few-minute scrap.
@@ -83,6 +83,12 @@ const openCatchUpDays = 90;
 
 /// Days a `revise` plan covers without a target date.
 const openReviseDays = 14;
+
+/// An AI weight at or above this reviews a lecture like a weak one.
+const moreReviewWeight = 1.5;
+
+/// An AI weight at or below this reviews a lecture like a strong one.
+const lessReviewWeight = 0.7;
 
 /// Shortest block after a break, unless less of the lecture is left.
 const minBlockMinutes = 15;
@@ -244,6 +250,7 @@ class PlannerLecture {
     this.minutesDone = 0,
     this.quizScore,
     this.strength = LectureStrength.normal,
+    this.reviewWeight = 1.0,
   });
 
   final String id;
@@ -260,6 +267,19 @@ class PlannerLecture {
 
   /// Weak lectures get more review, strong ones less (contracts §2.15).
   final LectureStrength strength;
+
+  /// An AI weight from `POST /v1/plan/advice` (`ai_weight`, 0.5–2.0, #174). At
+  /// [moreReviewWeight] or above the lecture is reviewed like a weak one, at
+  /// [lessReviewWeight] or below like a strong one, whatever [strength] says.
+  final double reviewWeight;
+
+  bool get _extraReview =>
+      reviewWeight >= moreReviewWeight ||
+      (strength == LectureStrength.weak && reviewWeight > lessReviewWeight);
+
+  bool get _onceOnly =>
+      reviewWeight <= lessReviewWeight ||
+      (strength == LectureStrength.strong && reviewWeight < moreReviewWeight);
 
   int get remainingMinutes => max(
     0,
@@ -338,6 +358,7 @@ class PlannerInput {
             minutesDone: max(0, l.minutesDone),
             quizScore: l.quizScore,
             strength: l.strength,
+            reviewWeight: l.reviewWeight,
           ),
       ],
       dueCardCount: dueCardCount,
@@ -863,10 +884,7 @@ GeneratedPlan _revisePlan(PlannerInput input) {
 /// more than once a day.
 class _ReviewRounds {
   _ReviewRounds(List<PlannerLecture> weakestFirst)
-    : _cycle = [
-        ...weakestFirst,
-        ...weakestFirst.where((l) => l.strength == LectureStrength.weak),
-      ];
+    : _cycle = [...weakestFirst, ...weakestFirst.where((l) => l._extraReview)];
 
   final List<PlannerLecture> _cycle;
   var _next = 0;
@@ -882,8 +900,7 @@ class _ReviewRounds {
       final lecture = _cycle[_next % _cycle.length];
       _next++;
       if (today.contains(lecture.id)) continue;
-      if (lecture.strength == LectureStrength.strong &&
-          quizzed.contains(lecture.id)) {
+      if (lecture._onceOnly && quizzed.contains(lecture.id)) {
         continue;
       }
       add(lecture);
