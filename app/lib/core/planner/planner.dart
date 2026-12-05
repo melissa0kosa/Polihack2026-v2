@@ -1,5 +1,9 @@
 import 'dart:math';
 
+import 'activity.dart' show LectureStrength;
+
+export 'activity.dart' show LectureStrength;
+
 /// Study-plan generator (issue #17, contracts §2.11 / §2.12).
 ///
 /// A pure, deterministic function: the same input always gives the same plan. It is meant to be
@@ -34,6 +38,18 @@ import 'dart:math';
 ///   most once a day), through `targetDate` (or [openReviseDays] days), with a mock exam on the
 ///   last day when there is a target. No learning. Fits when every lecture gets a quiz (and the
 ///   mock exam, with a target).
+///
+/// Personalisation (contracts §2.15, issue #174), applied to every goal:
+///
+/// - **pace**: [PlannerInput.pace] scales the learning still to do.
+/// - **blocks**: with [PlannerInput.sessionMinutes], no single task is longer than one block; a
+///   lecture that needs more on a day gets several tasks that day.
+/// - **weak / strong lectures** ([PlannerLecture.strength]): in review rounds a weak lecture
+///   comes up twice as often (still at most once a day), a strong one only until it was quizzed
+///   once.
+///
+/// Rest days and skipped weekdays are applied to the hours before they get here
+/// (`effectiveHours` in activity.dart).
 
 /// Study time of a lecture the worker has not processed yet (contracts §2.3).
 const unprocessedLectureMinutes = 45;
@@ -209,6 +225,7 @@ class PlannerLecture {
     this.estimatedMinutes,
     this.minutesDone = 0,
     this.quizScore,
+    this.strength = LectureStrength.normal,
   });
 
   final String id;
@@ -222,6 +239,9 @@ class PlannerLecture {
 
   /// Recent quiz accuracy 0.0–1.0, or null when never quizzed.
   final double? quizScore;
+
+  /// Weak lectures get more review, strong ones less (contracts §2.15).
+  final LectureStrength strength;
 
   int get remainingMinutes => max(
     0,
@@ -239,7 +259,10 @@ class PlannerInput {
     required this.lectures,
     this.dueCardCount = 0,
     this.minutesUsedToday = 0,
-  });
+    this.pace = 1.0,
+    this.sessionMinutes,
+  }) : assert(pace > 0),
+       assert(sessionMinutes == null || sessionMinutes > 0);
 
   /// Usually today.
   final CalendarDate startDate;
@@ -259,6 +282,42 @@ class PlannerInput {
   /// Study time already spent on [startDate] (finished tasks), so a re-plan during the day
   /// does not plan the full day again.
   final int minutesUsedToday;
+
+  /// Learning takes this many times the estimate (contracts §2.11 `pace`).
+  final double pace;
+
+  /// Longest single task (one study block); null = no limit.
+  final int? sessionMinutes;
+
+  /// The same input with the pace applied to the learning still to do.
+  PlannerInput _paced() {
+    if (pace == 1.0) return this;
+    return PlannerInput(
+      startDate: startDate,
+      goal: goal,
+      examDate: examDate,
+      targetDate: targetDate,
+      hoursPerDay: hoursPerDay,
+      lectures: [
+        for (final l in lectures)
+          PlannerLecture(
+            id: l.id,
+            orderIndex: l.orderIndex,
+            estimatedMinutes:
+                max(0, l.minutesDone) + (l.remainingMinutes * pace).ceil(),
+            minutesDone: max(0, l.minutesDone),
+            quizScore: l.quizScore,
+            strength: l.strength,
+          ),
+      ],
+      dueCardCount: dueCardCount,
+      minutesUsedToday: minutesUsedToday,
+      sessionMinutes: sessionMinutes,
+    );
+  }
+
+  int _block(int minutes) =>
+      sessionMinutes == null ? minutes : min(minutes, sessionMinutes!);
 }
 
 /// Contract enum `StudyTask.phase`.
@@ -322,7 +381,8 @@ class GeneratedPlan {
   final List<PlannedTask> tasks;
 }
 
-GeneratedPlan generatePlan(PlannerInput input) {
+GeneratedPlan generatePlan(PlannerInput unpaced) {
+  final input = unpaced._paced();
   final examDate = input.examDate;
   switch (input.goal) {
     case PlanGoal.exam when examDate != null:
@@ -421,7 +481,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
         day++;
       }
       if (day >= days) break;
-      final minutes = min(left, free[day]);
+      final minutes = input._block(min(left, free[day]));
       add(
         day,
         PlanPhase.learn,
@@ -435,26 +495,21 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   }
 
   // 3. Review: weakest lectures first, at most once per lecture per day.
-  final byWeakness = [...lectures]
-    ..sort((a, b) {
-      final byScore = (a.quizScore ?? -1).compareTo(b.quizScore ?? -1);
-      return byScore != 0 ? byScore : a.orderIndex.compareTo(b.orderIndex);
-    });
+  final byWeakness = _weakestFirst(lectures);
   final quizzed = <String>{};
-  var next = 0;
+  final rounds = _ReviewRounds(byWeakness);
   for (var d = learnDays; d < learnDays + reviewDays; d++) {
-    for (var n = 0; n < byWeakness.length && free[d] >= quizMinutes; n++) {
-      final lecture = byWeakness[next % byWeakness.length];
-      next++;
-      add(
+    rounds.fillDay(
+      () => free[d] >= quizMinutes,
+      quizzed,
+      (lecture) => add(
         d,
         PlanPhase.review,
         PlanTaskType.quiz,
         quizMinutes,
         lectureId: lecture.id,
-      );
-      quizzed.add(lecture.id);
-    }
+      ),
+    );
   }
 
   // 4. Final: a mock exam on each final day.
@@ -537,13 +592,17 @@ class _Window {
                       .clamp(0, 16) *
                   60)
               .floor(),
-      ] {
+      ],
+      sessionMinutes = input.sessionMinutes {
     if (days > 0) free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
   }
 
   final List<CalendarDate> dates;
   final List<int> free;
   final tasks = <PlannedTask>[];
+
+  /// Longest single task; set from the input by the goals that learn.
+  int? sessionMinutes;
 
   int get length => dates.length;
 
@@ -595,7 +654,9 @@ class _Window {
           day++;
         }
         if (day >= length) return (false, lastUsed);
-        final minutes = min(left, free[day]);
+        final minutes = sessionMinutes == null
+            ? min(left, free[day])
+            : min(min(left, free[day]), sessionMinutes!);
         add(
           day,
           PlanPhase.learn,
@@ -716,20 +777,19 @@ GeneratedPlan _revisePlan(PlannerInput input) {
   }
 
   final quizzed = <String>{};
-  var next = 0;
+  final rounds = _ReviewRounds(lectures);
   for (var d = 0; d < days && lectures.isNotEmpty; d++) {
-    for (var n = 0; n < lectures.length && window.free[d] >= quizMinutes; n++) {
-      final lecture = lectures[next % lectures.length];
-      next++;
-      window.add(
+    rounds.fillDay(
+      () => window.free[d] >= quizMinutes,
+      quizzed,
+      (lecture) => window.add(
         d,
         PlanPhase.review,
         PlanTaskType.quiz,
         quizMinutes,
         lectureId: lecture.id,
-      );
-      quizzed.add(lecture.id);
-    }
+      ),
+    );
   }
   if (hasMock) {
     window.free[last] += mockMinutes;
@@ -741,4 +801,39 @@ GeneratedPlan _revisePlan(PlannerInput input) {
     requiredHoursPerDay: _roundUpToHalf(need / days / 60),
     tasks: window.sorted(),
   );
+}
+
+/// Review quizzes in rounds over the lectures, weakest first (contracts §2.15): a weak lecture
+/// comes up twice per round, a strong one only until it has been quizzed once, and no lecture
+/// more than once a day.
+class _ReviewRounds {
+  _ReviewRounds(List<PlannerLecture> weakestFirst)
+    : _cycle = [
+        ...weakestFirst,
+        ...weakestFirst.where((l) => l.strength == LectureStrength.weak),
+      ];
+
+  final List<PlannerLecture> _cycle;
+  var _next = 0;
+
+  /// Adds quizzes to one day while [hasTime], recording each lecture in [quizzed].
+  void fillDay(
+    bool Function() hasTime,
+    Set<String> quizzed,
+    void Function(PlannerLecture) add,
+  ) {
+    final today = <String>{};
+    for (var n = 0; n < _cycle.length && hasTime(); n++) {
+      final lecture = _cycle[_next % _cycle.length];
+      _next++;
+      if (today.contains(lecture.id)) continue;
+      if (lecture.strength == LectureStrength.strong &&
+          quizzed.contains(lecture.id)) {
+        continue;
+      }
+      add(lecture);
+      today.add(lecture.id);
+      quizzed.add(lecture.id);
+    }
+  }
 }
