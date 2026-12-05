@@ -46,16 +46,10 @@ A lecture that fails (for example Gemini overloaded, see #57) keeps its last goo
 run the script again. A lecture whose only missing part is its chat index gets just the index
 (no notes or quiz regeneration, so no model quota).
 
-**Chat in the demo.** Chat needs the worker (and internet). Load the pack into the worker for
-the account the demo signs in as, once, on the machine running the worker (from `worker/`):
-
-```
-.venv/Scripts/python scripts/load_demo_pack.py --user <Supabase user id of the demo account>
-```
-
-The worker then serves the demo lectures to that account like any processed lecture: notes,
-quiz, slide images and `POST /v1/courses/{id}/chat`. Nothing is generated, so it costs no
-quota; only the questions asked on stage do (1–3 s each on the free tier).
+**Chat is not in the demo** (#134): the app hides the "Ask" buttons unless it is built with
+`--dart-define=CHAT=true`. The chat indexes stay in the pack, and
+`scripts/load_demo_pack.py --user <id>` still loads the pack into the worker if chat is ever
+switched back on.
 
 **Known gaps.**
 - The PPTX has no slide images: rendering PowerPoint slides needs LibreOffice on the machine
@@ -83,15 +77,10 @@ studying is ready), not a list of features. Anything not in this table is not sh
 | 2:40 | Turn Wi-Fi off, keep studying | "It all works offline. The AI work happens once, in the background; studying happens on your device." |
 | 2:50 | Close | "Zero friction: you go to class, we do the rest." |
 
-**Optional ending: chat (15 s, only if we are ahead of time and the Wi-Fi works).** Linear
-Algebra chat, ask *"Why can't the zero vector be an eigenvector?"*: "And you can ask your
-lectures anything; the answer cites the Romanian slide." Otherwise keep chat for the Q&A, as
-the answer to "why not NotebookLM?". Never let it eat time from the rows above.
-
 Backup lines for judges:
 - **"Why not NotebookLM / ChatGPT?"** They wait for you to upload files and ask questions. Ours
   comes to you: every lecture is picked up and turned into notes, cards and a plan without you
-  doing anything. (Show the chat here if they ask about asking questions.)
+  doing anything.
 - **Cost:** free AI tiers for the demo; about $0.01 per lecture on Claude Haiku (2 model calls,
   quotes checked by code), with caching and deduplication: a lecture shared by a whole class is
   processed once.
@@ -106,8 +95,7 @@ Backup lines for judges:
 | If this fails | Do this |
 |---|---|
 | Live processing (optional) is slow or fails | Say "this takes about a minute, here's one I prepared" and open the same lecture from the pack. |
-| No Wi-Fi at the venue | The demo runs from the pack; nothing in the main script needs the internet. Skip the optional chat ending. |
-| Chat (optional ending) is slow or says the model is unavailable | Skip it: "you can also ask your lectures questions, happy to show it after." Gemini's free **daily** quota may be used up. |
+| No Wi-Fi at the venue | The demo runs from the pack; nothing in the script needs the internet. |
 | The app crashes on the demo laptop | Restart it (keep it pinned to the taskbar). Second laptop with the same build, already open on the Courses screen. |
 | Both laptops fail | Screen recording of the full demo (record it after the second rehearsal) on a USB stick and in the cloud. |
 | A screen isn't finished by demo day | Cut its row from the script; do not demo half-working features. If onboarding (#79) isn't ready, start at **Courses** with: "I connected Moodle and my Teams folder once." |
@@ -117,9 +105,7 @@ Backup lines for judges:
 - [ ] The app loads the demo pack offline (see "Open work" below).
 - [ ] The onboarding in demo mode finds **Linear Algebra** and the plan it creates matches the
       "Today" screen shown at 2:20.
-- [ ] Optional chat ending only: demo pack loaded into the worker for the demo account
-      (`load_demo_pack.py`), the question tried once the day before. **Don't** rebuild the pack
-      or test heavily on demo day: the free Gemini quota is per day.
+- [ ] The demo build has no "Ask" button anywhere (built without `CHAT=true`).
 - [ ] Release build of the app installed on both laptops; Wi-Fi off test passed.
 - [ ] Rehearsal 1 end to end, with a timer. Fix whatever ran over.
 - [ ] Rehearsal 2 end to end, recorded as the backup video.
@@ -127,7 +113,7 @@ Backup lines for judges:
 
 ## 5. Open work for the demo
 
-Done: flashcard review (#10), study plan (#12, #17), FSRS (#15), chat screen (#73), folder
+Done: flashcard review (#10), study plan (#12, #17), FSRS (#15), folder
 watcher (#14), Moodle (#16).
 
 - **Load the pack in the app** (#121, @nastied): demo mode shows the real pack instead of

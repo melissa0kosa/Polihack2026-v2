@@ -6,6 +6,7 @@ import '../../core/models/course.dart';
 import '../../core/models/lecture.dart';
 import 'data/courses_providers.dart';
 import 'widgets/course_color.dart';
+import 'widgets/processing_pause_banner.dart';
 import 'widgets/state_views.dart';
 import 'widgets/sync_sources_bar.dart';
 
@@ -63,12 +64,19 @@ class CoursesScreen extends ConsumerWidget {
         onAction: () => context.go('/courses/start'),
       ),
       AsyncData(value: final list) => MaxWidth(
-        child: ListView.separated(
-          // Room for the floating button below the last course.
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-          itemCount: list.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 8),
-          itemBuilder: (context, i) => _CourseCard(course: list[i]),
+        child: Column(
+          children: [
+            const ProcessingPauseBanner(),
+            Expanded(
+              child: ListView.separated(
+                // Room for the floating button below the last course.
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                itemCount: list.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, i) => _CourseCard(course: list[i]),
+              ),
+            ),
+          ],
         ),
       ),
       AsyncError() => ErrorView(

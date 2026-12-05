@@ -372,11 +372,12 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           ),
         ),
         const SizedBox(height: 24),
-        Text('Got an exam coming up?', style: theme.textTheme.headlineSmall),
+        Text('What’s your goal?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 6),
         Text(
-          'Add the date and we spread the lectures, reviews and mock exams '
-          'over the days left. You can also do this later in Study plan.',
+          'Pick a goal and how much time you have, and we spread the '
+          'lectures, reviews and practice over your days. You can also do '
+          'this later in Study plan.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -429,7 +430,9 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           total == 0
               ? 'Looking for lectures…'
               : done == total
-              ? 'All ${total == 1 ? 'lecture' : '$total lectures'} processed'
+              ? total == 1
+                    ? 'The lecture is processed'
+                    : 'All $total lectures processed'
               : 'Processing $total lectures… ${ready.length} ready',
           style: theme.textTheme.headlineSmall,
         ),

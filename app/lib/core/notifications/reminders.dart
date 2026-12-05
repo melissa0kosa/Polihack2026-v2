@@ -165,6 +165,23 @@ class ReminderScheduler {
     await _settingsSub?.cancel();
   }
 
+  /// Resolves once no reschedule is waiting or running (for tests: no fixed sleeps).
+  @visibleForTesting
+  Future<void> get idle async {
+    while (true) {
+      if (_debounceTimer?.isActive ?? false) {
+        await Future<void>.delayed(debounce);
+        continue;
+      }
+      final running = _running;
+      await running;
+      if (identical(running, _running) &&
+          !(_debounceTimer?.isActive ?? false)) {
+        return;
+      }
+    }
+  }
+
   void _scheduleSoon() {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, () => unawaited(reschedule()));

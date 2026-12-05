@@ -3,9 +3,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/lecture.dart';
+import '../../core/watcher/upload_queue.dart';
+import '../chat/chat_feature.dart';
 import '../flashcards/data/flashcards_providers.dart';
 import 'data/courses_providers.dart';
+import 'data/processing_status.dart';
 import 'widgets/lecture_status_badge.dart';
+import 'widgets/processing_pause_banner.dart';
+import 'widgets/resync_button.dart';
 import 'widgets/state_views.dart';
 
 /// One course with its lectures and their processing status.
@@ -23,6 +28,37 @@ class CourseDetailScreen extends ConsumerWidget {
       ref.invalidate(courseProvider(courseId));
       ref.invalidate(lecturesProvider(courseId));
     }
+
+    final pause = ref.watch(lecturePauseProvider);
+    final now = ref.watch(pauseClockProvider)();
+
+    Future<void> retryLectures(Future<String> Function() action) async {
+      final messenger = ScaffoldMessenger.of(context);
+      String message;
+      try {
+        message = await action();
+      } catch (_) {
+        message = 'Could not retry. Try again.';
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    final actions = ref.read(lectureActionsProvider);
+    void retryOne(Lecture lecture) => retryLectures(
+      () async => await actions.retry(lecture.id)
+          ? 'Sent for processing again.'
+          : 'This lecture is not failed anymore.',
+    );
+    void retryAll() => retryLectures(() async {
+      final n = await actions.retryFailed(courseId);
+      return switch (n) {
+        0 => 'No failed lectures left.',
+        1 => '1 lecture sent for processing again.',
+        _ => '$n lectures sent for processing again.',
+      };
+    });
 
     final title = switch (course) {
       AsyncData(value: final c?) => c.name,
@@ -48,11 +84,45 @@ class CourseDetailScreen extends ConsumerWidget {
               'folder or found on Moodle.',
         ),
       (AsyncData(), AsyncData(value: final list)) => MaxWidth(
-        child: ListView.separated(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          itemCount: list.length,
-          separatorBuilder: (_, _) => const Divider(height: 1),
-          itemBuilder: (context, i) => _LectureTile(lecture: list[i]),
+        child: Column(
+          children: [
+            const ProcessingPauseBanner(),
+            if (list.where((l) => l.status == LectureStatus.failed).length
+                case final failed when failed > 1)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$failed lectures could not be processed.',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: retryAll,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry all'),
+                    ),
+                  ],
+                ),
+              ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                itemCount: list.length,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, i) => _LectureTile(
+                  lecture: list[i],
+                  pause: pause,
+                  now: now,
+                  onRetry: () => retryOne(list[i]),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
       _ => const LoadingView(),
@@ -62,6 +132,7 @@ class CourseDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
         actions: [
+          if (course case AsyncData(value: final c?)) ResyncButton(course: c),
           if (ref.watch(dueCardCountProvider(courseId))
               case AsyncData(value: final due) when due > 0)
             Padding(
@@ -87,7 +158,8 @@ class CourseDetailScreen extends ConsumerWidget {
               ),
             ),
           if (lectures case AsyncData(value: final list)
-              when list.any((l) => l.status == LectureStatus.ready))
+              when chatEnabled &&
+                  list.any((l) => l.status == LectureStatus.ready))
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
@@ -106,9 +178,17 @@ class CourseDetailScreen extends ConsumerWidget {
 }
 
 class _LectureTile extends StatelessWidget {
-  const _LectureTile({required this.lecture});
+  const _LectureTile({
+    required this.lecture,
+    required this.pause,
+    required this.now,
+    required this.onRetry,
+  });
 
   final Lecture lecture;
+  final QueuePause? pause;
+  final DateTime now;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -125,10 +205,16 @@ class _LectureTile extends StatelessWidget {
         padding: const EdgeInsets.only(top: 4),
         child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: LectureStatusBadge(lecture: lecture),
+          child: LectureStatusBadge(lecture: lecture, pause: pause, now: now),
         ),
       ),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: lecture.status == LectureStatus.failed
+          ? TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            )
+          : const Icon(Icons.chevron_right),
       onTap: () => context.go(
         '/courses/${Uri.encodeComponent(lecture.courseId)}'
         '/lectures/${Uri.encodeComponent(lecture.id)}',

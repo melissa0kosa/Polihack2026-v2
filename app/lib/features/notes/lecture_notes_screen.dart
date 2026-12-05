@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/lecture.dart';
+import '../chat/chat_feature.dart';
 import '../courses/data/courses_providers.dart';
+import '../courses/data/processing_status.dart';
 import '../courses/widgets/lecture_status_badge.dart';
 import '../courses/widgets/state_views.dart';
 import 'data/notes_providers.dart';
@@ -82,7 +84,7 @@ class LectureNotesScreen extends ConsumerWidget {
               ),
             ),
           if (lecture case AsyncData(value: final l?)
-              when l.status == LectureStatus.ready)
+              when chatEnabled && l.status == LectureStatus.ready)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
@@ -101,14 +103,50 @@ class LectureNotesScreen extends ConsumerWidget {
   }
 }
 
-class _NotReady extends StatelessWidget {
+class _NotReady extends ConsumerStatefulWidget {
   const _NotReady({required this.lecture});
 
   final Lecture lecture;
 
   @override
+  ConsumerState<_NotReady> createState() => _NotReadyState();
+}
+
+class _NotReadyState extends ConsumerState<_NotReady> {
+  bool _retrying = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The student wants this one: process it first (#117, #127).
+    if (widget.lecture.status != LectureStatus.failed) {
+      ref.read(lectureActionsProvider).prioritize(widget.lecture.id);
+    }
+  }
+
+  Future<void> _retry() async {
+    setState(() => _retrying = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final actions = ref.read(lectureActionsProvider);
+      if (await actions.retry(widget.lecture.id)) {
+        actions.prioritize(widget.lecture.id);
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not retry. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final lecture = widget.lecture;
     final failed = lecture.status == LectureStatus.failed;
+    final pause = ref.watch(lecturePauseProvider);
+    final now = ref.watch(pauseClockProvider)();
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -128,10 +166,23 @@ class _NotReady extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            LectureStatusBadge(lecture: lecture),
-            if (!failed) ...[
+            LectureStatusBadge(lecture: lecture, pause: pause, now: now),
+            if (failed) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _retrying ? null : _retry,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Try again'),
+              ),
+            ] else ...[
               const SizedBox(height: 8),
-              const Text('This page updates when processing finishes.'),
+              Text(
+                pause != null
+                    ? pauseMessage(pause, now)
+                    : 'Lectures you open are processed first. This page '
+                          'updates when processing finishes.',
+                textAlign: TextAlign.center,
+              ),
             ],
           ],
         ),

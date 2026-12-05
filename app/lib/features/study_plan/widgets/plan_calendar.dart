@@ -33,7 +33,15 @@ class PlanCalendar extends StatelessWidget {
     if (plan.tasks.isNotEmpty && plan.tasks.first.date.compareTo(first) < 0) {
       first = plan.tasks.first.date;
     }
-    final last = plan.examDate.compareTo(first) < 0 ? first : plan.examDate;
+    // Up to the exam or target date, and at least to the last task (an
+    // open-ended goal has no date).
+    var last = first;
+    for (final date in [
+      planDeadline(plan),
+      if (plan.tasks.isNotEmpty) plan.tasks.last.date,
+    ]) {
+      if (date != null && date.compareTo(last) > 0) last = date;
+    }
     final gridStart = first.addDays(1 - first.weekday);
     final weeks = (gridStart.daysUntil(last) ~/ 7) + 1;
 
@@ -50,7 +58,7 @@ class PlanCalendar extends StatelessWidget {
       }
       final tasks = byDay[date] ?? const [];
       final minutes = tasks.fold<int>(0, (s, t) => s + t.estimatedMinutes);
-      final isExam = date == plan.examDate;
+      final isExam = date == plan.examDateOrNull;
       final allDone = tasks.isNotEmpty && tasks.every((t) => t.isDone);
       // The phase with the most time that day.
       final phases = <String, int>{};

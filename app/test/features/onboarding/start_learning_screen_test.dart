@@ -205,7 +205,10 @@ void main() {
       find.text('Algorithms Lectures added to your courses'),
       findsOneWidget,
     );
-    expect(find.text('Got an exam coming up?'), findsOneWidget);
+    expect(find.text('What’s your goal?'), findsOneWidget);
+    for (final goal in ['Exam coming up', 'Catch up', 'Keep up', 'Revise']) {
+      expect(find.text(goal), findsOneWidget);
+    }
 
     await tapText(tester, 'Choose exam date');
     await tester.tap(find.text('21'));

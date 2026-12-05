@@ -192,8 +192,12 @@ void main() {
           );
     }
 
-    Future<void> settle() =>
-        Future<void>.delayed(const Duration(milliseconds: 120));
+    /// Lets change events arrive, then waits until the scheduler is done (no fixed timing, so
+    /// a slow CI runner cannot make it flaky).
+    Future<void> settle() async {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await scheduler.idle;
+    }
 
     test('one reminder per day with that day\'s plan, at the chosen time', () async {
       await task('t1', '2026-12-07', 45);
