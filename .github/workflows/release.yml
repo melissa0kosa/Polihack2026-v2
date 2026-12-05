@@ -1,0 +1,92 @@
+# Builds Sparq-Setup-<version>.exe and attaches it to a GitHub Release (issue #217).
+# Runs on a v* tag, or by hand from the Actions tab (then it uploads the installer as an
+# artifact and makes a draft release).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then v="${GITHUB_REF_NAME#v}"; else v="$INPUT_VERSION"; fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $v" >&2; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Check the public settings
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          for v in SUPABASE_URL SUPABASE_ANON_KEY WORKER_URL; do
+            [ -n "${!v}" ] || { echo "Repository variable $v is not set (see installer/README.md)" >&2; exit 1; }
+          done
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Build the app
+        working-directory: app
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          WORKER_URL: ${{ vars.WORKER_URL }}
+        run: |
+          flutter pub get
+          flutter build windows --release \
+            --build-name=${{ steps.version.outputs.version }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+            --dart-define=WORKER_URL="$WORKER_URL"
+
+      - name: Install Inno Setup if missing
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || choco install innosetup --no-progress -y
+          echo "ISCC=$ISCC" >> "$GITHUB_ENV"
+
+      - name: Package Sparq-Setup.exe
+        run: bash installer/package.sh "${{ steps.version.outputs.version }}" "$ISCC"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sparq-Setup-${{ steps.version.outputs.version }}
+          path: installer/Output/Sparq-Setup-${{ steps.version.outputs.version }}.exe
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          file="installer/Output/Sparq-Setup-$VERSION.exe"
+          notes="Download **Sparq-Setup-$VERSION.exe**, run it and follow the steps. Windows may show 'Windows protected your PC' the first time: click **More info → Run anyway** (the installer is not code-signed yet)."
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            gh release create "v$VERSION" "$file" --title "Sparq $VERSION" --notes "$notes" \
+              || gh release upload "v$VERSION" "$file" --clobber
+          else
+            gh release create "v$VERSION" "$file" --title "Sparq $VERSION" --notes "$notes" --draft --target "$GITHUB_SHA"
+          fi
