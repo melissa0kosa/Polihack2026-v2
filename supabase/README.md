@@ -31,6 +31,8 @@ npx supabase db push      # applies new migrations to the hosted database
 
 In the hosted dashboard, enable **Authentication → Providers → Email**. The URL and keys are shared privately in the team chat. Never commit them.
 
+**Email confirmation is off on the hosted project** (#212): **Authentication → Providers → Email → Confirm email** is unchecked (`mailer_autoconfirm: true` in the Management API's auth config). A new account is signed in straight away and no confirmation email is sent, the same as the local stack. The 6-digit code template (`templates/confirmation.html`, #196) stays in the repo but is not used while confirmation is off. To turn confirmation back on, tick **Confirm email** again. Do not use `supabase config push` for this: it would also send the local `site_url` and other local settings to the hosted project.
+
 ## Access rules
 
 | Tables | Users (`authenticated`) | Worker (`service_role`) |
