@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
@@ -10,11 +11,55 @@ import 'widgets/reminder_section.dart';
 import 'widgets/study_preferences_section.dart';
 import 'widgets/sync_section.dart';
 
-class SettingsScreen extends ConsumerWidget {
+/// Settings. `?section=profile` or `?section=preferences` scrolls to that
+/// group (the sidebar profile menu, #299).
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  final _sections = {'profile': GlobalKey(), 'preferences': GlobalKey()};
+  String? _shown;
+
+  /// The `section` query parameter; null outside a router (tests).
+  String? _section() {
+    try {
+      return GoRouterState.of(context).uri.queryParameters['section'];
+    } on GoError {
+      return null;
+    }
+  }
+
+  void _scrollTo(String? section) {
+    if (section == _shown) return;
+    _shown = section;
+    final key = _sections[section];
+    if (key == null) return;
+    void scroll() {
+      final target = key.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+
+    // Again once the sections above have loaded and changed height.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      scroll();
+      Future<void>.delayed(const Duration(milliseconds: 400), () {
+        if (mounted && _shown == section) scroll();
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _scrollTo(_section());
     final mode = ref.watch(themeModeProvider);
     final prefs = ref.watch(userPrefsProvider);
     final notifier = ref.read(userPrefsProvider.notifier);
@@ -28,151 +73,164 @@ class SettingsScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _Group(title: 'Profile', children: const [AccountSection()]),
-            _Group(
-              title: 'Appearance',
+            // One column, so every group is built and a section can be
+            // scrolled to.
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Row(
-                  label: 'Theme',
-                  control: SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('System'),
-                        icon: Icon(Icons.brightness_auto),
+                _Group(
+                  key: _sections['profile'],
+                  title: 'Profile',
+                  children: const [AccountSection()],
+                ),
+                _Group(
+                  title: 'Appearance',
+                  children: [
+                    _Row(
+                      label: 'Theme',
+                      control: SegmentedButton<ThemeMode>(
+                        segments: const [
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            label: Text('System'),
+                            icon: Icon(Icons.brightness_auto),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            label: Text('Light'),
+                            icon: Icon(Icons.light_mode),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            label: Text('Dark'),
+                            icon: Icon(Icons.dark_mode),
+                          ),
+                        ],
+                        selected: {mode},
+                        onSelectionChanged: (selection) => ref
+                            .read(themeModeProvider.notifier)
+                            .set(selection.single),
                       ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Light'),
-                        icon: Icon(Icons.light_mode),
+                    ),
+                  ],
+                ),
+                _Group(
+                  title: 'Reading',
+                  subtitle:
+                      'Spacing often helps more than a special font. Check the '
+                      'preview.',
+                  children: [
+                    const _Preview(),
+                    const SizedBox(height: 16),
+                    Text('Font', style: Theme.of(context).textTheme.titleSmall),
+                    const SizedBox(height: 4),
+                    RadioGroup<ReadingFont>(
+                      groupValue: prefs.font,
+                      onChanged: (f) => update((p) => p.copyWith(font: f)),
+                      child: const Column(
+                        children: [
+                          _FontOption(
+                            font: ReadingFont.standard,
+                            description: 'The system font.',
+                          ),
+                          _FontOption(
+                            font: ReadingFont.atkinson,
+                            description:
+                                'Recommended. Easy to tell letters apart '
+                                '(I l 1, O 0, b d).',
+                          ),
+                          _FontOption(
+                            font: ReadingFont.openDyslexic,
+                            description:
+                                'Heavier letter bottoms. Some readers with '
+                                'dyslexia find it easier.',
+                          ),
+                        ],
                       ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Dark'),
-                        icon: Icon(Icons.dark_mode),
+                    ),
+                    const SizedBox(height: 8),
+                    _Row(
+                      label: 'Text size',
+                      control: SegmentedButton<TextSize>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final s in TextSize.values)
+                            ButtonSegment(value: s, label: Text(s.label)),
+                        ],
+                        selected: {prefs.textSize},
+                        onSelectionChanged: (s) =>
+                            update((p) => p.copyWith(textSize: s.single)),
                       ),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (selection) => ref
-                        .read(themeModeProvider.notifier)
-                        .set(selection.single),
-                  ),
+                    ),
+                    _Row(
+                      label: 'Line spacing',
+                      control: SegmentedButton<LineSpacing>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final s in LineSpacing.values)
+                            ButtonSegment(value: s, label: Text(s.label)),
+                        ],
+                        selected: {prefs.lineSpacing},
+                        onSelectionChanged: (s) =>
+                            update((p) => p.copyWith(lineSpacing: s.single)),
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Wider letter spacing'),
+                      subtitle: const Text('More space between letters.'),
+                      value: prefs.wideLetterSpacing,
+                      onChanged: (v) =>
+                          update((p) => p.copyWith(wideLetterSpacing: v)),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Reduce motion'),
+                      subtitle: const Text('No card flips or page animations.'),
+                      value: prefs.reduceMotion,
+                      onChanged: (v) =>
+                          update((p) => p.copyWith(reduceMotion: v)),
+                    ),
+                  ],
+                ),
+                _Group(
+                  key: _sections['preferences'],
+                  title: 'Study plan',
+                  children: [
+                    const StudyPreferencesSection(),
+                    const Divider(height: 24),
+                    const ReminderSection(),
+                    const Divider(height: 24),
+                    _Row(
+                      label: 'Quick session on Today',
+                      control: SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final m in UserPrefs.sessionLengths)
+                            ButtonSegment(value: m, label: Text('$m min')),
+                        ],
+                        selected: {prefs.sessionMinutes},
+                        onSelectionChanged: (s) =>
+                            update((p) => p.copyWith(sessionMinutes: s.single)),
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: prefs == const UserPrefs()
+                            ? null
+                            : notifier.reset,
+                        icon: const Icon(Icons.restart_alt),
+                        label: const Text('Reset reading and study settings'),
+                      ),
+                    ),
+                  ],
+                ),
+                _Group(
+                  title: 'Sync',
+                  children: [const SyncStatus(), const _UploadFilesSwitch()],
                 ),
               ],
-            ),
-            _Group(
-              title: 'Reading',
-              subtitle:
-                  'Spacing often helps more than a special font. Check the '
-                  'preview.',
-              children: [
-                const _Preview(),
-                const SizedBox(height: 16),
-                Text('Font', style: Theme.of(context).textTheme.titleSmall),
-                const SizedBox(height: 4),
-                RadioGroup<ReadingFont>(
-                  groupValue: prefs.font,
-                  onChanged: (f) => update((p) => p.copyWith(font: f)),
-                  child: const Column(
-                    children: [
-                      _FontOption(
-                        font: ReadingFont.standard,
-                        description: 'The system font.',
-                      ),
-                      _FontOption(
-                        font: ReadingFont.atkinson,
-                        description:
-                            'Recommended. Easy to tell letters apart '
-                            '(I l 1, O 0, b d).',
-                      ),
-                      _FontOption(
-                        font: ReadingFont.openDyslexic,
-                        description:
-                            'Heavier letter bottoms. Some readers with '
-                            'dyslexia find it easier.',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _Row(
-                  label: 'Text size',
-                  control: SegmentedButton<TextSize>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final s in TextSize.values)
-                        ButtonSegment(value: s, label: Text(s.label)),
-                    ],
-                    selected: {prefs.textSize},
-                    onSelectionChanged: (s) =>
-                        update((p) => p.copyWith(textSize: s.single)),
-                  ),
-                ),
-                _Row(
-                  label: 'Line spacing',
-                  control: SegmentedButton<LineSpacing>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final s in LineSpacing.values)
-                        ButtonSegment(value: s, label: Text(s.label)),
-                    ],
-                    selected: {prefs.lineSpacing},
-                    onSelectionChanged: (s) =>
-                        update((p) => p.copyWith(lineSpacing: s.single)),
-                  ),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Wider letter spacing'),
-                  subtitle: const Text('More space between letters.'),
-                  value: prefs.wideLetterSpacing,
-                  onChanged: (v) =>
-                      update((p) => p.copyWith(wideLetterSpacing: v)),
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Reduce motion'),
-                  subtitle: const Text('No card flips or page animations.'),
-                  value: prefs.reduceMotion,
-                  onChanged: (v) => update((p) => p.copyWith(reduceMotion: v)),
-                ),
-              ],
-            ),
-            _Group(
-              title: 'Study plan',
-              children: [
-                const StudyPreferencesSection(),
-                const Divider(height: 24),
-                const ReminderSection(),
-                const Divider(height: 24),
-                _Row(
-                  label: 'Quick session on Today',
-                  control: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final m in UserPrefs.sessionLengths)
-                        ButtonSegment(value: m, label: Text('$m min')),
-                    ],
-                    selected: {prefs.sessionMinutes},
-                    onSelectionChanged: (s) =>
-                        update((p) => p.copyWith(sessionMinutes: s.single)),
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: prefs == const UserPrefs()
-                        ? null
-                        : notifier.reset,
-                    icon: const Icon(Icons.restart_alt),
-                    label: const Text('Reset reading and study settings'),
-                  ),
-                ),
-              ],
-            ),
-            _Group(
-              title: 'Sync',
-              children: [const SyncStatus(), const _UploadFilesSwitch()],
             ),
           ],
         ),
@@ -216,7 +274,12 @@ class _UploadFilesSwitch extends ConsumerWidget {
 
 /// A titled card of settings.
 class _Group extends StatelessWidget {
-  const _Group({required this.title, required this.children, this.subtitle});
+  const _Group({
+    super.key,
+    required this.title,
+    required this.children,
+    this.subtitle,
+  });
 
   final String title;
   final String? subtitle;
