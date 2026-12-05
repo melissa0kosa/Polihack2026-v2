@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../storage/lecture_file_uploader.dart';
 import '../moodle/moodle_account.dart';
 import '../moodle/moodle_sync.dart';
 import '../sync/sync_providers.dart';
@@ -23,6 +24,7 @@ class LocalDataCleaner {
     this._db, {
     this.moodle,
     this.moodleDownloads,
+    this.lectureFileDownloads,
     this.waitForSync,
   });
 
@@ -33,6 +35,10 @@ class LocalDataCleaner {
 
   /// Folder of downloaded Moodle files, deleted on [clear].
   final Future<Directory> Function()? moodleDownloads;
+
+  /// Folder of lecture files downloaded from the cloud (#188), deleted on [clear], so the next
+  /// person signing in on this PC doesn't find them.
+  final Future<Directory> Function()? lectureFileDownloads;
 
   /// Waits for a running sync round to finish.
   final Future<void> Function()? waitForSync;
@@ -68,14 +74,17 @@ class LocalDataCleaner {
     } catch (e) {
       debugPrint('Sign-out cleanup: Moodle sign-out failed: $e');
     }
-    final downloads = moodleDownloads;
-    if (downloads != null) {
+    for (final (name, folder) in [
+      ('Moodle files', moodleDownloads),
+      ('downloaded lecture files', lectureFileDownloads),
+    ]) {
+      if (folder == null) continue;
       try {
-        final dir = await downloads();
+        final dir = await folder();
         if (await dir.exists()) await dir.delete(recursive: true);
       } catch (e) {
         // A file still open (e.g. being uploaded) is removed with the next clear.
-        debugPrint('Sign-out cleanup: could not delete Moodle files: $e');
+        debugPrint('Sign-out cleanup: could not delete $name: $e');
       }
     }
   }
@@ -86,6 +95,7 @@ final localDataCleanerProvider = Provider<LocalDataCleaner>(
     ref.watch(appDatabaseProvider),
     moodle: ref.watch(moodleAccountServiceProvider),
     moodleDownloads: MoodleSyncService.defaultDirectory,
+    lectureFileDownloads: LectureFileUploader.defaultDownloads,
     waitForSync: () =>
         ref.read(syncControllerProvider)?.idle() ?? Future.value(),
   ),
