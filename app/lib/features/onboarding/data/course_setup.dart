@@ -12,7 +12,25 @@ abstract interface class CourseSetup {
   Future<String> start(MatchCandidate match);
 
   /// Fallback when nothing matched: watch a folder the student picked.
+  /// Throws [FolderSplitException] when the folder holds several synced Teams
+  /// libraries, which each became their own course.
   Future<String> startFolder(String path);
+}
+
+/// The picked folder held several synced Teams libraries, and each became its
+/// own course instead of one course for the folder (#148).
+class FolderSplitException implements Exception {
+  const FolderSplitException(this.courseCount);
+
+  final int courseCount;
+
+  String get message => courseCount == 1
+      ? 'Added 1 course from this folder. Pick it to start.'
+      : 'Added $courseCount courses from this folder, one per Teams library. '
+            'Pick the one to start.';
+
+  @override
+  String toString() => 'FolderSplitException($courseCount)';
 }
 
 /// [CourseSetup] on the course finder (#95), the folder watcher (#14) and
@@ -60,6 +78,12 @@ class AppCourseSetup implements CourseSetup {
     for (final f in watched) {
       if (f.path.toLowerCase() == key) return f.id;
     }
+    // A folder of synced Teams libraries becomes one course per library.
+    final inside = watched.where((f) {
+      final p = f.path.toLowerCase();
+      return p.startsWith('$key\\') || p.startsWith('$key/');
+    }).length;
+    if (inside > 0) throw FolderSplitException(inside);
     throw const FolderException(FolderErrorCode.unknown);
   }
 }

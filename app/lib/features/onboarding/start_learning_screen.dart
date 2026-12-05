@@ -14,6 +14,7 @@ import '../sources/data/sources_providers.dart';
 import '../sources/data/watched_folders.dart';
 import '../study_plan/data/study_plan_providers.dart';
 import '../study_plan/widgets/plan_form.dart';
+import 'data/course_setup.dart';
 import 'data/onboarding_providers.dart';
 import 'widgets/match_description.dart';
 
@@ -50,6 +51,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
   MatchCandidate? _adding;
   bool _pickingFolder = false;
   String? _error;
+
+  /// Something worth knowing that is not an error, e.g. a folder that became
+  /// several courses (#148).
+  String? _info;
   String? _courseId;
   String? _courseName;
 
@@ -71,6 +76,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
         _query = '';
         _searching = false;
         _error = null;
+        _info = null;
       });
       return;
     }
@@ -108,7 +114,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
   }
 
   Future<void> _start(Future<String> Function() start, String name) async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _info = null;
+    });
     try {
       final id = await start();
       if (!mounted) return;
@@ -119,6 +128,11 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
       });
     } on FolderException catch (e) {
       if (mounted) setState(() => _error = e.message);
+    } on FolderSplitException catch (e) {
+      // Stay on the search: the new courses are in the results now.
+      if (!mounted) return;
+      setState(() => _info = e.message);
+      if (_subject.text.trim().isNotEmpty) unawaited(_search());
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not set up the course.');
     }
@@ -195,6 +209,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     final theme = Theme.of(context);
     final moodle = ref.watch(moodleConnectionProvider).value;
     final error = _error;
+    final info = _info;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -245,6 +260,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           ),
         ),
         if (error != null) ...[const SizedBox(height: 12), _ErrorNote(error)],
+        if (info != null) ...[const SizedBox(height: 12), _InfoNote(info)],
         const SizedBox(height: 24),
         if (_matches case final matches?) _results(matches) else _yourCourses(),
         const SizedBox(height: 28),
@@ -707,6 +723,24 @@ class _CantFindIt extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _InfoNote extends StatelessWidget {
+  const _InfoNote(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.primary;
+    return Row(
+      children: [
+        Icon(Icons.check_circle_outline, color: color, size: 18),
+        const SizedBox(width: 8),
+        Expanded(child: Text(message)),
+      ],
     );
   }
 }

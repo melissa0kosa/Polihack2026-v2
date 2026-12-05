@@ -29,6 +29,7 @@ class FakeSetup implements CourseSetup {
   final started = <MatchCandidate>[];
   final folders = <String>[];
   Object? startError;
+  Object? folderError;
 
   @override
   Future<List<CourseMatch>> find(String subject) async {
@@ -46,6 +47,7 @@ class FakeSetup implements CourseSetup {
   @override
   Future<String> startFolder(String path) async {
     folders.add(path);
+    if (folderError case final e?) throw e;
     return 'c';
   }
 }
@@ -288,6 +290,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('2 MATCHES FOR “ALGO”'), findsOneWidget);
+  });
+
+  testWidgets('a folder of synced Teams says it became several courses', (
+    tester,
+  ) async {
+    setup.folderError = const FolderSplitException(3);
+    picker.result = r'C:\Teams';
+    await pumpAt(tester, '/courses/start');
+    await search(tester, 'algo');
+    final searches = setup.searches.length;
+    await tester.tap(find.text('Choose a folder'));
+    await settle(tester);
+
+    expect(setup.folders, [r'C:\Teams']);
+    expect(find.text(const FolderSplitException(3).message), findsOneWidget);
+    expect(find.text('What do you want to learn?'), findsOneWidget);
+    expect(setup.searches.length, searches + 1, reason: 'searched again');
   });
 
   testWidgets('skip the plan; no lectures yet', (tester) async {

@@ -92,11 +92,14 @@ void main() {
       await expectLater(
         service.addFolder(r'C:\Courses\Algo'),
         throwsA(
-          isA<FolderException>().having(
-            (e) => e.code,
-            'code',
-            FolderErrorCode.insideWatched,
-          ),
+          isA<FolderException>()
+              .having((e) => e.code, 'code', FolderErrorCode.insideWatched)
+              .having((e) => e.containedIn, 'containedIn', r'C:\Courses')
+              .having(
+                (e) => e.message,
+                'message',
+                contains('inside “Courses”'),
+              ),
         ),
       );
       await service.addFolder(r'D:\Other');

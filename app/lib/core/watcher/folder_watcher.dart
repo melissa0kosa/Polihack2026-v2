@@ -184,7 +184,10 @@ class FolderWatcherService implements WatchedFoldersService {
         throw const FolderException(FolderErrorCode.alreadyWatched);
       }
       if (key.startsWith('$existing\\') || key.startsWith('$existing/')) {
-        throw const FolderException(FolderErrorCode.insideWatched);
+        throw FolderException(
+          FolderErrorCode.insideWatched,
+          containedIn: course.folderPath,
+        );
       }
     }
     if (!Directory(normalized).existsSync()) {
