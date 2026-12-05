@@ -59,11 +59,26 @@ create policy "owner can update" on public.course_sources for update to authenti
 revoke all on public.course_sources from anon;
 revoke delete, truncate on public.course_sources from authenticated;
 
+-- A course's first source has an id derived from the course id (uuid v5), the same on the server
+-- and on every device (app: core/db/course_source_ids.dart). A device that finds a course without
+-- a source (e.g. created by an older build) creates this row; two devices doing so write the same
+-- row instead of two sources.
+create extension if not exists "uuid-ossp" with schema extensions;
+
+create function public.course_first_source_id(course_id uuid)
+returns uuid
+language sql
+immutable
+set search_path = ''
+as $$
+  select extensions.uuid_generate_v5('6f0b3d2a-6c64-4b8e-9a51-0c6e1d4b7f10'::uuid, course_id::text);
+$$;
+
 -- Backfill: one source per existing folder or Moodle course (manual courses have none). A
 -- deleted course gets a deleted source.
 insert into public.course_sources (id, user_id, course_id, kind, name, moodle_site_url,
                                    moodle_course_id, created_at, updated_at, deleted_at)
-select gen_random_uuid(),
+select public.course_first_source_id(c.id),
        c.user_id,
        c.id,
        c.source,

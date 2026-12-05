@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(36);
+select plan(38);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'alice@example.com'),
@@ -31,6 +31,10 @@ select has_table('public', 'course_sources', 'course_sources exists');
 select has_column('public', 'source_files', 'course_source_id', 'source_files.course_source_id exists');
 select has_column('public', 'lectures', 'duplicate_of', 'lectures.duplicate_of exists');
 select has_function('public', 'merge_courses', array['uuid', 'uuid', 'boolean'], 'merge_courses exists');
+select is(public.course_first_source_id('c0000000-0000-4000-8000-00000000000a'),
+          '67334cdc-ba2e-5db1-9480-b94fdf32c63f'::uuid, 'first source id is uuid v5 of the course id (same vector as the app test)');
+select is(public.course_first_source_id('3f2c1e5a-9b7d-4c8e-a1f0-123456789abc'),
+          '44db342d-559c-5b3c-998a-bfc2bb46e635'::uuid, 'second test vector');
 
 -- ---------------------------------------------------------------------------
 -- Fixture (as postgres): Alice has course A (Teams folder) and B (Moodle) for the same subject.
