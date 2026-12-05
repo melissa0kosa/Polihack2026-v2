@@ -27,6 +27,7 @@ class Task(StrEnum):
     CHAT_RERANK = "chat_rerank"
     CHAT_ANSWER = "chat_answer"
     CONCEPT_LINKS = "concept_links"
+    PLAN_ADVICE = "plan_advice"
 
 
 @dataclass(frozen=True)
