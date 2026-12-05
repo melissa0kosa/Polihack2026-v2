@@ -49,3 +49,13 @@ Slide numbers are 1-based and times are in seconds, matching `Citation` in docs/
 Model: `NOTES_MODEL` / `VERIFY_MODEL` (default `claude-opus-5-5`), effort `NOTES_EFFORT` (default `medium`). Server-side refusal fallback is on. Failures raise `GenerationError` (contract code `generation_failed`).
 
 **Credentials:** run `ant auth login` (browser sign-in, nothing to paste), or set `ANTHROPIC_API_KEY` in `.env`.
+
+## Flashcards and quiz (`app/generate/cards.py`)
+
+`generate_cards(extraction, note, course_id)` returns contract `Flashcard`s and `QuizQuestion`s (docs/contracts.md §2.6, §2.9). Run it after `generate_notes`: it reuses the same cached source and the note's key concepts (for `concept_id`) and exam topics (asked about more).
+
+- One structured-output call (prompt in `prompts/cards.txt`): 10-20 flashcards and 8-12 questions, with mixed difficulty and at least a third at Bloom level *apply* or higher.
+- Code checks: valid citations, no duplicates, exactly 3 distinct distractors, unknown `concept_id`s cleared. Options are shuffled (seeded by the question id) so the correct answer isn't always `a`.
+- A review pass rejects questions whose marked answer is wrong, that have two defensible answers, are ambiguous or give the answer away (`REVIEW_QUESTIONS=false` to skip; non-fatal if it fails).
+
+Settings: `CARDS_MODEL` (default `claude-opus-5-5`), `CARDS_EFFORT` (default `medium`).

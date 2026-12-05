@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     notes_effort: str = "medium"  # low | medium | high | xhigh | max
     verify_notes: bool = True
     verify_model: str = "claude-opus-5-5"
+    cards_model: str = "claude-opus-5-5"
+    cards_effort: str = "medium"
+    review_questions: bool = True
 
     # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
     ffmpeg_path: str = ""

@@ -10,7 +10,12 @@ import anthropic
 from pydantic import BaseModel, Field
 
 from app.config import settings
-from app.extract import ExtractionResult, SourceKind
+from app.extract import ExtractionResult
+from app.generate.citations import (
+    DraftCitation,
+    clean_citations,
+    start_citation,
+)
 from app.generate.claude import GenerationError, default_client, parse
 from app.generate.source import describe_source, source_blocks
 from app.models import (
@@ -30,13 +35,6 @@ log = logging.getLogger(__name__)
 NOTES_PROMPT = (Path(__file__).parent / "prompts" / "notes.txt").read_text(encoding="utf-8")
 
 # --- what Claude returns (no ids, no lecture_id: the code adds those) ---------------------
-
-
-class DraftCitation(BaseModel):
-    slide: int | None = Field(description="1-based slide number, or null for transcripts")
-    start_sec: float | None = Field(description="Start time in seconds, or null for slides")
-    end_sec: float | None = Field(description="End time in seconds, or null for slides")
-    quote: str | None = Field(description="Short verbatim excerpt from the source, max 200 chars")
 
 
 class DraftBullet(BaseModel):
@@ -159,7 +157,7 @@ def _to_contract(
     dropped = 0
 
     def cite(drafts: list[DraftCitation]) -> list[Citation]:
-        return [c for d in drafts if (c := _clean_citation(d, extraction, lecture_id))]
+        return clean_citations(drafts, extraction, lecture_id)
 
     def keep(citations: list[Citation]) -> bool:
         nonlocal dropped
@@ -237,7 +235,7 @@ def _to_contract(
     summary_citations = cite(draft.summary_citations)
     if not summary_citations:
         # The summary spans the whole lecture; fall back to its start.
-        summary_citations = [_start_citation(extraction, lecture_id)]
+        summary_citations = [start_citation(extraction, lecture_id)]
 
     content = NoteContent(
         summary=NoteSummary(text=draft.summary.strip(), citations=summary_citations),
@@ -247,48 +245,6 @@ def _to_contract(
         exam_topics=exam_topics,
     )
     return content, dropped
-
-
-def _clean_citation(
-    draft: DraftCitation, extraction: ExtractionResult, lecture_id: UUID
-) -> Citation | None:
-    """Keep a citation only if it points into this lecture; snap times to transcript lines."""
-    quote = (draft.quote or "").strip()[:200] or None
-
-    if extraction.kind == SourceKind.SLIDES:
-        if draft.slide is None or not 1 <= draft.slide <= len(extraction.slides):
-            return None
-        return Citation(lecture_id=lecture_id, slide=draft.slide, quote=quote)
-
-    if draft.start_sec is None or not extraction.segments:
-        return None
-    segment = _segment_at(extraction, draft.start_sec)
-    if segment is None:
-        return None
-    end = (
-        draft.end_sec if draft.end_sec is not None and draft.end_sec >= segment.start_sec else None
-    )
-    end = min(end, extraction.segments[-1].end_sec) if end is not None else segment.end_sec
-    return Citation(lecture_id=lecture_id, start_sec=segment.start_sec, end_sec=end, quote=quote)
-
-
-def _segment_at(extraction: ExtractionResult, t: float):
-    """The transcript segment containing `t`, or the nearest one within 5 seconds."""
-    best, best_distance = None, 5.0
-    for segment in extraction.segments:
-        if segment.start_sec <= t <= segment.end_sec:
-            return segment
-        distance = min(abs(t - segment.start_sec), abs(t - segment.end_sec))
-        if distance <= best_distance:
-            best, best_distance = segment, distance
-    return best
-
-
-def _start_citation(extraction: ExtractionResult, lecture_id: UUID) -> Citation:
-    if extraction.kind == SourceKind.SLIDES:
-        return Citation(lecture_id=lecture_id, slide=1)
-    first = extraction.segments[0]
-    return Citation(lecture_id=lecture_id, start_sec=first.start_sec, end_sec=first.end_sec)
 
 
 # --- faithfulness check -------------------------------------------------------------------

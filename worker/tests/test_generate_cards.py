@@ -1,0 +1,251 @@
+from collections import Counter
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+
+from app.config import settings
+from app.extract import ExtractedSlide, ExtractionResult, SourceKind
+from app.generate.cards import (
+    DraftCards,
+    DraftFlashcard,
+    DraftQuestion,
+    QuestionCheck,
+    QuestionReview,
+    generate_cards,
+)
+from app.generate.citations import DraftCitation
+from app.generate.claude import GenerationError
+from app.models import (
+    Citation,
+    ExamTopic,
+    Flashcard,
+    KeyConcept,
+    Note,
+    NoteBullet,
+    NoteContent,
+    NoteSection,
+    NoteSummary,
+    QuizQuestion,
+)
+from tests.fakes import FakeClaude, reply
+
+LECTURE, COURSE = uuid4(), uuid4()
+
+
+def slides(n=5) -> ExtractionResult:
+    return ExtractionResult(
+        kind=SourceKind.SLIDES,
+        slides=[ExtractedSlide(slide=i, text=f"Slide {i} " * 20) for i in range(1, n + 1)],
+    )
+
+
+def note(language="en") -> Note:
+    c = [Citation(lecture_id=LECTURE, slide=1)]
+    return Note(
+        id=uuid4(),
+        lecture_id=LECTURE,
+        language=language,
+        content=NoteContent(
+            summary=NoteSummary(text="Heaps.", citations=c),
+            sections=[
+                NoteSection(
+                    id="s1", heading="h", bullets=[NoteBullet(id="s1b1", text="b", citations=c)]
+                )
+            ],
+            key_concepts=[
+                KeyConcept(
+                    id="k1", term="Heap property", explanation="Parent <= children.", citations=c
+                )
+            ],
+            glossary=[],
+            exam_topics=[
+                ExamTopic(id="e1", topic="Insert cost", why="Lecturer said so.", citations=c)
+            ],
+        ),
+        verified=True,
+        model="claude-opus-5-5",
+        generated_at=datetime.now(UTC),
+    )
+
+
+def cite(slide=2):
+    return DraftCitation(slide=slide, start_sec=None, end_sec=None, quote=None)
+
+
+def card(front="What is a heap?", back="A complete tree with the heap property.", **kw):
+    data = dict(front=front, back=back, concept_id="k1", bloom_level="remember", citations=[cite()])
+    data.update(kw)
+    return DraftFlashcard(**data)
+
+
+def question(text="Where is the minimum of a min-heap?", **kw):
+    data = dict(
+        question=text,
+        correct_answer="At the root",
+        wrong_answers=["In the last leaf", "In the leftmost leaf", "Anywhere"],
+        explanation="Heap property.",
+        topic="Heap property",
+        concept_id="k1",
+        bloom_level="apply",
+        difficulty="easy",
+        citations=[cite(3)],
+    )
+    data.update(kw)
+    return DraftQuestion(**data)
+
+
+def review_all_ok(n):
+    return QuestionReview(
+        checks=[QuestionCheck(id=f"q{i}", ok=True, problem=None) for i in range(1, n + 1)]
+    )
+
+
+# --- happy path ----------------------------------------------------------------------------
+
+
+def test_cards_and_questions_end_to_end():
+    draft = DraftCards(flashcards=[card()], questions=[question()])
+    claude = FakeClaude(reply(draft), reply(review_all_ok(1)))
+
+    result = generate_cards(slides(), note(), COURSE, client=claude)
+
+    (flashcard,) = result.flashcards
+    Flashcard.model_validate(flashcard.model_dump())
+    assert (flashcard.lecture_id, flashcard.course_id) == (LECTURE, COURSE)
+    assert flashcard.concept_id == "k1" and flashcard.citations[0].slide == 2
+
+    (q,) = result.questions
+    QuizQuestion.model_validate(q.model_dump())
+    assert [o.id for o in q.options] == ["a", "b", "c", "d"]
+    correct = next(o.text for o in q.options if o.id == q.correct_option_id)
+    assert correct == "At the root"
+    assert sorted(o.text for o in q.options) == sorted(
+        ["At the root", "In the last leaf", "In the leftmost leaf", "Anywhere"]
+    )
+    assert (result.dropped, result.rejected) == (0, 0)
+
+
+def test_prompt_contains_concepts_topics_language_and_uses_cached_source(monkeypatch):
+    monkeypatch.setattr(settings, "cards_model", "claude-opus-5-5")
+    claude = FakeClaude(
+        reply(DraftCards(flashcards=[card()], questions=[question()])), reply(review_all_ok(1))
+    )
+
+    generate_cards(slides(), note(language="ro"), COURSE, client=claude)
+
+    first = claude.calls[0]
+    assert first["model"] == "claude-opus-5-5" and first["output_format"] is DraftCards
+    task = first["messages"][0]["content"][-1]["text"]
+    assert "k1: Heap property - Parent <= children." in task
+    assert "- Insert cost: Lecturer said so." in task
+    assert 'BCP-47 code "ro"' in task
+    review = claude.calls[1]
+    assert review["output_format"] is QuestionReview and review["output_config"] == {
+        "effort": "low"
+    }
+    assert review["messages"][0]["content"][:-1] == first["messages"][0]["content"][:-1]
+    assert "marked correct:" in review["messages"][0]["content"][-1]["text"]
+
+
+def test_correct_answer_position_is_spread_out():
+    questions = [question(text=f"Question {i}?") for i in range(40)]
+    claude = FakeClaude(
+        reply(DraftCards(flashcards=[], questions=questions)), reply(review_all_ok(40))
+    )
+
+    result = generate_cards(slides(), note(), COURSE, client=claude)
+
+    positions = Counter(q.correct_option_id for q in result.questions)
+    assert len(positions) == 4, positions  # not always "a"
+
+
+# --- code checks ---------------------------------------------------------------------------
+
+
+def test_bad_flashcards_are_dropped():
+    draft = DraftCards(
+        flashcards=[
+            card(),
+            card(front="  what IS a   heap? "),  # duplicate front
+            card(front="Q", back=" "),  # empty back
+            card(front="Uncited?", citations=[cite(99)]),  # slide does not exist
+            card(front="Other?", concept_id="k42"),  # unknown concept -> kept, concept cleared
+        ],
+        questions=[],
+    )
+    result = generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+
+    assert [c.front for c in result.flashcards] == ["What is a heap?", "Other?"]
+    assert result.flashcards[1].concept_id is None
+    assert result.dropped == 3
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"wrong_answers": ["x", "y"]},  # too few distractors
+        {"wrong_answers": ["x", "y", "z", "w"]},  # too many
+        {"wrong_answers": ["x", "at  the ROOT", "z"]},  # distractor equals the answer
+        {"wrong_answers": ["x", "x", "z"]},  # duplicate distractors
+        {"wrong_answers": ["x", "", "z"]},  # empty option
+        {"correct_answer": " "},
+        {"citations": []},
+        {"question": "  "},
+    ],
+)
+def test_bad_questions_are_dropped(bad):
+    draft = DraftCards(flashcards=[card()], questions=[question(**bad)])
+    result = generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+    assert result.questions == [] and result.dropped == 1
+
+
+def test_duplicate_questions_are_dropped():
+    draft = DraftCards(flashcards=[], questions=[question(), question()])
+    claude = FakeClaude(reply(draft), reply(review_all_ok(1)))
+    result = generate_cards(slides(), note(), COURSE, client=claude)
+    assert len(result.questions) == 1 and result.dropped == 1
+
+
+def test_nothing_usable_is_an_error():
+    draft = DraftCards(flashcards=[card(citations=[])], questions=[question(citations=[])])
+    with pytest.raises(GenerationError):
+        generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+
+
+# --- review pass ---------------------------------------------------------------------------
+
+
+def test_review_rejects_flagged_questions():
+    draft = DraftCards(flashcards=[], questions=[question(text="Q1?"), question(text="Q2?")])
+    review = QuestionReview(
+        checks=[
+            QuestionCheck(id="q1", ok=False, problem="two options are correct"),
+            QuestionCheck(id="q2", ok=True, problem=None),
+        ]
+    )
+    result = generate_cards(
+        slides(), note(), COURSE, client=FakeClaude(reply(draft), reply(review))
+    )
+    assert [q.question for q in result.questions] == ["Q2?"] and result.rejected == 1
+
+
+def test_review_failure_keeps_questions():
+    draft = DraftCards(flashcards=[], questions=[question()])
+    claude = FakeClaude(reply(draft), reply(None, stop_reason="refusal"))
+    result = generate_cards(slides(), note(), COURSE, client=claude)
+    assert len(result.questions) == 1 and result.rejected == 0
+
+
+def test_review_can_be_disabled(monkeypatch):
+    monkeypatch.setattr(settings, "review_questions", False)
+    claude = FakeClaude(reply(DraftCards(flashcards=[], questions=[question()])))
+    generate_cards(slides(), note(), COURSE, client=claude)
+    assert len(claude.calls) == 1
+
+
+def test_generation_refusal_raises():
+    with pytest.raises(GenerationError):
+        generate_cards(
+            slides(), note(), COURSE, client=FakeClaude(reply(None, stop_reason="refusal"))
+        )
