@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/models/chat.dart';
 import 'package:study_app/core/models/note.dart';
 import 'package:study_app/core/models/quiz.dart';
 import 'package:study_app/core/worker_client/lecture_processor.dart';
@@ -376,6 +377,169 @@ void main() {
       );
       expect(failed.isFinished, isTrue);
       expect(failed.error!.code, 'generation_failed');
+    });
+  });
+
+  group('WorkerClient.chat', () {
+    final answerJson = {
+      'answer': 'Breaking one condition prevents deadlock [1].',
+      'citations': [
+        {
+          'lecture_id': lectureId,
+          'slide': null,
+          'start_sec': 31.2,
+          'end_sec': 74.0,
+          'quote': 'If you break any one of these four conditions',
+        },
+      ],
+      'grounded': true,
+      'model': 'gemini-3.7-flash',
+    };
+
+    test('posts the conversation and parses the answer', () async {
+      late Map<String, Object?> sent;
+      final worker = FakeWorker((options, body) {
+        sent = options.data as Map<String, Object?>;
+        return json(answerJson);
+      });
+      final answer = await clientFor(worker).chat(
+        courseId,
+        messages: const [
+          ChatTurn(ChatRole.user, 'What are the four conditions?'),
+          ChatTurn(ChatRole.assistant, 'Mutual exclusion, hold and wait…'),
+          ChatTurn(ChatRole.user, 'How does prevention use them?'),
+        ],
+        lectureIds: const [lectureId],
+        outputLanguage: 'ro',
+      );
+      final request = worker.requests.single;
+      expect(request.method, 'POST');
+      expect(
+        request.uri.toString(),
+        'http://worker.test/v1/courses/$courseId/chat',
+      );
+      expect(request.headers['Authorization'], 'Bearer tok');
+      expect(sent['lecture_ids'], [lectureId]);
+      expect(sent['output_language'], 'ro');
+      expect((sent['messages']! as List).last, {
+        'role': 'user',
+        'content': 'How does prevention use them?',
+      });
+      expect(answer.grounded, isTrue);
+      expect(answer.answer, contains('[1]'));
+      expect(answer.citations.single.startSec, 31.2);
+      expect(answer.citations.single.lectureId, lectureId);
+    });
+
+    test('sends at most 12 turns, starting with a user turn, each cut to 4000 characters', () async {
+      late Map<String, Object?> sent;
+      final worker = FakeWorker((options, body) {
+        sent = options.data as Map<String, Object?>;
+        return json({
+          'answer': 'Not covered.',
+          'citations': <Object?>[],
+          'grounded': false,
+          'model': 'm',
+        });
+      });
+      final history = [
+        for (var i = 0; i < 20; i++)
+          i.isEven
+              ? ChatTurn(ChatRole.user, 'question $i')
+              : ChatTurn(ChatRole.assistant, 'x' * 5000),
+        const ChatTurn(ChatRole.assistant, '   '), // empty turns are skipped
+        const ChatTurn(ChatRole.user, 'last question'),
+      ];
+      final answer = await clientFor(worker).chat(courseId, messages: history);
+      final messages = (sent['messages']! as List).cast<Map<String, Object?>>();
+      expect(messages.length, lessThanOrEqualTo(12));
+      expect(messages.first['role'], 'user'); // never starts mid-exchange
+      expect(messages.last['content'], 'last question');
+      expect(
+        messages.every((m) => (m['content']! as String).length <= 4000),
+        isTrue,
+      );
+      expect(sent['lecture_ids'], isNull);
+      expect(answer.grounded, isFalse);
+      expect(answer.citations, isEmpty);
+    });
+
+    test(
+      'a conversation not ending with a user question is not sent',
+      () async {
+        final worker = FakeWorker((options, body) => json(answerJson));
+        for (final messages in [
+          const <ChatTurn>[],
+          const [
+            ChatTurn(ChatRole.user, 'q'),
+            ChatTurn(ChatRole.assistant, 'a'),
+          ],
+          const [ChatTurn(ChatRole.user, '  ')],
+        ]) {
+          await expectLater(
+            clientFor(worker).chat(courseId, messages: messages),
+            throwsA(
+              isA<WorkerException>().having(
+                (e) => e.code,
+                'code',
+                'invalid_request',
+              ),
+            ),
+          );
+        }
+        expect(worker.requests, isEmpty);
+      },
+    );
+
+    test('contract errors are passed through and never retried', () async {
+      for (final (status, code) in [
+        (404, 'not_found'),
+        (409, 'not_ready'),
+        (502, 'generation_failed'),
+      ]) {
+        final worker = FakeWorker((options, body) => error(status, code));
+        await expectLater(
+          clientFor(worker)
+              .chat(courseId, messages: const [ChatTurn(ChatRole.user, 'q')]),
+          throwsA(
+            isA<WorkerException>()
+                .having((e) => e.code, 'code', code)
+                .having((e) => e.statusCode, 'status', status),
+          ),
+        );
+        expect(worker.requests, hasLength(1));
+      }
+    });
+
+    test('malformed answers become invalid_response', () async {
+      final worker = FakeWorker(
+        (options, body) => json({'answer': 'x', 'grounded': 'yes'}),
+      );
+      await expectLater(
+        clientFor(worker)
+            .chat(courseId, messages: const [ChatTurn(ChatRole.user, 'q')]),
+        throwsA(
+          isA<WorkerException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_response',
+          ),
+        ),
+      );
+    });
+
+    test('signed out: unauthorized without a request', () async {
+      final worker = FakeWorker((options, body) => json(answerJson));
+      await expectLater(
+        clientFor(
+          worker,
+          token: null,
+        ).chat(courseId, messages: const [ChatTurn(ChatRole.user, 'q')]),
+        throwsA(
+          isA<WorkerException>().having((e) => e.code, 'code', 'unauthorized'),
+        ),
+      );
+      expect(worker.requests, isEmpty);
     });
   });
 
