@@ -174,6 +174,25 @@ void main() {
       expect(find.text('Second.'), findsOneWidget);
     });
 
+    testWidgets('left-out lectures, each with Plan it anyway', (tester) async {
+      ({String id, String title})? planned;
+      await pump(
+        tester,
+        PlanNotes(
+          changes: const [],
+          leftOut: const [
+            (id: 'l2', title: 'Sorting.pdf'),
+            (id: 'l3', title: 'Graphs.pdf'),
+          ],
+          onPlanAnyway: (l) => planned = l,
+        ),
+      );
+      expect(find.text('Left out so the rest fits'), findsOneWidget);
+      expect(find.text('Plan it anyway'), findsNWidgets(2));
+      await tester.tap(find.text('Plan it anyway').last);
+      expect(planned?.id, 'l3');
+    });
+
     testWidgets('small window: no overflow', (tester) async {
       await pump(
         tester,

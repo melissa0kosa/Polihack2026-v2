@@ -333,6 +333,37 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
     }
   }
 
+  /// "Plan it anyway" for a lecture the plan left out (§2.11 pins).
+  Future<void> _setPinned(String lectureId, String title, bool pin) async {
+    final repo = ref.read(studyPlanRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      pin
+          ? await repo.pinLecture(_courseId, lectureId)
+          : await repo.unpinLecture(_courseId, lectureId);
+      _reload();
+      if (!pin) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text('$title is back in the plan.'),
+            action: SnackBarAction(
+              label: 'Undo',
+              onPressed: () => _setPinned(lectureId, title, false),
+            ),
+          ),
+        );
+    } catch (_) {
+      if (!mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not change the plan.')),
+        );
+    }
+  }
+
   Future<void> _setDone(StudyTaskView task, bool done) async {
     try {
       await ref
@@ -500,8 +531,22 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
           ),
         PlanNotes(
           advice: plan.adviceText,
+          leftOut: [
+            for (final id in {
+              for (final a in plan.adjustments)
+                if (a.code == 'dropped') '${a.fields['lecture_id']}',
+            })
+              if (!plan.pinnedLectureIds.contains(id) &&
+                  lectureTitles[id] != null)
+                (id: id, title: lectureTitles[id]!),
+          ],
+          onPlanAnyway: (l) => _setPinned(l.id, l.title, true),
           changes: whyPlanChanged(
-            plan.adjustments,
+            // Left-out lectures get their own list with a button.
+            [
+              for (final a in plan.adjustments)
+                if (a.code != 'dropped') a,
+            ],
             lectureTitles: lectureTitles,
             courseNames: {
               for (final c

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/db/study_preferences_repository.dart';
+import '../../../core/planner/planner.dart';
+import '../../study_plan/data/study_plan_providers.dart';
 import '../../study_plan/data/plan_format.dart';
 
 /// How the study plan is made (#255, contracts §2.15): study block and break
@@ -32,6 +34,7 @@ class StudyPreferencesSection extends ConsumerWidget {
     return switch (ref.watch(studyPreferencesProvider)) {
       AsyncData(value: final p) => _Controls(
         prefs: p,
+        today: planToday(ref),
         onChanged: (next) => _save(context, ref, next),
       ),
       AsyncError() => const ListTile(
@@ -45,9 +48,14 @@ class StudyPreferencesSection extends ConsumerWidget {
 }
 
 class _Controls extends StatelessWidget {
-  const _Controls({required this.prefs, required this.onChanged});
+  const _Controls({
+    required this.prefs,
+    required this.today,
+    required this.onChanged,
+  });
 
   final StudyPreferences prefs;
+  final CalendarDate today;
   final ValueChanged<StudyPreferences> onChanged;
 
   @override
@@ -97,6 +105,12 @@ class _Controls extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+        const SizedBox(height: 16),
+        _Breaks(
+          dates: p.breakDates,
+          today: today,
+          onChanged: (dates) => onChanged(p.copyWith(breakDates: dates)),
         ),
         const SizedBox(height: 8),
         _Line(
@@ -227,4 +241,92 @@ class _Stepper extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Days off such as holidays (contracts §2.15): nothing is planned on them.
+/// Shown as ranges from today on; past dates are dropped on save.
+class _Breaks extends StatelessWidget {
+  const _Breaks({
+    required this.dates,
+    required this.today,
+    required this.onChanged,
+  });
+
+  final Set<CalendarDate> dates;
+  final CalendarDate today;
+  final ValueChanged<Set<CalendarDate>> onChanged;
+
+  /// Consecutive dates from today on, as (first, last) ranges.
+  List<(CalendarDate, CalendarDate)> get _ranges {
+    final days = [
+      for (final d in dates)
+        if (d.compareTo(today) >= 0) d,
+    ]..sort();
+    final out = <(CalendarDate, CalendarDate)>[];
+    for (final d in days) {
+      if (out.isNotEmpty && out.last.$2.addDays(1) == d) {
+        out.last = (out.last.$1, d);
+      } else {
+        out.add((d, d));
+      }
+    }
+    return out;
+  }
+
+  String _label((CalendarDate, CalendarDate) r) {
+    final (a, b) = r;
+    final from = formatDate(a, thisYear: today.year);
+    return a == b ? from : '$from – ${formatDate(b, thisYear: today.year)}';
+  }
+
+  Future<void> _add(BuildContext context) async {
+    final start = DateTime(today.year, today.month, today.day);
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: start,
+      lastDate: start.add(const Duration(days: 366)),
+      helpText: 'Pick your break',
+      saveText: 'Add',
+    );
+    if (picked == null) return;
+    final first = CalendarDate.of(picked.start);
+    final days = first.daysUntil(CalendarDate.of(picked.end));
+    onChanged({...dates, for (var i = 0; i <= days; i++) first.addDays(i)});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ranges = _ranges;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Breaks', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final r in ranges)
+              InputChip(
+                label: Text(_label(r)),
+                deleteButtonTooltipMessage: 'Remove break ${_label(r)}',
+                onDeleted: () {
+                  final (a, b) = r;
+                  onChanged({
+                    for (final d in dates)
+                      if (d.compareTo(a) < 0 || d.compareTo(b) > 0) d,
+                  });
+                },
+              ),
+            ActionChip(
+              avatar: const Icon(Icons.add),
+              label: const Text('Add break'),
+              onPressed: () => _add(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }
