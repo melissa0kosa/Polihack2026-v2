@@ -120,6 +120,8 @@ def cards_gate(extraction: ExtractionResult, note: Note, part: str | None = None
         concept_ids = {k.id for k in note.content.key_concepts}
         cards, _ = _flashcards(draft, extraction, note.lecture_id, uuid4(), concept_ids)
         questions, _ = _questions(draft, extraction, note.lecture_id, uuid4(), concept_ids)
+        if not draft.flashcards and not draft.questions:
+            return None  # none on purpose: course administration only (#199); don't escalate
         if part == "flashcards":
             return (
                 None if len(cards) >= MIN_CARDS else f"only {len(cards)} flashcards passed checks"
@@ -188,6 +190,10 @@ def finish_cards(
         questions, rejected = _review(blocks, questions)
 
     if not flashcards and not questions:
+        if not draft.flashcards and not draft.questions:
+            # The model returned none on purpose: the source is only course administration
+            # (rules, grading, deadlines), which gets no flashcards or quiz (#199).
+            return CardsResult(flashcards=[], questions=[], dropped=0, rejected=0)
         raise GenerationError("No flashcards or questions passed the checks.")
 
     higher = sum(q.bloom_level in HIGHER_ORDER for q in questions)

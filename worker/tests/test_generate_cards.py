@@ -353,3 +353,32 @@ def test_part_gates_check_only_their_half():
     assert cards_gate(slides(), note(), "flashcards")(only_cards) is None
     assert cards_gate(slides(), note(), "questions")(only_cards) is not None
     assert cards_gate(slides(), note())(only_cards) is not None
+
+
+# --- course administration gets no flashcards or quiz (#199) ---------------------------------
+
+
+def test_prompts_tell_the_model_to_skip_course_administration():
+    from app.generate.cards import CARDS_PROMPT
+    from app.generate.notes import NOTES_PROMPT
+
+    for prompt in (CARDS_PROMPT, NOTES_PROMPT):
+        assert "grading and evaluation rules" in prompt and "attendance" in prompt
+    assert "return empty flashcards and questions lists" in CARDS_PROMPT
+
+
+def test_empty_on_purpose_is_not_an_error_or_escalation():
+    from app.generate.cards import cards_gate
+
+    empty = DraftCards(flashcards=[], questions=[])
+    assert cards_gate(slides(), note())(empty) is None
+    assert cards_gate(slides(), note(), "questions")(empty) is None
+    claude = FakeClaude(reply(empty))
+    result = run_cards(slides(), note(), COURSE, client=claude)
+    assert (result.flashcards, result.questions) == ([], []) and len(claude.calls) == 1
+
+
+def test_items_all_dropped_by_checks_still_fail():
+    bad = DraftCards(flashcards=[card(citations=[])], questions=[])
+    with pytest.raises(GenerationError):
+        run_cards(slides(), note(), COURSE, client=FakeClaude(reply(bad), reply(bad)))
