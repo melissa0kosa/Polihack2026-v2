@@ -360,6 +360,208 @@ void main() {
     });
   });
 
+  group('Study-plan order and quota pause (#117)', () {
+    var now = DateTime.utc(2026, 12, 5, 10);
+
+    setUp(() async {
+      now = DateTime.utc(2026, 12, 5, 10);
+      await queue.dispose();
+      queue = LectureUploadQueue(
+        db: db,
+        processor: (sink) => processor = FakeProcessor(sink),
+        sink: DriftLectureSink(db),
+        canUpload: () => signedIn,
+        concurrency: 1,
+        retryInterval: const Duration(milliseconds: 150),
+        shortQuotaPause: const Duration(minutes: 10),
+        dailyQuotaReset: (at) => at.add(const Duration(hours: 22)),
+        clock: () => now,
+      );
+    });
+
+    Future<void> plan(
+      String id, {
+      bool deleted = false,
+      required Map<String, String> tasks,
+      Set<String> done = const {},
+    }) async {
+      await db
+          .into(db.studyPlans)
+          .insert(
+            StudyPlansCompanion.insert(
+              id: id,
+              courseId: 'c1',
+              hoursPerDay: '{}',
+              startDate: '2026-12-05',
+              fits: true,
+              requiredHoursPerDay: 1,
+              generatedAt: DateTime.utc(2026),
+              deletedAt: Value(deleted ? DateTime.utc(2026) : null),
+            ),
+          );
+      for (final MapEntry(key: lectureId, value: date) in tasks.entries) {
+        await db
+            .into(db.studyTasks)
+            .insert(
+              StudyTasksCompanion.insert(
+                id: '$id-$lectureId',
+                planId: id,
+                date: date,
+                phase: 'learn',
+                type: 'learn_lecture',
+                lectureId: Value(lectureId),
+                estimatedMinutes: 30,
+                doneAt: Value(
+                  done.contains(lectureId) ? DateTime.utc(2026) : null,
+                ),
+              ),
+            );
+      }
+    }
+
+    Future<List<String>> uploadAll(int count) async {
+      queue.start();
+      for (var i = 0; i < count; i++) {
+        await tick();
+        processor.finish(processor.uploads.last.lectureId);
+      }
+      await tick();
+      return processor.uploads.map((m) => m.lectureId).toList();
+    }
+
+    test(
+      'planned lectures go first, by task date; the rest in lecture order',
+      () async {
+        for (final (i, id) in ['a', 'b', 'c', 'd', 'e', 'f'].indexed) {
+          await lecture(id, order: i);
+        }
+        await plan(
+          'p1',
+          tasks: {'e': '2026-12-06', 'c': '2026-12-08', 'a': '2026-12-01'},
+          done: {'a'},
+        );
+        await plan('old', deleted: true, tasks: {'f': '2026-12-01'});
+        expect(await uploadAll(6), ['e', 'c', 'a', 'b', 'd', 'f']);
+      },
+    );
+
+    test(
+      'an opened lecture jumps the queue but waits for a free slot',
+      () async {
+        await lecture('a');
+        await lecture('b', order: 1);
+        await lecture('c', order: 2);
+        await plan('p1', tasks: {'b': '2026-12-06'});
+        queue.start();
+        await tick();
+        expect(processor.uploads.single.lectureId, 'b');
+
+        queue.prioritize('c');
+        await tick();
+        expect(processor.uploads, hasLength(1), reason: 'no slot free yet');
+        processor.finish('b');
+        await tick();
+        processor.finish('c');
+        await tick();
+        processor.finish('a');
+        await tick();
+        expect(processor.uploads.map((m) => m.lectureId), ['b', 'c', 'a']);
+      },
+    );
+
+    test(
+      'a daily quota error pauses the queue and keeps the lecture pending',
+      () async {
+        await lecture('a', status: 'queued', jobId: 'j1');
+        await lecture('b', order: 1);
+        processor.failWith = const WorkerException(
+          'generation_failed',
+          'Gemini free-tier daily quota for gemini-2.5-flash is used up; '
+              'try tomorrow or use another model.',
+        );
+        queue.start();
+        await tick();
+        expect(processor.resumed, ['a']);
+        final a = await row('a');
+        expect(a.status, 'pending');
+        expect(a.errorCode, isNull);
+        expect(queue.pausedUntil.value, now.add(const Duration(hours: 22)));
+        await tick(250);
+        expect(processor.uploads, isEmpty, reason: 'paused');
+
+        processor.failWith = null;
+        now = now.add(const Duration(hours: 23));
+        await tick(250); // retry tick
+        expect(queue.pausedUntil.value, isNull);
+        expect(processor.uploads.map((m) => m.lectureId), ['a']);
+      },
+    );
+
+    test('a per-minute limit pauses for a short while', () async {
+      await lecture('a');
+      queue.start();
+      await tick();
+      processor.failWith = const WorkerException(
+        'generation_failed',
+        'Gemini free-tier quota reached; try later.',
+      );
+      processor.finish('a');
+      await tick();
+      expect((await row('a')).status, 'pending');
+      expect(queue.pausedUntil.value, now.add(const Duration(minutes: 10)));
+    });
+
+    test('other generation failures still mark the lecture failed', () async {
+      await lecture('a');
+      queue.start();
+      await tick();
+      processor.failWith = const WorkerException(
+        'generation_failed',
+        'No flashcards or questions passed the checks.',
+      );
+      processor.finish('a');
+      await tick();
+      expect((await row('a')).status, 'failed');
+      expect(queue.pausedUntil.value, isNull);
+    });
+  });
+
+  group('quota helpers (#117)', () {
+    test('QuotaError tells quota messages apart', () {
+      QuotaError? of(String code, String message) =>
+          QuotaError.of(WorkerException(code, message));
+      expect(
+        of('generation_failed', 'Daily quota for x is used up; try tomorrow'),
+        QuotaError.daily,
+      );
+      expect(
+        of('generation_failed', 'Gemini free-tier quota reached; try later.'),
+        QuotaError.shortTerm,
+      );
+      expect(
+        of('generation_failed', 'Claude is rate limited; try again later.'),
+        QuotaError.shortTerm,
+      );
+      expect(of('generation_failed', 'Output did not validate'), isNull);
+      expect(of('extraction_failed', 'quota'), isNull);
+    });
+
+    test('the Gemini daily quota is back at the next 08:00 UTC', () {
+      expect(
+        nextGeminiQuotaReset(DateTime.utc(2026, 12, 5, 7, 59)),
+        DateTime.utc(2026, 12, 5, 8),
+      );
+      expect(
+        nextGeminiQuotaReset(DateTime.utc(2026, 12, 5, 8)),
+        DateTime.utc(2026, 12, 6, 8),
+      );
+      expect(
+        nextGeminiQuotaReset(DateTime.utc(2026, 12, 31, 23)),
+        DateTime.utc(2027, 1, 1, 8),
+      );
+    });
+  });
+
   group('LectureRetry (#100)', () {
     test('a retried lecture goes back to pending, marked for sync, and is uploaded', () async {
       await lecture('l1', status: 'failed', jobId: 'old-job');
