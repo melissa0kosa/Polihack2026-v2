@@ -1,0 +1,107 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/course.dart';
+import '../../core/models/lecture.dart';
+import 'data/courses_providers.dart';
+import 'widgets/course_color.dart';
+import 'widgets/state_views.dart';
+
+/// List of the user's courses.
+class CoursesScreen extends ConsumerWidget {
+  const CoursesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final courses = ref.watch(coursesProvider);
+    final isDemo = ref.watch(coursesRepositoryProvider).isDemo;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Courses'),
+        actions: [
+          if (isDemo)
+            const Padding(
+              padding: EdgeInsets.only(right: 16),
+              child: Chip(label: Text('Demo data')),
+            ),
+        ],
+      ),
+      body: switch (courses) {
+        AsyncData(value: final list) when list.isEmpty => MessageView(
+          icon: Icons.school_outlined,
+          title: 'No courses yet',
+          message:
+              'Add a course folder or connect Moodle in Sources, and your '
+              'lectures will show up here.',
+          actionLabel: 'Go to Sources',
+          onAction: () => context.go('/sources'),
+        ),
+        AsyncData(value: final list) => MaxWidth(
+          child: ListView.separated(
+            padding: const EdgeInsets.all(16),
+            itemCount: list.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (context, i) => _CourseCard(course: list[i]),
+          ),
+        ),
+        AsyncError() => ErrorView(
+          what: 'courses',
+          onRetry: () => ref.invalidate(coursesProvider),
+        ),
+        _ => const LoadingView(),
+      },
+    );
+  }
+}
+
+class _CourseCard extends ConsumerWidget {
+  const _CourseCard({required this.course});
+
+  final Course course;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final color = courseColor(course.color, theme.colorScheme.primary);
+    final lectures = ref.watch(lecturesProvider(course.id)).value;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: CircleAvatar(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          child: Text(course.name.isEmpty ? '?' : course.name[0].toUpperCase()),
+        ),
+        title: Text(course.name),
+        subtitle: Text(
+          [
+            if (course.code != null && course.code!.isNotEmpty) course.code!,
+            if (lectures != null) lectureSummary(lectures),
+          ].join(' · '),
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.go('/courses/${Uri.encodeComponent(course.id)}'),
+      ),
+    );
+  }
+}
+
+/// e.g. "5 lectures · 2 processing · 1 failed".
+String lectureSummary(List<Lecture> lectures) {
+  int count(bool Function(Lecture) test) => lectures.where(test).length;
+  final active = count(
+    (l) =>
+        l.status == LectureStatus.queued ||
+        l.status == LectureStatus.processing,
+  );
+  final failed = count((l) => l.status == LectureStatus.failed);
+  return [
+    lectures.length == 1 ? '1 lecture' : '${lectures.length} lectures',
+    if (active > 0) '$active processing',
+    if (failed > 0) '$failed failed',
+  ].join(' · ');
+}

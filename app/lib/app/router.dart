@@ -1,5 +1,7 @@
 import 'package:go_router/go_router.dart';
 
+import '../features/courses/course_detail_screen.dart';
+import '../features/courses/courses_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
@@ -20,7 +22,23 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
-          for (final destination in appDestinations)
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/courses',
+                builder: (context, state) => const CoursesScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':courseId',
+                    builder: (context, state) => CourseDetailScreen(
+                      courseId: state.pathParameters['courseId']!,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          for (final destination in appDestinations.skip(1))
             StatefulShellBranch(
               routes: [
                 GoRoute(
