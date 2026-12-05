@@ -7,6 +7,7 @@ import '../features/notes/lecture_notes_screen.dart';
 import '../features/quiz/quiz_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/sources/sources_screen.dart';
+import '../features/study_plan/study_plan_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
 import '../features/shell/placeholder_screen.dart';
@@ -80,6 +81,7 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
                   builder: (context, state) => switch (destination.path) {
                     '/settings' => const SettingsScreen(),
                     '/sources' => const SourcesScreen(),
+                    '/plan' => const StudyPlanScreen(),
                     _ => PlaceholderScreen(destination: destination),
                   },
                 ),
