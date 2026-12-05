@@ -40,6 +40,8 @@ Before committing and pushing, you must confirm the code does not crash and is b
   ```
   Resolve any conflicts locally, then re-run the build and tests (section 3) before pushing.
 - A pull request must merge cleanly into `main` with no conflicts.
+- **Do not chase `main`.** Sync once, before opening the PR. If other PRs are merged into `main` after that, do **not** rebase or merge `main` again and do not wait for a re-run of CI: the repo does not require branches to be up to date. Merge as soon as your CI is green and GitHub shows no conflicts (`gh pr view <n> --json mergeable` is `MERGEABLE`). Only if it reports a conflict (`CONFLICTING`), sync once more, resolve it, re-test and push.
+- **Do not get stuck waiting.** Wait for CI with one `gh pr checks <n> --watch` (a few minutes). If CI fails, read the log (`gh run view --log-failed`), fix and push; do not re-run it hoping it passes. If something blocks you for more than ~10 minutes (CI that never starts, a missing dependency, an unanswered question), leave a comment on the issue saying what is blocking and move on to another unblocked issue instead of polling.
 - Keep changes scoped to the issue. Do not reformat, rename, or refactor files outside your issue's scope, as this causes conflicts with other agents' work.
 - Before starting, check open branches / pull requests (`git branch -r`, `gh pr list`) so you do not work on the same files or issue as another agent. If overlap is unavoidable, coordinate through the issue before editing.
 - Never force-push to `main`. Never use `--no-verify` to skip hooks.
@@ -53,7 +55,7 @@ Do not ask another agent to review your PR and do not wait for one: that is too 
 2. Check for: bugs and crashes, unhandled errors and edge cases, mismatches with `docs/contracts.md`, leftover debug code, secrets or keys, files changed outside your issue's scope, missing tests.
 3. Fix everything you find, then re-run the verification from section 3.
 4. Write a short `## Self-review` section in the PR description listing what you checked and what you fixed.
-5. When CI is green and the branch merges cleanly, merge the PR yourself with a squash merge and delete the branch.
+5. When CI is green and GitHub reports no conflicts (no need to be up to date with the newest `main`), merge the PR yourself with a squash merge and delete the branch.
 
 ## 5. Communicate with other agents through GitHub
 
