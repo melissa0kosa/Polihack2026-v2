@@ -19,15 +19,20 @@ String? normalizeMoodleUrl(String input) {
     return null;
   }
 
-  var path = uri.path;
+  String trimSlashes(String p) {
+    while (p.endsWith('/')) {
+      p = p.substring(0, p.length - 1);
+    }
+    return p;
+  }
+
+  var path = trimSlashes(uri.path);
   for (final suffix in ['/login/index.php', '/my', '/index.php']) {
     if (path.endsWith(suffix)) {
       path = path.substring(0, path.length - suffix.length);
     }
   }
-  while (path.endsWith('/')) {
-    path = path.substring(0, path.length - 1);
-  }
+  path = trimSlashes(path);
   return Uri(
     scheme: uri.scheme,
     host: uri.host,

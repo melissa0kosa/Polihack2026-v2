@@ -114,7 +114,7 @@ class InMemoryWatchedFoldersService implements WatchedFoldersService {
   @override
   Future<void> addFolder(String path) async {
     final normalized = normalizeFolderPath(path);
-    if (normalized.isEmpty || !_exists(normalized)) {
+    if (normalized.isEmpty) {
       throw const FolderException(FolderErrorCode.notFound);
     }
     final key = normalized.toLowerCase();
@@ -127,6 +127,9 @@ class InMemoryWatchedFoldersService implements WatchedFoldersService {
           key.startsWith('$existing/')) {
         throw const FolderException(FolderErrorCode.insideWatched);
       }
+    }
+    if (!_exists(normalized)) {
+      throw const FolderException(FolderErrorCode.notFound);
     }
     _folders.add(WatchedFolder(id: 'folder-${_nextId++}', path: normalized));
     _notify();
