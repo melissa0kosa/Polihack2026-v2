@@ -158,6 +158,9 @@ class LectureUploadQueue {
     return controller.stream;
   }
 
+  /// Pause file writes, one after another; [dispose] waits for them.
+  Future<void> _saving = Future.value();
+
   /// Loads a saved pause before the first upload.
   late final Future<void> _pauseLoaded = _loadPause();
 
@@ -204,9 +207,11 @@ class LectureUploadQueue {
     if (_disposed) return;
     _disposed = true;
     _retry?.cancel();
-    _pause.dispose();
     await _changes?.cancel();
     await _selectionChanges?.cancel();
+    if (_started) await _pauseLoaded;
+    await _saving;
+    _pause.dispose();
   }
 
   /// Uploads [lectureId] before every other pending lecture, e.g. when the student opens a
@@ -259,7 +264,7 @@ class LectureUploadQueue {
     if (current == null) return false;
     if (_clock().isBefore(current.until)) return true;
     _pause.value = null;
-    unawaited(_savePause());
+    _queueSave();
     return false;
   }
 
@@ -268,8 +273,10 @@ class LectureUploadQueue {
     final current = _pause.value;
     if (current != null && !until.isAfter(current.until)) return;
     _pause.value = QueuePause(until: until.toLocal(), reason: reason);
-    unawaited(_savePause());
+    _queueSave();
   }
+
+  void _queueSave() => _saving = _saving.then((_) => _savePause());
 
   Future<File?> get _pauseFile async {
     final directory = _pauseDirectory;

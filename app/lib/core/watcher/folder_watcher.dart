@@ -68,6 +68,9 @@ class FolderWatcherService implements WatchedFoldersService {
   final _statusChanges = StreamController<void>.broadcast();
   Timer? _recheck;
   Future<void> _serial = Future.value();
+
+  /// The latest folder refresh (rescan), for [idle].
+  Future<void> _refreshing = Future.value();
   bool _started = false;
   bool _disposed = false;
 
@@ -264,11 +267,35 @@ class FolderWatcherService implements WatchedFoldersService {
   // --- Watching ------------------------------------------------------------------
 
   /// Never throws: it runs from timers and unawaited calls.
-  Future<void> _refreshWatchers({bool rescan = false}) async {
+  Future<void> _refreshWatchers({bool rescan = false}) =>
+      _refreshing = _refreshWatchersSafe(rescan: rescan);
+
+  Future<void> _refreshWatchersSafe({required bool rescan}) async {
     try {
       await _refreshWatchersUnsafe(rescan: rescan);
     } catch (e) {
       debugPrint('FolderWatcher: refresh failed: $e');
+    }
+  }
+
+  /// Resolves once no rescan, settling file or import is pending (for tests: no fixed
+  /// sleeps, #123). File events the system has not delivered yet are not known here.
+  @visibleForTesting
+  Future<void> get idle async {
+    while (true) {
+      await _refreshing;
+      await _serial;
+      if (_settling.isNotEmpty) {
+        await Future<void>.delayed(settleDelay);
+        continue;
+      }
+      final refreshing = _refreshing, serial = _serial;
+      await Future<void>.delayed(Duration.zero);
+      if (identical(refreshing, _refreshing) &&
+          identical(serial, _serial) &&
+          _settling.isEmpty) {
+        return;
+      }
     }
   }
 
