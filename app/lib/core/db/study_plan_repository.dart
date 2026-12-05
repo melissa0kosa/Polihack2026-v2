@@ -1160,7 +1160,8 @@ class StudyPlanRepository {
           return byDate != 0 ? byDate : a.courseId.compareTo(b.courseId);
         });
     final out = <Map<String, Object?>>[];
-    for (final p in exams.take(10)) {
+    for (final p in exams) {
+      if (out.length == 10) break;
       final course = await (_db.select(
         _db.courses,
       )..where((c) => c.id.equals(p.courseId))).getSingleOrNull();
