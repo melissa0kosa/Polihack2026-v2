@@ -1,28 +1,35 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/flashcard.dart';
 import '../../shell/study_pattern.dart';
+import '../data/today_session.dart';
 import 'section_card.dart';
 
 /// A small deck: click or Space flips, then "Still learning" or "Got it".
-class FlashcardDeck extends StatefulWidget {
+class FlashcardDeck extends ConsumerStatefulWidget {
   const FlashcardDeck({super.key, required this.cards});
 
   final List<Flashcard> cards;
 
   @override
-  State<FlashcardDeck> createState() => _FlashcardDeckState();
+  ConsumerState<FlashcardDeck> createState() => _FlashcardDeckState();
 }
 
-class _FlashcardDeckState extends State<FlashcardDeck> {
+class _FlashcardDeckState extends ConsumerState<FlashcardDeck> {
   final _focus = FocusNode(debugLabel: 'deck');
-  late List<Flashcard> _queue = [...widget.cards];
-  final _mastered = <String>{};
+  // Cards mastered earlier today stay out of the queue.
+  late List<Flashcard> _queue = [
+    for (final c in widget.cards)
+      if (!ref.read(todaySessionProvider).mastered.contains(c.id)) c,
+  ];
   bool _flipped = false;
+
+  TodaySessionNotifier get _session => ref.read(todaySessionProvider.notifier);
 
   @override
   void dispose() {
@@ -41,36 +48,42 @@ class _FlashcardDeckState extends State<FlashcardDeck> {
     setState(() {
       final card = _queue.removeAt(0);
       if (gotIt) {
-        _mastered.add(card.id);
+        _session.master(card.id);
       } else {
         _queue.add(card); // Comes back at the end of the deck.
       }
       _flipped = false;
     });
+    if (_queue.isEmpty) _session.completeNext(BlockKind.flashcards);
     _focus.requestFocus();
   }
 
-  void _reset() => setState(() {
-    _queue = [...widget.cards];
-    _mastered.clear();
-    _flipped = false;
-  });
+  void _reset() {
+    _session.resetCards();
+    setState(() {
+      _queue = [...widget.cards];
+      _flipped = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final total = widget.cards.length;
+    final mastered = ref
+        .watch(todaySessionProvider)
+        .mastered
+        .where((id) => widget.cards.any((c) => c.id == id))
+        .length;
     final card = _queue.firstOrNull;
 
     return SectionCard(
       icon: Icons.style_outlined,
       title: 'Flashcards',
       subtitle: 'Click or press Space to flip',
-      trailing: SoftTag('${_mastered.length} / $total mastered'),
+      trailing: SoftTag('$mastered / $total mastered'),
       children: [
-        LinearProgressIndicator(
-          value: total == 0 ? 0 : _mastered.length / total,
-        ),
+        LinearProgressIndicator(value: total == 0 ? 0 : mastered / total),
         const SizedBox(height: 16),
         CallbackShortcuts(
           bindings: {
@@ -81,6 +94,7 @@ class _FlashcardDeckState extends State<FlashcardDeck> {
           },
           child: Focus(
             focusNode: _focus,
+            autofocus: true,
             child: SizedBox(
               height: 260,
               child: card == null

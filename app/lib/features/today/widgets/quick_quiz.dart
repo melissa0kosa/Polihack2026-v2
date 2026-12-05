@@ -1,21 +1,23 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/quiz.dart';
 import '../../shell/study_pattern.dart';
+import '../data/today_session.dart';
 import 'section_card.dart';
 
 /// A concise quiz: one question at a time, instant feedback, a score.
-class QuickQuiz extends StatefulWidget {
+class QuickQuiz extends ConsumerStatefulWidget {
   const QuickQuiz({super.key, required this.questions});
 
   final List<QuizQuestion> questions;
 
   @override
-  State<QuickQuiz> createState() => _QuickQuizState();
+  ConsumerState<QuickQuiz> createState() => _QuickQuizState();
 }
 
-class _QuickQuizState extends State<QuickQuiz> {
+class _QuickQuizState extends ConsumerState<QuickQuiz> {
   int _index = 0;
   int _correct = 0;
   String? _chosen;
@@ -28,10 +30,17 @@ class _QuickQuizState extends State<QuickQuiz> {
     });
   }
 
-  void _next() => setState(() {
-    _index++;
-    _chosen = null;
-  });
+  void _next() {
+    setState(() {
+      _index++;
+      _chosen = null;
+    });
+    if (_index >= widget.questions.length) {
+      ref
+          .read(todaySessionProvider.notifier)
+          .finishQuiz(_correct, widget.questions.length);
+    }
+  }
 
   void _restart() => setState(() {
     _index = 0;

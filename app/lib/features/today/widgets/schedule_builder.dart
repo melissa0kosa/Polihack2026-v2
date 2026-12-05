@@ -1,74 +1,26 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../app/theme_mode.dart';
+import '../data/today_session.dart';
 import 'section_card.dart';
-
-/// One block of a study session.
-class StudyBlock {
-  StudyBlock(this.title, this.minutes, {this.icon = Icons.circle_outlined});
-
-  final String title;
-  final IconData icon;
-  int minutes;
-  bool done = false;
-}
-
-/// The default plan for a session of [minutes].
-List<StudyBlock> blocksFor(int minutes) => switch (minutes) {
-  25 => [
-    StudyBlock('Review flashcards', 10, icon: Icons.style_outlined),
-    StudyBlock('Skim lecture summary', 10, icon: Icons.notes_outlined),
-    StudyBlock('Quick quiz', 5, icon: Icons.quiz_outlined),
-  ],
-  45 => [
-    StudyBlock('Review flashcards', 15, icon: Icons.style_outlined),
-    StudyBlock('Read lecture notes', 20, icon: Icons.notes_outlined),
-    StudyBlock('Quick quiz', 10, icon: Icons.quiz_outlined),
-  ],
-  _ => [
-    StudyBlock('Review flashcards', 20, icon: Icons.style_outlined),
-    StudyBlock('Read lecture notes', 30, icon: Icons.notes_outlined),
-    StudyBlock('Break', 10, icon: Icons.local_cafe_outlined),
-    StudyBlock('Quick quiz', 15, icon: Icons.quiz_outlined),
-    StudyBlock('Weak topics', 15, icon: Icons.track_changes_outlined),
-  ],
-};
 
 /// "How much time do you have?": pick a length, adjust blocks by 5 minutes,
 /// tick them off and watch the time left shrink.
-class ScheduleBuilder extends ConsumerStatefulWidget {
+class ScheduleBuilder extends ConsumerWidget {
   const ScheduleBuilder({super.key});
 
   @override
-  ConsumerState<ScheduleBuilder> createState() => _ScheduleBuilderState();
-}
-
-class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
-  // Starts at the default session length from Settings.
-  late int _length = ref.read(userPrefsProvider).sessionMinutes;
-  late List<StudyBlock> _blocks = blocksFor(_length);
-
-  int get _planned => _blocks.fold(0, (a, b) => a + b.minutes);
-  int get _done =>
-      _blocks.where((b) => b.done).fold(0, (a, b) => a + b.minutes);
-
-  void _pick(int minutes) => setState(() {
-    _length = minutes;
-    _blocks = blocksFor(minutes);
-  });
-
-  void _adjust(StudyBlock block, int delta) => setState(() {
-    block.minutes = (block.minutes + delta).clamp(5, 120);
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final p = AppPalette.of(context);
-    final left = _planned - _done;
-    final diff = _planned - _length;
+    final session = ref.watch(todaySessionProvider);
+    final notifier = ref.read(todaySessionProvider.notifier);
+    final planned = session.plannedMinutes;
+    final left = planned - session.doneMinutes;
+    final diff = planned - session.length;
+    final animate = !MediaQuery.disableAnimationsOf(context);
 
     return SectionCard(
       icon: Icons.timer_outlined,
@@ -81,9 +33,9 @@ class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
             for (final m in UserPrefs.sessionLengths)
               ChoiceChip(
                 label: Text('${m}m'),
-                selected: _length == m,
+                selected: session.length == m,
                 showCheckmark: false,
-                onSelected: (_) => _pick(m),
+                onSelected: (_) => notifier.pickLength(m),
               ),
           ],
         ),
@@ -103,8 +55,8 @@ class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
                   diff == 0
-                      ? '$_planned of $_length min planned'
-                      : '$_planned min planned (${diff > 0 ? '+' : ''}$diff)',
+                      ? '$planned of ${session.length} min planned'
+                      : '$planned min planned (${diff > 0 ? '+' : ''}$diff)',
                   style: theme.textTheme.bodySmall,
                   textAlign: TextAlign.end,
                 ),
@@ -114,23 +66,20 @@ class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
         ),
         const SizedBox(height: 10),
         TweenAnimationBuilder<double>(
-          tween: Tween(end: _planned == 0 ? 0 : _done / _planned),
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 350),
+          tween: Tween(end: planned == 0 ? 0 : session.doneMinutes / planned),
+          duration: animate ? const Duration(milliseconds: 350) : Duration.zero,
           curve: Curves.easeOutCubic,
           builder: (context, v, _) => LinearProgressIndicator(value: v),
         ),
         const SizedBox(height: 16),
-        for (final block in _blocks)
+        for (final (i, block) in session.blocks.indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: _BlockRow(
               block: block,
-              palette: p,
-              onToggle: () => setState(() => block.done = !block.done),
-              onMinus: () => _adjust(block, -5),
-              onPlus: () => _adjust(block, 5),
+              onToggle: () => notifier.toggle(i),
+              onMinus: () => notifier.adjust(i, -5),
+              onPlus: () => notifier.adjust(i, 5),
             ),
           ),
       ],
@@ -141,14 +90,12 @@ class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
 class _BlockRow extends StatelessWidget {
   const _BlockRow({
     required this.block,
-    required this.palette,
     required this.onToggle,
     required this.onMinus,
     required this.onPlus,
   });
 
   final StudyBlock block;
-  final AppPalette palette;
   final VoidCallback onToggle;
   final VoidCallback onMinus;
   final VoidCallback onPlus;
@@ -156,7 +103,8 @@ class _BlockRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final p = palette;
+    final p = AppPalette.of(context);
+    final path = block.kind.path;
     return AnimatedContainer(
       duration: MediaQuery.disableAnimationsOf(context)
           ? Duration.zero
@@ -170,7 +118,7 @@ class _BlockRow extends StatelessWidget {
       child: Row(
         children: [
           Checkbox(value: block.done, onChanged: (_) => onToggle()),
-          Icon(block.icon, size: 18, color: p.muted),
+          Icon(block.kind.icon, size: 18, color: p.muted),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -182,6 +130,13 @@ class _BlockRow extends StatelessWidget {
               ),
             ),
           ),
+          if (path != null && !block.done)
+            IconButton(
+              tooltip: 'Open',
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.arrow_forward, size: 18, color: p.accent),
+              onPressed: () => context.go(path),
+            ),
           _StepButton(
             label: '-5m',
             onTap: block.minutes > 5 && !block.done ? onMinus : null,

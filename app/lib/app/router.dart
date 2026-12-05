@@ -11,6 +11,7 @@ import '../features/settings/settings_screen.dart';
 import '../features/sources/sources_screen.dart';
 import '../features/study_plan/study_plan_screen.dart';
 import '../features/today/today_screen.dart';
+import '../features/today/today_tool_screens.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
 import '../features/shell/placeholder_screen.dart';
@@ -35,6 +36,24 @@ GoRouter createRouter({String initialLocation = '/today'}) {
               GoRoute(
                 path: '/today',
                 builder: (context, state) => const TodayScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'plan',
+                    builder: (context, state) => const TodayPlanScreen(),
+                  ),
+                  GoRoute(
+                    path: 'summary',
+                    builder: (context, state) => const TodaySummaryScreen(),
+                  ),
+                  GoRoute(
+                    path: 'flashcards',
+                    builder: (context, state) => const TodayFlashcardsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'quiz',
+                    builder: (context, state) => const TodayQuizScreen(),
+                  ),
+                ],
               ),
             ],
           ),
