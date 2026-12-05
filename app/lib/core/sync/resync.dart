@@ -78,7 +78,8 @@ class ResyncResult {
 /// "Resync" buttons for a course and for one lecture (#143). Does on demand what the
 /// background services do on their own schedule, then syncs with the cloud.
 ///
-/// - [resyncCourse]: rescans the course's watched folder, or fetches that one Moodle course.
+/// - [resyncCourse]: rescans the course's watched folder, or fetches that one Moodle course
+///   (downloading files this device has no copy of yet).
 /// - [resyncLecture]: re-reads that lecture's file (downloading it from Moodle if this device
 ///   has no copy yet), retries it if it failed, and moves it to the front of the upload queue
 ///   if it is waiting.
@@ -144,7 +145,11 @@ class ResyncService {
             await _scanFolder(courseId);
           }
         case 'moodle':
-          problem = _moodleProblem(await _syncMoodleCourse(courseId));
+          // Also downloads files this device has no copy of yet, e.g. lectures
+          // that came from another device through sync (#266).
+          problem = _moodleProblem(
+            await _syncMoodleCourse(courseId, fetchMissing: true),
+          );
       }
       problem = await _cloud(problem);
       final after = await _fileHashes(courseId);

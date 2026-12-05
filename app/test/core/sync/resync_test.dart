@@ -146,7 +146,8 @@ void main() {
     test('a Moodle course fetches only itself', () async {
       await course('m1', 'moodle');
       final r = await resync.resyncCourse('m1');
-      expect(calls, ['moodle m1 * false', 'cloud']);
+      // Missing local copies are fetched too (#266).
+      expect(calls, ['moodle m1 * true', 'cloud']);
       expect(r.problem, isNull);
     });
 
