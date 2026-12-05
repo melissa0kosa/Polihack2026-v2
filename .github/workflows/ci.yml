@@ -135,3 +135,14 @@ jobs:
         working-directory: worker
         # exit code 5 = no tests collected yet; treat as success
         run: pytest -q || [ $? -eq 5 ]
+
+      - name: Docker image builds and starts (#218)
+        if: steps.check.outputs.run == 'true'
+        working-directory: worker
+        run: |
+          docker build -t sparq-worker .
+          docker run -d --name w -p 8000:8000 -e PORT=8000 sparq-worker
+          for i in $(seq 1 30); do curl -fs localhost:8000/health && break; sleep 1; done
+          curl -fs localhost:8000/health || { docker logs w; exit 1; }
+          docker exec w sh -c 'test "$(id -u)" != 0 && touch /data/ok'
+          docker rm -f w
