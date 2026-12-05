@@ -9,6 +9,8 @@ import '../features/notes/lecture_notes_screen.dart';
 import '../features/onboarding/start_learning_screen.dart';
 import '../features/quiz/quiz_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/settings/subscriptions_screen.dart';
+import '../features/settings/usage_screen.dart';
 import '../features/sources/sources_screen.dart';
 import '../features/study_plan/study_plan_screen.dart';
 import '../features/today/today_screen.dart';
@@ -154,6 +156,20 @@ GoRouter createRouter({
                     '/plan' => const StudyPlanScreen(),
                     _ => PlaceholderScreen(destination: destination),
                   },
+                  // The profile menu's pages (#299).
+                  routes: [
+                    if (destination.path == '/settings') ...[
+                      GoRoute(
+                        path: 'usage',
+                        builder: (context, state) => const UsageScreen(),
+                      ),
+                      GoRoute(
+                        path: 'subscriptions',
+                        builder: (context, state) =>
+                            const SubscriptionsScreen(),
+                      ),
+                    ],
+                  ],
                 ),
               ],
             ),
