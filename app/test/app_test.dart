@@ -43,6 +43,11 @@ Future<void> pumpApp(
 Finder appBarTitle(String text) =>
     find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
+/// The Settings list (the sidebar has its own scrollable too).
+Finder settingsList() => find
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+    .first;
+
 Finder navItem(Type navType, String label) =>
     find.descendant(of: find.byType(navType), matching: find.text(label));
 
@@ -160,14 +165,24 @@ void main() {
         Theme.of(tester.element(find.byType(SegmentedButton<ThemeMode>)))
             .brightness;
 
-    await tester.tap(find.text('Dark'));
+    Finder segment(String label) => find.descendant(
+      of: find.byType(SegmentedButton<ThemeMode>),
+      matching: find.text(label),
+    );
+
+    await tester.tap(segment('Dark'));
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.dark);
 
-    await tester.tap(find.text('Light'));
+    await tester.tap(segment('Light'));
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.light);
 
+    await tester.scrollUntilVisible(
+      find.textContaining('Supabase not configured'),
+      200,
+      scrollable: settingsList(),
+    );
     expect(find.textContaining('Supabase not configured'), findsOneWidget);
   });
 }
