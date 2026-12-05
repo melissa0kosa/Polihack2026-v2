@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 4**
+**Contract version: 5**
+
+Changes in version 5 (issue #128): new error code `quota_exceeded` with an optional `retry_at` in the error object (§3.6), used for failed jobs (§3.3) and chat `502` (§3.3, §3.5).
 
 Changes in version 4 (issue #93): study plan goals. A plan has a `goal` (`exam` | `catch_up` | `keep_up` | `revise`), `exam_date` is set only for `exam`, and there's a new optional `target_date` (§2.11). The worker API is unchanged.
 
@@ -297,7 +299,7 @@ Generated content (notes, flashcards, quiz questions, the worker-owned lecture c
 #### `GET /health` → `200`
 
 ```json
-{ "status": "ok", "contract_version": 4 }
+{ "status": "ok", "contract_version": 5 }
 ```
 
 #### `POST /v1/lectures` → `202`
@@ -346,7 +348,7 @@ Uploading again with the same `lecture_id` re-processes the lecture. The worker 
 - `status`: `queued` \| `processing` \| `ready` \| `failed` (same values the app stores in `Lecture.status`)
 - `stage`: `queued` \| `extracting` \| `transcribing` \| `generating_notes` \| `generating_cards` \| `saving` \| `done`
 - `progress`: 0.0–1.0, approximate
-- `error`: `null` or an error object (§3.6) when `status = failed`
+- `error`: `null` or an error object (§3.6) when `status = failed`: `{ "code": "...", "message": "..." }`, plus `retry_at` for `quota_exceeded`
 
 The app polls every 3 s while the lecture is visible, otherwise every 15 s.
 
@@ -541,7 +543,7 @@ The worker answers within 50 seconds or returns `502` (the app waits up to 60 s)
 | `413` | File too large |
 | `415` | Unsupported file type |
 | `500` | Unexpected worker error |
-| `502` | Chat: the model was unavailable after retries (`generation_failed`) |
+| `502` | Chat: the model was unavailable after retries (`generation_failed`), or its quota is used up (`quota_exceeded` with `retry_at`) |
 
 ### 3.6 Error format
 
@@ -562,9 +564,18 @@ All non-2xx responses:
 | `extraction_failed` | Could not read the file (corrupt, password-protected) |
 | `transcription_failed` | Speech-to-text failed |
 | `generation_failed` | Claude call failed or output did not validate after retries |
+| `quota_exceeded` | The AI provider's quota is used up (daily or per-minute). Not the file's fault: retry after `retry_at` |
 | `internal_error` | Anything else |
 
 `message` is human-readable English; the app shows its own localized text based on `code`.
+
+For `quota_exceeded` the error object also has `retry_at` (ISO 8601 UTC), when the worker expects the quota back: for Gemini's daily quota the next midnight US Pacific time, for a per-minute limit the provider's suggested delay or about a minute. `retry_at` is absent for every other code. Example:
+
+```json
+{ "error": { "code": "quota_exceeded", "message": "The AI's daily limit is used up.", "retry_at": "2026-12-06T08:00:00Z" } }
+```
+
+A job that fails this way has `status = failed` with this error object in `error` (§3.3), like any other failure; the lecture's `error_code` is `quota_exceeded`. The app puts the lecture back in its queue and uploads it again after `retry_at`. Older workers report quota problems as `generation_failed`, so the app keeps recognising those by their message as a fallback.
 
 ---
 
