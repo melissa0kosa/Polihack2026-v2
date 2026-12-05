@@ -44,7 +44,7 @@ select hasnt_column('public', 'source_files', 'local_path', 'local-only local_pa
 select is(
   (select count(*)::int from information_schema.columns
     where table_schema = 'public' and column_name in ('user_id', 'created_at', 'updated_at', 'deleted_at')),
-  11 * 4,
+  (select count(*)::int from pg_tables where schemaname = 'public') * 4,
   'every table has user_id and the three sync columns');
 
 -- ---------------------------------------------------------------------------

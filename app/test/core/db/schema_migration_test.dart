@@ -51,6 +51,7 @@ void main() {
             raw.execute('DROP TABLE study_plans');
             raw.execute(_v1StudyPlans);
             raw.execute(_v1Plan);
+            _dropV7(raw);
             raw.execute('PRAGMA user_version = 1');
           },
         ),
@@ -85,7 +86,81 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 2);
+      expect(version.data.values.single, 3);
     },
   );
+
+  test(
+    'v2 -> v3 adds the personalised plan columns and preferences (#174)',
+    () async {
+      final fresh = AppDatabase(NativeDatabase(file));
+      await fresh
+          .into(fresh.studyPlans)
+          .insert(
+            StudyPlansCompanion.insert(
+              id: 'p1',
+              courseId: 'c1',
+              examDate: const Value('2027-01-20'),
+              hoursPerDay: '{}',
+              startDate: '2026-12-01',
+              fits: true,
+              requiredHoursPerDay: 1,
+              generatedAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      await fresh
+          .into(fresh.studyTasks)
+          .insert(
+            StudyTasksCompanion.insert(
+              id: 't1',
+              planId: 'p1',
+              date: '2026-12-02',
+              phase: 'learn',
+              type: 'learn_lecture',
+              estimatedMinutes: 40,
+            ),
+          );
+      await fresh.close();
+
+      var downgraded = false;
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            if (downgraded) return;
+            downgraded = true;
+            raw.execute('ALTER TABLE study_plans DROP COLUMN adjustments');
+            raw.execute('ALTER TABLE study_plans DROP COLUMN advice_text');
+            _dropV7(raw);
+            raw.execute('PRAGMA user_version = 2');
+          },
+        ),
+      );
+      addTearDown(db.close);
+
+      final plan = await db.select(db.studyPlans).getSingle();
+      expect(plan.adjustments, '[]');
+      expect(plan.adviceText, isNull);
+      final task = await db.select(db.studyTasks).getSingle();
+      expect(task.actualMinutes, isNull);
+      expect(task.estimatedMinutes, 40);
+
+      await db
+          .into(db.studyPreferences)
+          .insert(StudyPreferencesCompanion.insert(id: 'sp1'));
+      final prefs = await db.select(db.studyPreferences).getSingle();
+      expect(prefs.sessionMinutes, 45);
+      expect(prefs.restDays, '[]');
+      expect(prefs.aiAdvice, isFalse);
+
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data.values.single, 3);
+    },
+  );
+}
+
+/// Removes what schema version 3 (contract v7) added to tasks and preferences.
+void _dropV7(dynamic raw) {
+  raw.execute('DROP TABLE study_preferences');
+  raw.execute('ALTER TABLE study_tasks DROP COLUMN actual_minutes');
 }

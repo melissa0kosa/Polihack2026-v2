@@ -203,11 +203,17 @@ final List<SyncTable> syncTables = [
     name: 'study_plans',
     table: (db) => db.studyPlans,
     fromJson: StudyPlanRow.fromJson,
-    jsonColumns: const {'hours_per_day'},
+    jsonColumns: const {'hours_per_day', 'adjustments'},
   ),
   SyncTable(
     name: 'study_tasks',
     table: (db) => db.studyTasks,
     fromJson: StudyTaskRow.fromJson,
+  ),
+  SyncTable(
+    name: 'study_preferences',
+    table: (db) => db.studyPreferences,
+    fromJson: StudyPreferencesRow.fromJson,
+    jsonColumns: const {'rest_days'},
   ),
 ];

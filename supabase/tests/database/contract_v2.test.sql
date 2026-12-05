@@ -28,13 +28,13 @@ $$;
 select is(
   (select count(*)::int from information_schema.columns
     where table_schema = 'public' and column_name = 'server_updated_at' and is_nullable = 'NO'),
-  11,
+  (select count(*)::int from pg_tables where schemaname = 'public'),
   'every table has a non-null server_updated_at');
 
 select is(
   (select count(*)::int from pg_trigger
     where tgname = 'set_server_updated_at' and not tgisinternal),
-  11,
+  (select count(*)::int from pg_tables where schemaname = 'public'),
   'every table has the server_updated_at trigger');
 
 select has_column('public', 'lectures', 'suggested_title', 'lectures.suggested_title exists');

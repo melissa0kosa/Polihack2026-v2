@@ -478,6 +478,38 @@ void main() {
       );
     }
 
+    test(
+      'study preferences sync both ways, rest days as a JSON array (#174)',
+      () async {
+        await db
+            .into(db.studyPreferences)
+            .insert(
+              StudyPreferencesCompanion.insert(
+                id: 'sp1',
+                restDays: const Value('["sat","sun"]'),
+                preferredTime: const Value('07:30'),
+                dirty: const Value(true),
+              ),
+            );
+        await sync.syncOnce();
+        final sent = remote.upserts['study_preferences']!.single.single;
+        expect(sent['rest_days'], ['sat', 'sun']);
+        expect(sent['session_minutes'], 45);
+        expect(sent['preferred_time'], '07:30');
+
+        remote.put('study_preferences', {
+          ...sent,
+          'rest_days': ['mon'],
+          'ai_advice': true,
+          'updated_at': '2030-01-01T00:00:00+00:00',
+        });
+        await sync.syncOnce();
+        final row = await db.select(db.studyPreferences).getSingle();
+        expect(row.restDays, '["mon"]');
+        expect(row.aiAdvice, isTrue);
+      },
+    );
+
     test('jsonb from the server is stored as text and readable by the repositories', () async {
       remote.put('notes', {
         'id': 'n1',
