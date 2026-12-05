@@ -4,15 +4,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config.dart';
 import '../../../core/models/chat.dart';
+import '../../../core/worker_client/worker_providers.dart';
 import 'chat_history.dart';
 import 'chat_service.dart';
+import 'worker_chat_service.dart';
 
-/// The worker chat. Canned answers with `DEMO_DATA=true`; otherwise not
-/// connected until `WorkerClient.chat` (#72) replaces this body.
+/// The worker chat (#144). Canned answers with `DEMO_DATA=true`.
 final chatServiceProvider = Provider<ChatService>(
   (ref) => AppConfig.fromEnvironment().demoData
       ? DemoChatService()
-      : const UnavailableChatService(),
+      : WorkerChatService(ref.watch(workerClientProvider)),
 );
 
 /// Chat history, in memory until the local database stores it.
@@ -51,6 +52,7 @@ String chatErrorMessage(String? code) => switch (code) {
     'These lectures were processed before chat existed. Process them again '
         'to ask about them.',
   'unauthorized' => 'Sign in to use chat.',
+  'quota_exceeded' => 'The AI limit is reached for now. Try again later.',
   'chat_unavailable' => 'Chat with lectures is not connected yet.',
   null => 'This question has no answer yet.',
   _ => 'Could not get an answer right now. Try again.',
