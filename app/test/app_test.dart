@@ -96,9 +96,9 @@ void main() {
     expect(rail.extended, isFalse);
     expect(rail.labelType, NavigationRailLabelType.all);
 
-    await tester.tap(navItem(NavigationRail, 'Sources'));
+    await tester.tap(navItem(NavigationRail, 'Study plan'));
     await tester.pumpAndSettle();
-    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(appBarTitle('Study plan'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -258,15 +258,36 @@ void main() {
     expect(theme().colorScheme.primary, AppPalette.roseDark.accent);
   });
 
-  testWidgets('sync sources show on Courses only', (tester) async {
+  testWidgets('Sources live inside Courses', (tester) async {
     await pumpApp(tester, size: large, initialLocation: '/courses');
-    expect(find.text('Synced from'), findsOneWidget);
-    expect(find.text('MS Teams'), findsOneWidget);
-    expect(find.text('Moodle'), findsOneWidget);
-    expect(find.text('Canvas'), findsOneWidget);
+    expect(find.text('LECTURES COME FROM'), findsOneWidget);
+    Finder pill(String text) => find.textContaining(text, findRichText: true);
+    expect(pill('Teams / OneDrive · no folders'), findsOneWidget);
+    expect(pill('Moodle · not connected'), findsOneWidget);
+    expect(pill('Canvas · coming soon'), findsOneWidget);
+    expect(navItem(NavigationRail, 'Sources'), findsNothing);
+
+    await tester.tap(find.text('Manage'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(find.text('Watched folders'), findsOneWidget);
+    // Still the Courses section, with a way back.
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      appDestinations.indexWhere((d) => d.path == '/courses'),
+    );
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Courses'), findsOneWidget);
 
     await tester.tap(navItem(NavigationRail, 'Today'));
     await tester.pumpAndSettle();
-    expect(find.text('Synced from', skipOffstage: true), findsNothing);
+    expect(find.text('LECTURES COME FROM', skipOffstage: true), findsNothing);
+  });
+
+  testWidgets('old /sources links open Sources under Courses', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/sources');
+    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(find.text('Watched folders'), findsOneWidget);
   });
 }

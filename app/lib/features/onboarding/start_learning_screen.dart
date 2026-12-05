@@ -696,7 +696,7 @@ class _CantFindIt extends StatelessWidget {
               ),
               if (!moodleConnected)
                 OutlinedButton.icon(
-                  onPressed: () => context.go('/sources'),
+                  onPressed: () => context.go('/courses/sources'),
                   icon: const Icon(Icons.school_outlined),
                   label: const Text('Connect Moodle'),
                 ),

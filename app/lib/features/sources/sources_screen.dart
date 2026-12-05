@@ -5,7 +5,8 @@ import 'data/sources_providers.dart';
 import 'widgets/moodle_section.dart';
 import 'widgets/watched_folders_section.dart';
 
-/// Where lectures come from: watched folders and Moodle.
+/// Where the courses' lectures come from: watched folders and Moodle. Opened
+/// from the Courses screen ("Lectures come from … Manage").
 class SourcesScreen extends ConsumerWidget {
   const SourcesScreen({super.key});
 
@@ -25,6 +26,15 @@ class SourcesScreen extends ConsumerWidget {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              Text(
+                'Connect these once. New lecture files are picked up by '
+                'themselves and show up in Courses. To add a single subject, '
+                'use “Start learning a subject” on Courses.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
               if (isDemo)
                 Card(
                   color: theme.colorScheme.secondaryContainer,

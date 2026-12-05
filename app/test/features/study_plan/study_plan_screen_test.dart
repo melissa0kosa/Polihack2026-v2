@@ -129,13 +129,13 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('no courses points to Sources', (tester) async {
+  testWidgets('no courses points to adding one', (tester) async {
     final empty = InMemoryCoursesRepository();
     addTearDown(empty.dispose);
     await pumpPlan(tester, courseRepository: empty);
     expect(find.text('No courses yet'), findsOneWidget);
-    await tapText(tester, 'Go to Sources');
-    expect(find.text('Watched folders'), findsOneWidget);
+    await tapText(tester, 'Add a course');
+    expect(find.text('What do you want to learn?'), findsOneWidget);
   });
 
   testWidgets('create a plan: validation, date picker, then the plan', (

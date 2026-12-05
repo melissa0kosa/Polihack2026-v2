@@ -101,11 +101,19 @@ class _CourseCard extends ConsumerWidget {
           child: Text(course.name.isEmpty ? '?' : course.name[0].toUpperCase()),
         ),
         title: Text(course.name),
-        subtitle: Text(
-          [
-            if (course.code != null && course.code!.isNotEmpty) course.code!,
-            if (lectures != null) lectureSummary(lectures),
-          ].join(' · '),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              [
+                if (course.code != null && course.code!.isNotEmpty)
+                  course.code!,
+                if (lectures != null) lectureSummary(lectures),
+              ].join(' · '),
+            ),
+            const SizedBox(height: 4),
+            _SourceLabel(course: course),
+          ],
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: () => context.go('/courses/${Uri.encodeComponent(course.id)}'),
@@ -128,4 +136,44 @@ String lectureSummary(List<Lecture> lectures) {
     if (active > 0) '$active processing',
     if (failed > 0) '$failed failed',
   ].join(' · ');
+}
+
+/// "From Moodle" / "From folder …": ties each course to its source.
+class _SourceLabel extends StatelessWidget {
+  const _SourceLabel({required this.course});
+
+  final Course course;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (icon, text) = switch (course.source) {
+      CourseSource.moodle => (Icons.school_outlined, 'From Moodle'),
+      CourseSource.folder => (
+        Icons.cloud_sync_outlined,
+        course.folderPath == null
+            ? 'From a synced folder'
+            : 'From folder ${_lastPart(course.folderPath!)}',
+      ),
+      CourseSource.manual => (Icons.edit_outlined, 'Added by hand'),
+    };
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelMedium,
+          ),
+        ),
+      ],
+    );
+  }
+
+  static String _lastPart(String path) {
+    final parts = path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty);
+    return parts.isEmpty ? path : '“${parts.last}”';
+  }
 }
