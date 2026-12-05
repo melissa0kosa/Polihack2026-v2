@@ -88,7 +88,7 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 5);
+      expect(version.data.values.single, 6);
     },
   );
 
@@ -131,6 +131,7 @@ void main() {
           setup: (raw) {
             if (downgraded) return;
             downgraded = true;
+            _dropV10Plans(raw);
             _dropV6(raw);
             raw.execute('ALTER TABLE study_plans DROP COLUMN adjustments');
             raw.execute('ALTER TABLE study_plans DROP COLUMN advice_text');
@@ -158,7 +159,7 @@ void main() {
       expect(prefs.aiAdvice, isFalse);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 5);
+      expect(version.data.values.single, 6);
     },
   );
 
@@ -190,6 +191,8 @@ void main() {
           setup: (raw) {
             if (downgraded) return;
             downgraded = true;
+            _dropV10Plans(raw);
+            _dropV10Prefs(raw);
             _dropV6(raw);
             _dropV9(raw);
             raw.execute('PRAGMA user_version = 3');
@@ -207,7 +210,7 @@ void main() {
       expect(row.storagePath, isNull);
       expect(row.storedAt, isNull);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 5);
+      expect(version.data.values.single, 6);
     },
   );
 
@@ -231,6 +234,8 @@ void main() {
         setup: (raw) {
           if (downgraded) return;
           downgraded = true;
+          _dropV10Plans(raw);
+          _dropV10Prefs(raw);
           _dropV6(raw);
           raw.execute('PRAGMA user_version = 4');
         },
@@ -242,8 +247,66 @@ void main() {
     expect(await db.select(db.courseSources).get(), isEmpty);
     expect((await db.select(db.lectures).get()), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 5);
+    expect(version.data.values.single, 6);
   });
+
+  test('v5 -> v6 adds break dates and pinned lectures (#264)', () async {
+    final fresh = AppDatabase(NativeDatabase(file));
+    await fresh
+        .into(fresh.studyPlans)
+        .insert(
+          StudyPlansCompanion.insert(
+            id: 'p1',
+            courseId: 'c1',
+            hoursPerDay: '{}',
+            startDate: '2026-12-07',
+            fits: true,
+            requiredHoursPerDay: 1,
+            generatedAt: DateTime.utc(2026, 12, 7),
+          ),
+        );
+    await fresh
+        .into(fresh.studyPreferences)
+        .insert(
+          StudyPreferencesCompanion.insert(
+            id: 'sp1',
+            sessionMinutes: const Value(30),
+          ),
+        );
+    await fresh.close();
+
+    var downgraded = false;
+    final db = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          if (downgraded) return;
+          downgraded = true;
+          _dropV10Plans(raw);
+          _dropV10Prefs(raw);
+          raw.execute('PRAGMA user_version = 5');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    expect((await db.select(db.studyPlans).getSingle()).pinnedLectureIds, '[]');
+    final prefs = await db.select(db.studyPreferences).getSingle();
+    expect(prefs.breakDates, '[]');
+    expect(prefs.sessionMinutes, 30, reason: 'existing rows are kept');
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, 6);
+  });
+}
+
+/// Removes what schema version 6 (contract v10) added to plans.
+void _dropV10Plans(dynamic raw) {
+  raw.execute('ALTER TABLE study_plans DROP COLUMN pinned_lecture_ids');
+}
+
+/// Removes what schema version 6 (contract v10) added to preferences.
+void _dropV10Prefs(dynamic raw) {
+  raw.execute('ALTER TABLE study_preferences DROP COLUMN break_dates');
 }
 
 /// Removes what schema version 5 (contract v6) added.

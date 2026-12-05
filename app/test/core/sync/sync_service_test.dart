@@ -522,6 +522,7 @@ void main() {
               StudyPreferencesCompanion.insert(
                 id: 'sp1',
                 restDays: const Value('["sat","sun"]'),
+                breakDates: const Value('["2026-12-24"]'),
                 preferredTime: const Value('07:30'),
                 dirty: const Value(true),
               ),
@@ -529,18 +530,21 @@ void main() {
         await sync.syncOnce();
         final sent = remote.upserts['study_preferences']!.single.single;
         expect(sent['rest_days'], ['sat', 'sun']);
+        expect(sent['break_dates'], ['2026-12-24']); // jsonb, v10
         expect(sent['session_minutes'], 45);
         expect(sent['preferred_time'], '07:30');
 
         remote.put('study_preferences', {
           ...sent,
           'rest_days': ['mon'],
+          'break_dates': ['2026-12-31', '2027-01-01'],
           'ai_advice': true,
           'updated_at': '2030-01-01T00:00:00+00:00',
         });
         await sync.syncOnce();
         final row = await db.select(db.studyPreferences).getSingle();
         expect(row.restDays, '["mon"]');
+        expect(row.breakDates, '["2026-12-31","2027-01-01"]');
         expect(row.aiAdvice, isTrue);
       },
     );
@@ -692,6 +696,7 @@ void main() {
       'session_minutes': 45,
       'break_minutes': breakMinutes,
       'rest_days': <Object?>[],
+      'break_dates': <Object?>[],
       'preferred_time': null,
       'task_order': 'course_order',
       'mix': 'balanced',

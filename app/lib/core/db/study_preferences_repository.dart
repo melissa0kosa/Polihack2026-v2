@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../planner/activity.dart' show StudyMix, TaskOrder;
+import '../planner/planner.dart' show CalendarDate;
 import 'database.dart';
 
 export '../planner/activity.dart' show StudyMix, TaskOrder;
@@ -52,6 +53,7 @@ class StudyPreferences {
     this.mix = StudyMix.balanced,
     this.adaptToActivity = true,
     this.aiAdvice = false,
+    this.breakDates = const {},
   });
 
   static const defaultSessionMinutes = 45;
@@ -59,6 +61,12 @@ class StudyPreferences {
   static const minSessionMinutes = 15;
   static const maxSessionMinutes = 120;
   static const maxBreakMinutes = 30;
+
+  /// At most this many [breakDates] (§2.15).
+  static const maxBreakDates = 120;
+
+  /// Break dates further back than this are removed when saving (§2.15).
+  static const keepPastBreakDays = 30;
 
   /// When [preferredTime] is null (§2.15).
   static const defaultTime = TimeOfDayValue(18, 0);
@@ -83,9 +91,15 @@ class StudyPreferences {
   /// Ask the worker for advice (opt-in: it sends a study summary to the AI provider).
   final bool aiAdvice;
 
+  /// Specific days off (holidays, a trip): nothing is planned on them for any course (§2.15,
+  /// v10).
+  final Set<CalendarDate> breakDates;
+
   TimeOfDayValue get reminderTime => preferredTime ?? defaultTime;
 
   bool isRestDay(int weekday) => restDays.contains(weekday);
+
+  bool isBreakDate(CalendarDate date) => breakDates.contains(date);
 
   StudyPreferences copyWith({
     int? sessionMinutes,
@@ -97,6 +111,7 @@ class StudyPreferences {
     StudyMix? mix,
     bool? adaptToActivity,
     bool? aiAdvice,
+    Set<CalendarDate>? breakDates,
   }) => StudyPreferences(
     sessionMinutes: sessionMinutes ?? this.sessionMinutes,
     breakMinutes: breakMinutes ?? this.breakMinutes,
@@ -108,12 +123,14 @@ class StudyPreferences {
     mix: mix ?? this.mix,
     adaptToActivity: adaptToActivity ?? this.adaptToActivity,
     aiAdvice: aiAdvice ?? this.aiAdvice,
+    breakDates: breakDates ?? this.breakDates,
   );
 
   /// The same preferences brought within the contract's ranges, so a save never breaks the
   /// database checks: session rounded to steps of 5 and clamped, break clamped, only real
-  /// weekdays kept.
-  StudyPreferences normalized() => copyWith(
+  /// weekdays kept, break dates from [today] minus [keepPastBreakDays] on (when [today] is
+  /// given) and at most [maxBreakDates] of them, the latest kept.
+  StudyPreferences normalized({CalendarDate? today}) => copyWith(
     sessionMinutes: ((sessionMinutes / 5).round() * 5).clamp(
       minSessionMinutes,
       maxSessionMinutes,
@@ -122,7 +139,19 @@ class StudyPreferences {
     restDays: restDays
         .where((d) => d >= DateTime.monday && d <= DateTime.sunday)
         .toSet(),
+    breakDates: _keptBreakDates(today),
   );
+
+  Set<CalendarDate> _keptBreakDates(CalendarDate? today) {
+    final from = today?.addDays(-keepPastBreakDays);
+    final kept = [
+      for (final d in breakDates)
+        if (from == null || d.compareTo(from) >= 0) d,
+    ]..sort();
+    return kept.length <= maxBreakDates
+        ? (kept.length == breakDates.length ? breakDates : kept.toSet())
+        : kept.sublist(kept.length - maxBreakDates).toSet();
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -135,7 +164,9 @@ class StudyPreferences {
       other.taskOrder == taskOrder &&
       other.mix == mix &&
       other.adaptToActivity == adaptToActivity &&
-      other.aiAdvice == aiAdvice;
+      other.aiAdvice == aiAdvice &&
+      other.breakDates.length == breakDates.length &&
+      other.breakDates.containsAll(breakDates);
 
   @override
   int get hashCode => Object.hash(
@@ -147,6 +178,7 @@ class StudyPreferences {
     mix,
     adaptToActivity,
     aiAdvice,
+    Object.hashAllUnordered(breakDates),
   );
 }
 
@@ -178,7 +210,7 @@ class StudyPreferencesRepository {
   /// The row is created the first time something is saved. Saving unchanged preferences
   /// writes nothing.
   Future<void> save(StudyPreferences preferences) async {
-    final p = preferences.normalized();
+    final p = preferences.normalized(today: CalendarDate.of(_clock()));
     await _db.transaction(() async {
       final existing = await _liveRow().getSingleOrNull();
       if (existing != null && _fromRow(existing) == p) return;
@@ -197,6 +229,9 @@ class StudyPreferencesRepository {
         mix: Value(p.mix.value),
         adaptToActivity: Value(p.adaptToActivity),
         aiAdvice: Value(p.aiAdvice),
+        breakDates: Value(
+          jsonEncode([for (final d in p.breakDates.toList()..sort()) '$d']),
+        ),
         updatedAt: Value(now),
         dirty: const Value(true),
       );
@@ -291,6 +326,7 @@ class StudyPreferencesRepository {
       mix: StudyMix.parse(row.mix),
       adaptToActivity: row.adaptToActivity,
       aiAdvice: row.aiAdvice,
+      breakDates: parseBreakDates(row.breakDates),
     ).normalized();
   }
 
@@ -302,6 +338,25 @@ class StudyPreferencesRepository {
         for (final d in list)
           if (_weekdayKeys.indexOf('$d') case final i when i >= 0) i + 1,
       };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// The valid `YYYY-MM-DD` dates of a JSON array; anything else is skipped.
+  static Set<CalendarDate> parseBreakDates(String json) {
+    try {
+      final list = jsonDecode(json);
+      if (list is! List) return const {};
+      final dates = <CalendarDate>{};
+      for (final d in list) {
+        if (d is! String || !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(d)) {
+          continue;
+        }
+        final date = CalendarDate.parse(d);
+        if ('$date' == d) dates.add(date); // not 2026-02-30
+      }
+      return dates;
     } on FormatException {
       return const {};
     }

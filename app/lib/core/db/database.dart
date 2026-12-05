@@ -42,7 +42,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -56,7 +56,7 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         // Contract v4 (#93): study plan goals. Rebuilds the table so exam_date can be null;
         // existing plans become `exam` plans.
-        // The rebuild uses today's table shape, so it also adds the v7 plan columns.
+        // The rebuild uses today's table shape, so it also adds the v7 and v10 plan columns.
         await m.alterTable(
           TableMigration(
             studyPlans,
@@ -65,6 +65,7 @@ class AppDatabase extends _$AppDatabase {
               studyPlans.targetDate,
               studyPlans.adjustments,
               studyPlans.adviceText,
+              studyPlans.pinnedLectureIds,
             ],
           ),
         );
@@ -88,6 +89,16 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(sourceFiles, sourceFiles.courseSourceId);
         await m.addColumn(lectures, lectures.duplicateOf);
         await customStatement(_courseSourcesIndex);
+      }
+      if (from < 6) {
+        // Contract v10 (#179, #264): pinned lectures and break dates. The v1 rebuild above
+        // and the v3 createTable already use today's shapes.
+        if (from >= 2) {
+          await m.addColumn(studyPlans, studyPlans.pinnedLectureIds);
+        }
+        if (from >= 3) {
+          await m.addColumn(studyPreferences, studyPreferences.breakDates);
+        }
       }
     },
   );
