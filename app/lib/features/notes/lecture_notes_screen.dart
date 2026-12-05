@@ -7,6 +7,7 @@ import '../chat/chat_feature.dart';
 import '../courses/data/courses_providers.dart';
 import '../courses/data/processing_status.dart';
 import '../courses/widgets/lecture_status_badge.dart';
+import '../courses/widgets/resync_button.dart';
 import '../courses/widgets/state_views.dart';
 import 'data/notes_providers.dart';
 import 'widgets/note_view.dart';
@@ -70,6 +71,11 @@ class LectureNotesScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
         actions: [
+          if ((ref.watch(courseProvider(courseId)), lecture) case (
+            AsyncData(value: final c?),
+            AsyncData(value: final l?),
+          ))
+            ResyncButton(course: c, lectureId: l.id),
           if (lecture case AsyncData(value: final l?)
               when l.status == LectureStatus.ready)
             Padding(
