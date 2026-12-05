@@ -1,0 +1,359 @@
+{
+ "_source": "py-fsrs 6.3.1 (open-spaced-repetition reference implementation), parameters = dart fsrs 2.0.1 defaults, fuzzing off, desired retention 0.9. 6.3.1 is the newest py-fsrs the Dart package matches exactly; 6.3.2 changed same-day 'Hard' (see the known-difference test). Regenerate: pip install fsrs==6.3.1 && python generate_reference.py.",
+ "scenarios": {
+  "all_good": [
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 1,
+    "step": 1,
+    "stability": 3.2602,
+    "difficulty": 4.884631634813845,
+    "due": "2026-01-05T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 3.536243655619573,
+    "difficulty": 4.868056502338024,
+    "due": "2026-01-09T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-09T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 13.732137380726128,
+    "difficulty": 4.851595738276286,
+    "due": "2026-01-23T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-23T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 45.23094819820455,
+    "difficulty": 4.835248553486574,
+    "due": "2026-03-09T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-03-09T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 134.55039130980634,
+    "difficulty": 4.819014164271911,
+    "due": "2026-07-22T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-07-22T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 371.8835324313401,
+    "difficulty": 4.8028917923428285,
+    "due": "2027-07-29T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2027-07-29T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 957.4063401786104,
+    "difficulty": 4.786880664780057,
+    "due": "2030-03-12T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2030-03-12T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 2316.0582845797767,
+    "difficulty": 4.770980013997469,
+    "due": "2036-07-14T09:10:00.000Z"
+   }
+  ],
+  "again_then_recover": [
+   {
+    "rating": 1,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.2172,
+    "difficulty": 7.0114,
+    "due": "2026-01-05T09:01:00.000Z"
+   },
+   {
+    "rating": 1,
+    "at": "2026-01-05T09:01:00.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.07702568291149846,
+    "difficulty": 8.362964401039063,
+    "due": "2026-01-05T09:02:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:02:00.000Z",
+    "state": 1,
+    "step": 1,
+    "stability": 0.14311236668214758,
+    "difficulty": 8.32238877247629,
+    "due": "2026-01-05T09:12:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:12:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 0.24325260022426476,
+    "difficulty": 8.282093115750598,
+    "due": "2026-01-06T09:12:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-06T09:12:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 1.2123398628866457,
+    "difficulty": 8.242075499056314,
+    "due": "2026-01-07T09:12:00.000Z"
+   },
+   {
+    "rating": 4,
+    "at": "2026-01-07T09:12:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 5.369034635547929,
+    "difficulty": 7.795641401298481,
+    "due": "2026-01-12T09:12:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-12T09:12:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 12.01378402277396,
+    "difficulty": 7.758980301433916,
+    "due": "2026-01-24T09:12:00.000Z"
+   }
+  ],
+  "easy_start": [
+   {
+    "rating": 4,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 16.1507,
+    "difficulty": 2.482438522375997,
+    "due": "2026-01-21T09:00:00.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-21T09:00:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 26.950116435415428,
+    "difficulty": 4.221612554616883,
+    "due": "2026-02-17T09:00:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-02-17T09:00:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 89.29699331465193,
+    "difficulty": 4.20961225379442,
+    "due": "2026-05-17T09:00:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-05-17T09:00:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 269.5338437039799,
+    "difficulty": 4.197694755047633,
+    "due": "2027-02-11T09:00:00.000Z"
+   }
+  ],
+  "lapse_and_relearn": [
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 1,
+    "step": 1,
+    "stability": 3.2602,
+    "difficulty": 4.884631634813845,
+    "due": "2026-01-05T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 3.536243655619573,
+    "difficulty": 4.868056502338024,
+    "due": "2026-01-09T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-09T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 13.732137380726128,
+    "difficulty": 4.851595738276286,
+    "due": "2026-01-23T09:10:00.000Z"
+   },
+   {
+    "rating": 1,
+    "at": "2026-01-23T09:10:00.000Z",
+    "state": 3,
+    "step": 0,
+    "stability": 2.573507328977937,
+    "difficulty": 7.217396282140251,
+    "due": "2026-01-23T09:20:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-23T09:20:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 2.887912589587547,
+    "difficulty": 7.184725073597877,
+    "due": "2026-01-26T09:20:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-26T09:20:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 7.854134969688565,
+    "difficulty": 7.152279296394446,
+    "due": "2026-02-03T09:20:00.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-02-03T09:20:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 10.48201716089924,
+    "difficulty": 7.778872346355037,
+    "due": "2026-02-13T09:20:00.000Z"
+   }
+  ],
+  "late_and_early": [
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 1,
+    "step": 1,
+    "stability": 3.2602,
+    "difficulty": 4.884631634813845,
+    "due": "2026-01-05T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-05T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 3.536243655619573,
+    "difficulty": 4.868056502338024,
+    "due": "2026-01-09T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-14T09:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 21.37678586816041,
+    "difficulty": 4.851595738276286,
+    "due": "2026-02-04T09:10:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-01-14T11:10:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 21.37678586816041,
+    "difficulty": 4.835248553486574,
+    "due": "2026-02-04T11:10:00.000Z"
+   },
+   {
+    "rating": 1,
+    "at": "2026-02-13T11:10:00.000Z",
+    "state": 3,
+    "step": 0,
+    "stability": 3.4009567462929833,
+    "difficulty": 7.2087256752428015,
+    "due": "2026-02-13T11:20:00.000Z"
+   },
+   {
+    "rating": 3,
+    "at": "2026-02-13T11:20:00.000Z",
+    "state": 2,
+    "step": null,
+    "stability": 3.666580000302292,
+    "difficulty": 7.176114293888021,
+    "due": "2026-02-17T11:20:00.000Z"
+   }
+  ],
+  "hard_only": [
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:00:00.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 1.1771,
+    "difficulty": 6.243132948566265,
+    "due": "2026-01-05T09:05:30.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:05:30.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.6956716322824089,
+    "difficulty": 7.086328445087965,
+    "due": "2026-01-05T09:11:00.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:11:00.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.44342238301280096,
+    "difficulty": 7.728634164169316,
+    "due": "2026-01-05T09:16:30.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:16:30.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.30153430987274316,
+    "difficulty": 8.217911726094712,
+    "due": "2026-01-05T09:22:00.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:22:00.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.21673191119422244,
+    "difficulty": 8.590619808074814,
+    "due": "2026-01-05T09:27:30.000Z"
+   },
+   {
+    "rating": 2,
+    "at": "2026-01-05T09:27:30.000Z",
+    "state": 1,
+    "step": 0,
+    "stability": 0.1633494061736696,
+    "difficulty": 8.874530874477788,
+    "due": "2026-01-05T09:33:00.000Z"
+   }
+  ]
+ }
+}
