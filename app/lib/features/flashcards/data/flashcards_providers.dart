@@ -3,21 +3,23 @@ import 'dart:math';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config.dart';
+import '../../../core/db/database.dart';
+import '../../../core/db/repositories/drift_flashcards_repository.dart';
 import '../../demo/data/demo_pack_providers.dart';
 import 'demo_flashcards.dart';
 import 'flashcards_repository.dart';
 import 'review_session.dart';
 
-/// Flashcards and review progress. In demo mode the demo pack's cards (#121),
-/// or the built-in samples without a pack; otherwise empty until the local
-/// database implementation (#13) replaces this body.
+/// Flashcards and review progress from the local database (#305). In demo
+/// mode the demo pack's cards (#121), or the built-in samples without a pack.
 final flashcardsRepositoryProvider = Provider<FlashcardsRepository>((ref) {
   final pack = ref.watch(demoPackProvider);
+  if (pack == null && !AppConfig.fromEnvironment().demoData) {
+    return DriftFlashcardsRepository(ref.watch(appDatabaseProvider));
+  }
   final repository = pack != null
       ? InMemoryFlashcardsRepository(cards: pack.flashcards)
-      : AppConfig.fromEnvironment().demoData
-      ? demoFlashcardsRepository()
-      : InMemoryFlashcardsRepository();
+      : demoFlashcardsRepository();
   ref.onDispose(repository.dispose);
   return repository;
 });
