@@ -8,6 +8,7 @@ import '../chat/chat_feature.dart';
 import '../flashcards/data/flashcards_providers.dart';
 import 'data/courses_providers.dart';
 import 'data/processing_status.dart';
+import 'widgets/cloud_file_marker.dart';
 import 'widgets/lecture_status_badge.dart';
 import 'widgets/processing_pause_banner.dart';
 import 'widgets/resync_button.dart';
@@ -214,9 +215,18 @@ class _LectureTile extends StatelessWidget {
       title: Text(lecture.title),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 4),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: LectureStatusBadge(lecture: lecture, pause: pause, now: now),
+        child: Row(
+          children: [
+            Flexible(
+              child: LectureStatusBadge(
+                lecture: lecture,
+                pause: pause,
+                now: now,
+              ),
+            ),
+            const SizedBox(width: 10),
+            CloudFileMarker(sourceFileId: lecture.sourceFileId),
+          ],
         ),
       ),
       trailing: lecture.status == LectureStatus.failed
