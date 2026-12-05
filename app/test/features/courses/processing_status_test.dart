@@ -267,6 +267,9 @@ void main() {
         size: const Size(360, 800),
       );
       expect(tester.takeException(), isNull);
+      // The toolbar actions become icons with their label as tooltip.
+      expect(find.text('Course quiz'), findsNothing);
+      expect(find.byTooltip('Course quiz'), findsOneWidget);
     });
   });
 }

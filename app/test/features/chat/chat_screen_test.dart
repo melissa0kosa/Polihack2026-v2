@@ -299,10 +299,10 @@ void main() {
     );
   });
 
-  // The buttons only exist in builds with --dart-define=CHAT=true (#134).
-  testWidgets('Ask buttons on the course and lecture pages', (tester) async {
+  // On by default (#144); hidden in builds with --dart-define=CHAT=false.
+  testWidgets('Ask about this course on the course page', (tester) async {
     await pumpAt(tester, '/courses/c');
-    await tester.tap(find.text('Ask'));
+    await tester.tap(find.text('Ask about this course'));
     await settle(tester);
     expect(find.byType(ChatScreen), findsOneWidget);
     expect(
