@@ -216,7 +216,8 @@ class StudyPlanRepository {
     final task = await (_db.select(
       _db.studyTasks,
     )..where((t) => t.id.equals(taskId))).getSingleOrNull();
-    if (task == null) return;
+    // A task replaced since the screen loaded it: nothing to tick (#138).
+    if (task == null || task.deletedAt != null) return;
     await (_db.update(_db.studyTasks)..where((t) => t.id.equals(taskId))).write(
       StudyTasksCompanion(
         doneAt: Value(done ? _now : null),
@@ -296,38 +297,89 @@ class StudyPlanRepository {
           ),
         );
 
-    // Unfinished tasks are replaced; finished ones stay as progress and history.
-    await (_db.update(_db.studyTasks)..where(
-          (t) =>
-              t.planId.equals(planId) &
-              t.deletedAt.isNull() &
-              t.doneAt.isNull(),
-        ))
-        .write(
-          StudyTasksCompanion(
-            deletedAt: Value(now),
-            updatedAt: Value(now),
-            dirty: const Value(true),
-          ),
-        );
-    for (final task in generated.tasks) {
-      await _db
-          .into(_db.studyTasks)
-          .insert(
-            StudyTasksCompanion.insert(
-              id: _uuid(),
-              planId: planId,
-              date: task.date.toString(),
-              phase: task.phase.value,
-              type: task.type.value,
-              lectureId: Value(task.lectureId),
-              cardCount: Value(task.cardCount),
-              estimatedMinutes: task.estimatedMinutes,
-              updatedAt: Value(now),
-              dirty: const Value(true),
-            ),
-          );
+    // Finished tasks stay as progress and history. Unfinished ones are matched to the new
+    // plan and keep their ids (#138): a screen still showing them can tick them, rows do not
+    // jump, and only real changes are written (and synced).
+    final open = liveTasks.where((t) => t.doneAt == null).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    final reused = _matchTasks(open, generated.tasks);
+    for (final (index, task) in generated.tasks.indexed) {
+      final existing = reused[index];
+      if (existing == null) {
+        await _db
+            .into(_db.studyTasks)
+            .insert(
+              StudyTasksCompanion.insert(
+                id: _uuid(),
+                planId: planId,
+                date: task.date.toString(),
+                phase: task.phase.value,
+                type: task.type.value,
+                lectureId: Value(task.lectureId),
+                cardCount: Value(task.cardCount),
+                estimatedMinutes: task.estimatedMinutes,
+                updatedAt: Value(now),
+                dirty: const Value(true),
+              ),
+            );
+        continue;
+      }
+      final unchanged =
+          existing.date == task.date.toString() &&
+          existing.phase == task.phase.value &&
+          existing.estimatedMinutes == task.estimatedMinutes &&
+          existing.cardCount == task.cardCount;
+      if (unchanged) continue;
+      await (_db.update(
+        _db.studyTasks,
+      )..where((t) => t.id.equals(existing.id))).write(
+        StudyTasksCompanion(
+          date: Value(task.date.toString()),
+          phase: Value(task.phase.value),
+          cardCount: Value(task.cardCount),
+          estimatedMinutes: Value(task.estimatedMinutes),
+          updatedAt: Value(now),
+          dirty: const Value(true),
+        ),
+      );
     }
+    final kept = {for (final t in reused.values) t.id};
+    for (final task in open) {
+      if (kept.contains(task.id)) continue;
+      await (_db.update(
+        _db.studyTasks,
+      )..where((t) => t.id.equals(task.id))).write(
+        StudyTasksCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+          dirty: const Value(true),
+        ),
+      );
+    }
+  }
+
+  /// Pairs each new task (by index in [planned]) with an existing unfinished row it can reuse:
+  /// first the same day, type and lecture, then the same type and lecture on another day (the
+  /// task moved), earliest first. Every row is used at most once; extra rows stay unpaired.
+  static Map<int, StudyTaskRow> _matchTasks(
+    List<StudyTaskRow> open,
+    List<PlannedTask> planned,
+  ) {
+    final pairs = <int, StudyTaskRow>{};
+    final free = [...open];
+    for (final sameDay in [true, false]) {
+      for (final (index, task) in planned.indexed) {
+        if (pairs.containsKey(index)) continue;
+        final i = free.indexWhere(
+          (row) =>
+              row.type == task.type.value &&
+              row.lectureId == task.lectureId &&
+              (!sameDay || row.date == task.date.toString()),
+        );
+        if (i >= 0) pairs[index] = free.removeAt(i);
+      }
+    }
+    return pairs;
   }
 
   Future<List<PlannerLecture>> _plannerLectures(
