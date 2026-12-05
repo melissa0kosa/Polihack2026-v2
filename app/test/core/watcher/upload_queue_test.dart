@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/drift_lecture_sink.dart';
+import 'package:study_app/core/watcher/lecture_retry.dart';
 import 'package:study_app/core/watcher/processing_selection.dart';
 import 'package:study_app/core/watcher/upload_queue.dart';
 import 'package:study_app/core/worker_client/lecture_processor.dart';
@@ -356,6 +357,56 @@ void main() {
       final s = ProcessingSelection(directory: () async => dir);
       addTearDown(s.dispose);
       expect(await s.load(), isEmpty);
+    });
+  });
+
+  group('LectureRetry (#100)', () {
+    test('a retried lecture goes back to pending, marked for sync, and is uploaded', () async {
+      await lecture('l1', status: 'failed', jobId: 'old-job');
+      await (db.update(db.lectures)..where((l) => l.id.equals('l1'))).write(
+        const LecturesCompanion(
+          errorCode: Value('generation_failed'),
+          dirty: Value(false),
+        ),
+      );
+      queue.start();
+      await tick();
+      expect(
+        processor.uploads,
+        isEmpty,
+        reason: 'failed lectures are not retried by themselves',
+      );
+
+      final at = DateTime.utc(2026, 12, 6, 9);
+      expect(
+        await LectureRetry(db, clock: () => at).retryLecture('l1'),
+        isTrue,
+      );
+      final retried = await row('l1');
+      expect(retried.status, isNot('failed'));
+      expect(retried.errorCode, isNull);
+      expect(retried.updatedAt.toUtc(), at);
+      await tick();
+      expect(processor.uploads.single.lectureId, 'l1');
+    });
+
+    test('only failed, live lectures are retried', () async {
+      await lecture('l1', status: 'failed');
+      await lecture('l2', order: 1, status: 'ready');
+      await lecture('l3', order: 2, status: 'failed');
+      await lecture('l4', order: 3, status: 'failed');
+      await (db.update(db.lectures)..where((l) => l.id.equals('l4'))).write(
+        LecturesCompanion(deletedAt: Value(DateTime.utc(2026))),
+      );
+      final retry = LectureRetry(db);
+      expect(await retry.retryLecture('l2'), isFalse);
+      expect(await retry.retryLecture('missing'), isFalse);
+      expect(await retry.retryFailed('c1'), 2);
+      expect((await row('l1')).status, 'pending');
+      expect((await row('l2')).status, 'ready');
+      expect((await row('l3')).status, 'pending');
+      expect((await row('l4')).status, 'failed');
+      expect(await retry.retryFailed('c1'), 0, reason: 'nothing left to retry');
     });
   });
 }

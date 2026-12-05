@@ -137,7 +137,10 @@ class SyncService {
           for (final column in spec.remoteOwned) column: remote[column],
           for (final MapEntry(key: column, value: values)
               in spec.remoteOwnedValues.entries)
-            if (values.contains(remote[column])) column: remote[column],
+            if (values.contains(remote[column]) &&
+                !(spec.localRequestValues[column]?.contains(local[column]) ??
+                    false))
+              column: remote[column],
           'server_updated_at': remote['server_updated_at'],
         };
       } else {

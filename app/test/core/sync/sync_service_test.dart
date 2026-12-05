@@ -432,6 +432,52 @@ void main() {
       expect(remote.tables['lectures']!['l1']!['status'], 'ready');
     });
 
+    for (final serverStatus in ['failed', 'ready']) {
+      test(
+        "a lecture set back to pending beats the server's $serverStatus (#100)",
+        () async {
+          // The live-run case: the server still says failed (or ready, for a changed file),
+          // the app has sent the lecture back to pending and not pushed it yet.
+          await db
+              .into(db.lectures)
+              .insert(
+                LecturesCompanion.insert(
+                  id: 'l1',
+                  courseId: 'c1',
+                  sourceFileId: 's1',
+                  title: 'L5.pdf',
+                  outputLanguage: 'en',
+                  status: const Value('pending'),
+                  updatedAt: Value(t0),
+                  dirty: const Value(true),
+                ),
+              );
+          remote.put('lectures', {
+            'id': 'l1',
+            'course_id': 'c1',
+            'source_file_id': 's1',
+            'title': 'L5.pdf',
+            'order_index': 0,
+            'output_language': 'en',
+            'status': serverStatus,
+            'error_code': serverStatus == 'failed' ? 'generation_failed' : null,
+            'updated_at': '2026-12-05T09:00:00.000Z',
+          });
+
+          await sync.syncOnce();
+          final row = await db.select(db.lectures).getSingle();
+          expect(row.status, 'pending');
+          final sent = remote.upserts['lectures']!.single.single;
+          expect(sent['status'], 'pending');
+          expect(remote.tables['lectures']!['l1']!['status'], 'pending');
+
+          // The next round keeps it pending (no flip back).
+          await sync.syncOnce();
+          expect((await db.select(db.lectures).getSingle()).status, 'pending');
+        },
+      );
+    }
+
     test('jsonb from the server is stored as text and readable by the repositories', () async {
       remote.put('notes', {
         'id': 'n1',
