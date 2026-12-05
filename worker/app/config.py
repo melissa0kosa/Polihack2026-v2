@@ -31,10 +31,10 @@ class Settings(BaseSettings):
     force_tier: str = ""
 
     gemini_api_key: str = ""
-    gemini_fast_model: str = "gemini-flash-lite-latest"
-    gemini_standard_model: str = "gemini-flash-latest"
+    gemini_fast_model: str = "gemini-3.5-flash-lite"
+    gemini_standard_model: str = "gemini-3.7-flash"
     # Same as standard by default (no escalation): Pro models may not be on the free tier.
-    gemini_premium_model: str = "gemini-flash-latest"
+    gemini_premium_model: str = "gemini-3.7-flash"
 
     # Claude credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile when empty.
     claude_fast_model: str = "claude-haiku-5-5"
