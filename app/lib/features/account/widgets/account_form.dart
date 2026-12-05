@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,16 +5,27 @@ import '../data/account_providers.dart';
 import '../data/account_service.dart';
 import '../data/remember_me.dart';
 
-enum _Mode { signIn, signUp, confirm }
+enum _Mode { signIn, signUp }
 
-/// Sign in, create an account and confirm it with the emailed code (#196).
+/// Log in, or create an account (name, email, password twice).
 ///
 /// With [lockedEmail] ("Remember me" was off): that account is still signed
 /// in and only its password is asked again, or the student switches account.
 class AccountForm extends ConsumerStatefulWidget {
-  const AccountForm({super.key, this.lockedEmail});
+  const AccountForm({
+    super.key,
+    this.lockedEmail,
+    this.onPasswordTyping,
+    this.submitKey,
+  });
 
   final String? lockedEmail;
+
+  /// Called with true while a hidden password is being typed, false after.
+  final ValueChanged<bool>? onPasswordTyping;
+
+  /// Put on the main button, so the screen can line things up with it.
+  final GlobalKey? submitKey;
 
   @override
   ConsumerState<AccountForm> createState() => _AccountFormState();
@@ -23,9 +33,13 @@ class AccountForm extends ConsumerStatefulWidget {
 
 class _AccountFormState extends ConsumerState<AccountForm> {
   final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
-  final _code = TextEditingController();
+  final _repeatPassword = TextEditingController();
+  final _passwordFocus = FocusNode();
+  final _repeatFocus = FocusNode();
+  bool _passwordTyping = false;
   _Mode _mode = _Mode.signIn;
   bool _busy = false;
   bool _showPassword = false;
@@ -37,13 +51,27 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   void initState() {
     super.initState();
     _remember = ref.read(rememberMeProvider).value ?? true;
+    _passwordFocus.addListener(_reportPasswordTyping);
+    _repeatFocus.addListener(_reportPasswordTyping);
+  }
+
+  /// Tells the listener whether a hidden password is being typed.
+  void _reportPasswordTyping() {
+    final typing =
+        !_showPassword && (_passwordFocus.hasFocus || _repeatFocus.hasFocus);
+    if (typing == _passwordTyping) return;
+    _passwordTyping = typing;
+    widget.onPasswordTyping?.call(typing);
   }
 
   @override
   void dispose() {
+    _name.dispose();
     _email.dispose();
     _password.dispose();
-    _code.dispose();
+    _repeatPassword.dispose();
+    _passwordFocus.dispose();
+    _repeatFocus.dispose();
     super.dispose();
   }
 
@@ -60,7 +88,13 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     try {
       await action();
     } on AccountException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          // The email has an account already: go to sign in, email kept.
+          if (e.code == AccountErrorCode.emailTaken) _mode = _Mode.signIn;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -87,14 +121,11 @@ class _AccountFormState extends ConsumerState<AccountForm> {
     _run(() async {
       if (_mode == _Mode.signUp) {
         await _keepChoice();
-        final mustConfirm = await _service.signUp(
+        await _service.signUp(
           email: email,
           password: password,
+          name: _name.text.trim(),
         );
-        if (mustConfirm && mounted) {
-          setState(() => _mode = _Mode.confirm);
-          _code.clear();
-        }
       } else if (widget.lockedEmail != null) {
         // Already signed in: open only once the password is right.
         await _service.signIn(email: email, password: password);
@@ -103,31 +134,25 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         await _keepChoice();
         await _service.signIn(email: email, password: password);
       }
-      if (mounted) _password.clear();
+      if (mounted) {
+        _password.clear();
+        _repeatPassword.clear();
+      }
     });
   }
 
-  void _confirm() {
-    final code = _code.text.trim();
-    if (_busy) return;
-    if (code.length != 6) {
-      setState(() => _error = 'Type the 6-digit code from the email.');
-      return;
-    }
-    _run(() => _service.confirmSignUp(email: _emailText, code: code));
+  void _switchMode(_Mode mode) {
+    setState(() {
+      _mode = mode;
+      _error = null;
+      _info = null;
+      _form.currentState?.reset();
+    });
+    // Fields come and go: check again what is focused once they settle.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reportPasswordTyping();
+    });
   }
-
-  void _resend() => _run(() async {
-    await _service.resendConfirmation(_emailText);
-    if (mounted) setState(() => _info = 'New code sent. Check your inbox.');
-  });
-
-  void _switchMode(_Mode mode) => setState(() {
-    _mode = mode;
-    _error = null;
-    _info = null;
-    _form.currentState?.reset();
-  });
 
   /// "Remember me" was off and someone else wants to sign in: sign this
   /// account out (which clears its data from this device) after syncing.
@@ -141,17 +166,14 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       unsynced = await service.unsyncedChanges().catchError((_) => 1);
     }
     if (!mounted) return;
+    // Everything is in the account: nothing is lost, so no question.
+    if (unsynced == 0) return _run(service.signOut);
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Sign out ${widget.lockedEmail}?'),
-        content: Text(
-          unsynced == 0
-              ? 'Its courses and progress are removed from this device. '
-                    'They stay in the account.'
-              : '$unsynced ${unsynced == 1 ? 'change' : 'changes'} could not '
-                    'be synced and will be lost. Its courses and progress '
-                    'are removed from this device.',
+        title: Text(
+          'Lose $unsynced unsynced '
+          '${unsynced == 1 ? 'change' : 'changes'}?',
         ),
         actions: [
           TextButton(
@@ -172,44 +194,30 @@ class _AccountFormState extends ConsumerState<AccountForm> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final (title, subtitle) = switch (_mode) {
-      _ when widget.lockedEmail != null => (
-        'Welcome back',
-        'Type your password to continue.',
-      ),
-      _Mode.signIn => ('Sign in', 'You need an account to use the app.'),
-      _Mode.signUp => (
-        'Create your account',
-        'Your courses and progress are saved to it.',
-      ),
-      _Mode.confirm => (
-        'Check your email',
-        'We sent a 6-digit code to $_emailText.',
-      ),
+    final title = switch (_mode) {
+      _ when widget.lockedEmail != null => 'Welcome back',
+      _Mode.signIn => 'Log in',
+      _Mode.signUp => 'Create account',
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(title, style: theme.textTheme.headlineMedium),
-        const SizedBox(height: 6),
-        Text(
-          subtitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
+        Semantics(
+          header: true,
+          child: Text(title, style: theme.textTheme.headlineMedium),
         ),
         const SizedBox(height: 24),
-        if (_mode == _Mode.confirm && widget.lockedEmail == null)
-          _confirmStep()
-        else
-          _credentials(),
+        _credentials(),
         if (_error case final error?)
           Padding(
             padding: const EdgeInsets.only(top: 16),
-            child: Text(
-              error,
-              style: TextStyle(color: theme.colorScheme.error),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
             ),
           ),
         if (_info case final info?)
@@ -225,49 +233,6 @@ class _AccountFormState extends ConsumerState<AccountForm> {
         )
       : Text(label);
 
-  Widget _confirmStep() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      TextField(
-        controller: _code,
-        enabled: !_busy,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        inputFormatters: [
-          FilteringTextInputFormatter.digitsOnly,
-          LengthLimitingTextInputFormatter(6),
-        ],
-        onSubmitted: (_) => _confirm(),
-        style: Theme.of(context).textTheme.headlineSmall
-            ?.copyWith(letterSpacing: 8),
-        decoration: const InputDecoration(
-          labelText: '6-digit code',
-          border: OutlineInputBorder(),
-        ),
-      ),
-      const SizedBox(height: 16),
-      FilledButton(
-        onPressed: _busy ? null : _confirm,
-        child: _spinnerOr('Confirm'),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        children: [
-          TextButton(
-            onPressed: _busy ? null : _resend,
-            child: const Text('Send a new code'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => _switchMode(_Mode.signUp),
-            child: const Text('Change email'),
-          ),
-        ],
-      ),
-    ],
-  );
-
   Widget _credentials() {
     final signUp = _mode == _Mode.signUp;
     final locked = widget.lockedEmail;
@@ -276,6 +241,28 @@ class _AccountFormState extends ConsumerState<AccountForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (signUp) ...[
+            TextFormField(
+              // Keys keep each field's state (and focus) with that field
+              // when switching between log in and create account.
+              key: const ValueKey('name'),
+              controller: _name,
+              enabled: !_busy,
+              autofocus: true,
+              keyboardType: TextInputType.name,
+              textCapitalization: TextCapitalization.words,
+              autofillHints: const [AutofillHints.name],
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.person_outline),
+              ),
+              validator: (v) =>
+                  (v?.trim() ?? '').isEmpty ? 'Enter your name' : null,
+            ),
+            const SizedBox(height: 12),
+          ],
           if (locked != null)
             InputDecorator(
               decoration: const InputDecoration(
@@ -287,9 +274,10 @@ class _AccountFormState extends ConsumerState<AccountForm> {
             )
           else
             TextFormField(
+              key: const ValueKey('email'),
               controller: _email,
               enabled: !_busy,
-              autofocus: true,
+              autofocus: !signUp,
               keyboardType: TextInputType.emailAddress,
               autofillHints: const [AutofillHints.email],
               textInputAction: TextInputAction.next,
@@ -303,19 +291,26 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                 if (email.isEmpty) return 'Enter your email';
                 final ok = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
                     .hasMatch(email);
-                return ok ? null : 'This email address is not valid';
+                return ok ? null : 'Not a valid email';
               },
             ),
           const SizedBox(height: 12),
           TextFormField(
+            key: const ValueKey('password'),
             controller: _password,
+            focusNode: _passwordFocus,
             enabled: !_busy,
             autofocus: locked != null,
             obscureText: !_showPassword,
             autofillHints: [
               signUp ? AutofillHints.newPassword : AutofillHints.password,
             ],
-            onFieldSubmitted: (_) => _submit(),
+            textInputAction: signUp
+                ? TextInputAction.next
+                : TextInputAction.done,
+            onFieldSubmitted: (_) {
+              if (!signUp) _submit();
+            },
             decoration: InputDecoration(
               labelText: 'Password',
               helperText: signUp ? 'At least 8 characters' : null,
@@ -326,7 +321,11 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                 icon: Icon(
                   _showPassword ? Icons.visibility_off : Icons.visibility,
                 ),
-                onPressed: () => setState(() => _showPassword = !_showPassword),
+                onPressed: () {
+                  setState(() => _showPassword = !_showPassword);
+                  // A shown password is not hidden typing any more.
+                  _reportPasswordTyping();
+                },
               ),
             ),
             validator: (v) {
@@ -338,6 +337,28 @@ class _AccountFormState extends ConsumerState<AccountForm> {
               return null;
             },
           ),
+          if (signUp) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              key: const ValueKey('repeat'),
+              controller: _repeatPassword,
+              focusNode: _repeatFocus,
+              enabled: !_busy,
+              obscureText: !_showPassword,
+              autofillHints: const [AutofillHints.newPassword],
+              onFieldSubmitted: (_) => _submit(),
+              decoration: const InputDecoration(
+                labelText: 'Confirm password',
+                border: OutlineInputBorder(),
+                prefixIcon: Icon(Icons.lock_outline),
+              ),
+              validator: (v) {
+                if ((v ?? '').isEmpty) return 'Repeat your password';
+                if (v != _password.text) return "Passwords don't match";
+                return null;
+              },
+            ),
+          ],
           const SizedBox(height: 4),
           CheckboxListTile(
             value: _remember,
@@ -348,15 +369,15 @@ class _AccountFormState extends ConsumerState<AccountForm> {
             contentPadding: EdgeInsets.zero,
             dense: true,
             title: const Text('Remember me'),
-            subtitle: const Text('Stay signed in on this device'),
           ),
           const SizedBox(height: 8),
           FilledButton(
+            key: widget.submitKey,
             onPressed: _busy ? null : _submit,
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
-            child: _spinnerOr(signUp ? 'Create account' : 'Sign in'),
+            child: _spinnerOr(signUp ? 'Create account' : 'Log in'),
           ),
           const SizedBox(height: 8),
           if (locked != null)
@@ -371,7 +392,7 @@ class _AccountFormState extends ConsumerState<AccountForm> {
                   : () => _switchMode(signUp ? _Mode.signIn : _Mode.signUp),
               child: Text(
                 signUp
-                    ? 'Already have an account? Sign in'
+                    ? 'Already have an account? Log in'
                     : 'New here? Create an account',
               ),
             ),

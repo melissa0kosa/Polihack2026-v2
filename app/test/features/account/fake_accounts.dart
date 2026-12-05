@@ -6,8 +6,8 @@ import 'package:study_app/features/account/data/account_service.dart';
 class FakeAccounts implements AccountService {
   final _user = StreamController<AccountUser?>.broadcast();
   AccountUser? current;
-  bool mustConfirm = true;
   AccountErrorCode? signInError;
+  AccountErrorCode? signUpError;
   int unsynced = 0;
   int unsyncedAfterSync = 0;
   final calls = <String>[];
@@ -34,30 +34,15 @@ class FakeAccounts implements AccountService {
   }
 
   @override
-  Future<bool> signUp({required String email, required String password}) async {
-    calls.add('signUp $email');
-    if (!mustConfirm) _set(AccountUser(email: email));
-    return mustConfirm;
-  }
-
-  /// The code [confirmSignUp] accepts.
-  String code = '123456';
-
-  @override
-  Future<void> confirmSignUp({
+  Future<void> signUp({
     required String email,
-    required String code,
+    required String password,
+    required String name,
   }) async {
-    calls.add('confirm $email $code');
-    if (code != this.code) {
-      throw const AccountException(AccountErrorCode.invalidCode);
-    }
+    calls.add('signUp $email $name');
+    if (signUpError case final e?) throw AccountException(e);
     _set(AccountUser(email: email));
   }
-
-  @override
-  Future<void> resendConfirmation(String email) async =>
-      calls.add('resend $email');
 
   @override
   Future<int> unsyncedChanges() async => unsynced;

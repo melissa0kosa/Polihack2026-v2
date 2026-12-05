@@ -5,62 +5,137 @@ import '../account/data/account_providers.dart';
 import '../account/widgets/account_form.dart';
 import 'brand.dart';
 import 'data/auth_gate.dart';
+import 'widgets/bulb_card.dart';
 
-/// Sign in or create an account; the app opens only after that.
-class WelcomeScreen extends ConsumerWidget {
+/// Sign in or create an account, in a card under a hanging light bulb: lit
+/// while typing the email, switched off while typing a password. The app
+/// opens only after signing in.
+class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key});
 
   static const path = '/welcome';
 
+  /// The rounded, friendly font of this screen.
+  static const font = 'Fredoka';
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+  ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
+  final _lit = ValueNotifier(true);
+  final _submitKey = GlobalKey();
+
+  /// Width of the empty strip on the card's left that the bulb hangs in.
+  static const _bay = 170.0;
+
+  /// Below this window width the card has no strip and the bulb hangs over
+  /// its top edge instead.
+  static const _bayMinWidth = 600.0;
+
+  @override
+  void dispose() {
+    _lit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context);
+    final text = base.textTheme.apply(fontFamily: WelcomeScreen.font);
+    final theme = base.copyWith(
+      textTheme: text,
+      // Text buttons carry their own text style in the app theme.
+      textButtonTheme: TextButtonThemeData(
+        style: base.textButtonTheme.style?.copyWith(
+          textStyle: WidgetStatePropertyAll(
+            text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+      ),
+    );
+    final scheme = theme.colorScheme;
     final locked = ref.watch(authGateProvider) == AuthGate.unlock
         ? ref.watch(accountUserProvider).value?.email
         : null;
-    final form = ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 400),
-      // A new form when the account changes (e.g. after "Use another
-      // account"), so no old text or step is left over.
-      child: AccountForm(key: ValueKey(locked), lockedEmail: locked),
-    );
 
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, box) {
-          if (box.maxWidth >= 900) {
-            return Row(
-              children: [
-                Expanded(
-                  child: ColoredBox(
-                    color: theme.colorScheme.surfaceContainerLow,
-                    child: const Center(child: BrandBlock(logoSize: 96)),
-                  ),
-                ),
-                Expanded(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(40),
-                      child: form,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }
-          return Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-              child: Column(
-                children: [
-                  const BrandBlock(logoSize: 64),
-                  const SizedBox(height: 40),
-                  form,
-                ],
+    Widget card(double bay) => Card(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(28 + bay, 36, 28, 20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              Brand.name,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
             ),
-          );
-        },
+            const SizedBox(height: 12),
+            // A new form when the account changes (e.g. after "Use another
+            // account"), so no old text or step is left over.
+            AccountForm(
+              key: ValueKey(locked),
+              lockedEmail: locked,
+              onPasswordTyping: (typing) => _lit.value = !typing,
+              submitKey: _submitKey,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    return Theme(
+      data: theme,
+      child: Scaffold(
+        body: Stack(
+          children: [
+            // A soft band of the theme's accent behind the bulb.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.sizeOf(context).height * 0.42,
+              child: ColoredBox(color: scheme.primaryContainer),
+            ),
+            // The room is a little dim; with the bulb off, much more so.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _lit,
+                  builder: (context, lit, _) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    color: Colors.black.withValues(alpha: lit ? 0.10 : 0.45),
+                  ),
+                ),
+              ),
+            ),
+            LayoutBuilder(
+              builder: (context, box) {
+                final bay = box.maxWidth >= _bayMinWidth ? _bay : 0.0;
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: box.maxWidth >= 480 ? 24 : 16,
+                      vertical: 24,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: 420 + bay),
+                      child: BulbCard(
+                        lit: _lit,
+                        bay: bay,
+                        anchor: _submitKey,
+                        child: card(bay),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

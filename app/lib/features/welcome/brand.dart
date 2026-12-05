@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 /// The app's name, slogan and logo. Placeholders until we choose real ones:
 /// change them here and every screen follows.
 abstract final class Brand {
-  static const name = 'Study App';
+  static const name = 'Sparq';
   static const slogan = 'Your lectures, turned into a plan.';
 }
 

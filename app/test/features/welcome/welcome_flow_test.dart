@@ -71,7 +71,7 @@ void main() {
     // After the start screen: sign in first, the app is not reachable.
     await tester.pump(StudyApp.startScreenTime);
     await tester.pumpAndSettle();
-    expect(find.text('You need an account to use the app.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
 
     await tester.enterText(
@@ -82,7 +82,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'secret',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
     expect(title('Today'), findsOneWidget);
     expect(find.byType(NavigationRail), findsOneWidget);
@@ -111,7 +111,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'secret',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
     expect(title('Today'), findsOneWidget);
   });
@@ -142,7 +142,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('You need an account to use the app.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
   });
 
@@ -161,7 +161,7 @@ void main() {
     tester.view.physicalSize = const Size(360, 720);
     await tester.pumpAndSettle();
     expect(find.text(Brand.name), findsOneWidget);
-    expect(find.text('Sign in'), findsWidgets);
+    expect(find.text('Log in'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

@@ -1,4 +1,4 @@
-# Study App (Flutter)
+# Sparq (Flutter)
 
 Desktop-first Flutter app (Windows + macOS now, Android/iOS later from the same code).
 
