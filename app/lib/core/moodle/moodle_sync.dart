@@ -354,8 +354,31 @@ class MoodleSyncService {
                 ..limit(1))
               .getSingleOrNull();
       if (duplicate != null) {
-        // The same file uploaded twice on Moodle (or also found in a watched folder).
+        // The same file uploaded twice on Moodle (or also found in a watched folder): its own
+        // source file on the existing lecture (contracts §2.2, #140), so the next sync finds
+        // it by its Moodle URL instead of downloading it again. No second copy on disk.
         if (await target.exists()) await target.delete();
+        await _db
+            .into(_db.sourceFiles)
+            .insert(
+              SourceFilesCompanion.insert(
+                id: _uuid(),
+                courseId: courseId,
+                lectureId: Value(duplicate.lectureId),
+                origin: 'moodle',
+                fileName: file.fileName,
+                mimeType: mime,
+                sizeBytes: size,
+                sha256: hash,
+                moodleFileUrl: Value(file.fileUrl),
+                storagePath: Value(duplicate.storagePath),
+                storedAt: Value(duplicate.storedAt),
+                fileModifiedAt: file.modified,
+                createdAt: Value(now),
+                updatedAt: Value(now),
+                dirty: const Value(true),
+              ),
+            );
         return _Outcome.unchanged;
       }
 
