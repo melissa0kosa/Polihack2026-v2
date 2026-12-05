@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
+import '../welcome/brand.dart';
 
 /// Window widths where the navigation changes.
 abstract final class ShellBreakpoints {
@@ -108,13 +109,13 @@ class _Brand extends StatelessWidget {
               width: 224,
               child: Padding(
                 padding: const EdgeInsets.only(left: 12),
-                child: Text('Study App', style: style),
+                child: Text(Brand.name, style: style),
               ),
             )
           : Text(
-              'S',
+              Brand.name[0],
               style: style?.copyWith(color: theme.colorScheme.primary),
-              semanticsLabel: 'Study App',
+              semanticsLabel: Brand.name,
             ),
     );
   }

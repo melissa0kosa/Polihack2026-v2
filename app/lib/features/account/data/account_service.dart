@@ -16,6 +16,7 @@ enum AccountErrorCode {
   emailTaken,
   weakPassword,
   invalidEmail,
+  invalidCode,
   rateLimited,
   signupDisabled,
   network,
@@ -30,12 +31,14 @@ class AccountException implements Exception {
   String get message => switch (code) {
     AccountErrorCode.invalidCredentials => 'Wrong email or password.',
     AccountErrorCode.emailNotConfirmed =>
-      'Confirm your email first: open the link we sent you, then sign in.',
+      'Confirm your email first. Create the account again to get a new code.',
     AccountErrorCode.emailTaken =>
       'There is already an account with this email. Sign in instead.',
     AccountErrorCode.weakPassword =>
       'Choose a stronger password (at least 8 characters).',
     AccountErrorCode.invalidEmail => 'This email address is not valid.',
+    AccountErrorCode.invalidCode =>
+      'Wrong or expired code. Check it, or send a new one.',
     AccountErrorCode.rateLimited =>
       'Too many attempts. Wait a minute and try again.',
     AccountErrorCode.signupDisabled =>
@@ -64,6 +67,7 @@ AccountErrorCode accountErrorFor(Object error) {
       'email_not_confirmed' => AccountErrorCode.emailNotConfirmed,
       'user_already_exists' || 'email_exists' => AccountErrorCode.emailTaken,
       'weak_password' => AccountErrorCode.weakPassword,
+      'otp_expired' || 'otp_disabled' => AccountErrorCode.invalidCode,
       'email_address_invalid' ||
       'validation_failed' => AccountErrorCode.invalidEmail,
       'over_email_send_rate_limit' ||
@@ -89,6 +93,10 @@ abstract interface class AccountService {
   /// Creates the account. Returns true when the email must be confirmed
   /// before signing in.
   Future<bool> signUp({required String email, required String password});
+
+  /// Confirms a new account with the 6-digit code from the email (#196),
+  /// which also signs in.
+  Future<void> confirmSignUp({required String email, required String code});
 
   Future<void> resendConfirmation(String email);
 
@@ -118,6 +126,10 @@ class UnavailableAccountService implements AccountService {
 
   @override
   Future<bool> signUp({required String email, required String password}) =>
+      throw const AccountException(AccountErrorCode.unknown);
+
+  @override
+  Future<void> confirmSignUp({required String email, required String code}) =>
       throw const AccountException(AccountErrorCode.unknown);
 
   @override
@@ -187,6 +199,12 @@ class SupabaseAccountService implements AccountService {
         }
         return response.session == null;
       });
+
+  @override
+  Future<void> confirmSignUp({required String email, required String code}) =>
+      _guard(
+        () => auth.verifyOTP(type: OtpType.signup, email: email, token: code),
+      );
 
   @override
   Future<void> resendConfirmation(String email) =>

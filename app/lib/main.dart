@@ -56,6 +56,9 @@ Future<void> main() async {
     container.read(planRefresherProvider);
   }
   runApp(
-    UncontrolledProviderScope(container: container, child: const StudyApp()),
+    UncontrolledProviderScope(
+      container: container,
+      child: const StudyApp(showStartScreen: true),
+    ),
   );
 }

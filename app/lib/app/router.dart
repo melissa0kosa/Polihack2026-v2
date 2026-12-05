@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show Listenable;
 import 'package:go_router/go_router.dart';
 
 import '../features/courses/course_detail_screen.dart';
@@ -15,6 +16,8 @@ import '../features/today/today_tool_screens.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
 import '../features/shell/placeholder_screen.dart';
+import '../features/welcome/start_screen.dart';
+import '../features/welcome/welcome_screen.dart';
 import 'routes.dart';
 
 /// Builds the app router. Each sidebar section is a branch with its own
@@ -22,11 +25,28 @@ import 'routes.dart';
 ///
 /// Feature issues replace the placeholder builders and add sub-routes, e.g.
 /// `/courses/:courseId/lectures/:lectureId` (#8, #9).
-GoRouter createRouter({String initialLocation = '/today'}) {
+///
+/// [gate] may send any address elsewhere (the start and sign-in screens);
+/// it is asked again whenever [refresh] changes.
+GoRouter createRouter({
+  String initialLocation = '/today',
+  String? Function(String location)? gate,
+  Listenable? refresh,
+}) {
   return GoRouter(
     initialLocation: initialLocation,
     errorBuilder: (context, state) => const NotFoundScreen(),
+    refreshListenable: refresh,
+    redirect: gate == null ? null : (_, state) => gate(state.matchedLocation),
     routes: [
+      GoRoute(
+        path: StartScreen.path,
+        builder: (context, state) => const StartScreen(),
+      ),
+      GoRoute(
+        path: WelcomeScreen.path,
+        builder: (context, state) => const WelcomeScreen(),
+      ),
       GoRoute(path: '/', redirect: (_, _) => '/today'),
       // Sources live inside Courses; old links still work.
       GoRoute(path: '/sources', redirect: (_, _) => '/courses/sources'),
