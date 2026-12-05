@@ -29,3 +29,15 @@ final lecturesProvider = StreamProvider.family<List<Lecture>, String>(
   (ref, courseId) =>
       ref.watch(coursesRepositoryProvider).watchLectures(courseId),
 );
+
+/// One lecture of a course, or null when it does not exist.
+final lectureProvider =
+    StreamProvider.family<Lecture?, ({String courseId, String lectureId})>(
+      (ref, ids) => ref
+          .watch(coursesRepositoryProvider)
+          .watchLectures(ids.courseId)
+          .map(
+            (lectures) =>
+                lectures.where((l) => l.id == ids.lectureId).firstOrNull,
+          ),
+    );

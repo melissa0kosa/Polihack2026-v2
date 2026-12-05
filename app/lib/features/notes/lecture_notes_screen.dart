@@ -1,0 +1,138 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models/lecture.dart';
+import '../courses/data/courses_providers.dart';
+import '../courses/widgets/lecture_status_badge.dart';
+import '../courses/widgets/state_views.dart';
+import 'data/notes_providers.dart';
+import 'widgets/note_view.dart';
+
+/// Generated notes for one lecture, with links to the source.
+class LectureNotesScreen extends ConsumerWidget {
+  const LectureNotesScreen({
+    super.key,
+    required this.courseId,
+    required this.lectureId,
+  });
+
+  final String courseId;
+  final String lectureId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ids = (courseId: courseId, lectureId: lectureId);
+    final lecture = ref.watch(lectureProvider(ids));
+    final note = ref.watch(noteProvider(lectureId));
+
+    void retry() {
+      ref.invalidate(lectureProvider(ids));
+      ref.invalidate(noteProvider(lectureId));
+    }
+
+    final title = switch (lecture) {
+      AsyncData(value: final l?) => l.suggestedTitle ?? l.title,
+      _ => 'Lecture',
+    };
+
+    final Widget body = switch ((lecture, note)) {
+      (AsyncError(), _) ||
+      (_, AsyncError()) => ErrorView(what: 'the notes', onRetry: retry),
+      (AsyncData(value: null), _) => MessageView(
+        icon: Icons.search_off,
+        title: 'Lecture not found',
+        message: 'It may have been deleted.',
+        actionLabel: 'Back to the course',
+        onAction: () => context.go('/courses/${Uri.encodeComponent(courseId)}'),
+      ),
+      (AsyncData(value: final l?), _) when l.status != LectureStatus.ready =>
+        _NotReady(lecture: l),
+      (AsyncData(), AsyncData(value: final n))
+          when n == null || n.content.isEmpty =>
+        const MessageView(
+          icon: Icons.sync,
+          title: 'Notes are not here yet',
+          message:
+              'The lecture is processed, but its notes have not reached '
+              'this device yet.',
+        ),
+      (AsyncData(value: final l?), AsyncData(value: final n?)) => NoteView(
+        note: n,
+        header: _LectureHeader(lecture: l),
+      ),
+      _ => const LoadingView(),
+    };
+
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: body,
+    );
+  }
+}
+
+class _NotReady extends StatelessWidget {
+  const _NotReady({required this.lecture});
+
+  final Lecture lecture;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = lecture.status == LectureStatus.failed;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              failed ? Icons.error_outline : Icons.hourglass_top,
+              size: 48,
+              color: failed
+                  ? Theme.of(context).colorScheme.error
+                  : Theme.of(context).colorScheme.outline,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              failed ? 'No notes for this lecture' : 'Notes are on the way',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            LectureStatusBadge(lecture: lecture),
+            if (!failed) ...[
+              const SizedBox(height: 8),
+              const Text('This page updates when processing finishes.'),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LectureHeader extends StatelessWidget {
+  const _LectureHeader({required this.lecture});
+
+  final Lecture lecture;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final details = [
+      if (lecture.suggestedTitle != null) lecture.title,
+      if (lecture.slideCount != null) '${lecture.slideCount} slides',
+      if (lecture.estimatedMinutes != null)
+        '~${lecture.estimatedMinutes} min to study',
+    ];
+    if (details.isEmpty) return const SizedBox(height: 8);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(
+        details.join(' · '),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.outline,
+        ),
+      ),
+    );
+  }
+}
