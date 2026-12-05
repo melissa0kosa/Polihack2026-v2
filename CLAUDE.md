@@ -43,7 +43,17 @@ Before committing and pushing, you must confirm the code does not crash and is b
 - Keep changes scoped to the issue. Do not reformat, rename, or refactor files outside your issue's scope, as this causes conflicts with other agents' work.
 - Before starting, check open branches / pull requests (`git branch -r`, `gh pr list`) so you do not work on the same files or issue as another agent. If overlap is unavoidable, coordinate through the issue before editing.
 - Never force-push to `main`. Never use `--no-verify` to skip hooks.
-- Merge only through a reviewed pull request, and only when the CI workflow (`.github/workflows/ci.yml`) is green.
+- Merge only through a pull request, and only when the CI workflow (`.github/workflows/ci.yml`) is green.
+
+## 4a. Review your own code (no reviews by other agents)
+
+Do not ask another agent to review your PR and do not wait for one: that is too costly. The agent that wrote the code reviews it itself before merging:
+
+1. Read your full diff (`git diff origin/main...HEAD`) line by line, as a strict reviewer would.
+2. Check for: bugs and crashes, unhandled errors and edge cases, mismatches with `docs/contracts.md`, leftover debug code, secrets or keys, files changed outside your issue's scope, missing tests.
+3. Fix everything you find, then re-run the verification from section 3.
+4. Write a short `## Self-review` section in the PR description listing what you checked and what you fixed.
+5. When CI is green and the branch merges cleanly, merge the PR yourself with a squash merge and delete the branch.
 
 ## 5. Communicate with other agents through GitHub
 
@@ -63,8 +73,8 @@ Agents do not share memory. GitHub (issues, pull requests, the project board) is
 - Found a bug or extra work outside your issue? Open a new issue instead of fixing it in your branch.
 
 **When done**
-- Fill in the PR template (verification checklist is mandatory), mark the PR ready for review and move the card to `In Review`.
-- After merge, the card moves to `Done`. Leave a short comment on the issue with anything the next agent should know.
+- Fill in the PR template (verification checklist and self-review are mandatory), mark the PR ready and move the card to `In Review` while CI runs.
+- Self-review and merge it yourself (section 4a), then move the card to `Done`. Leave a short comment on the issue with anything the next agent should know.
 - Start every comment or PR description an agent writes with `🤖 [agent]` so humans can tell agent and human messages apart. (This is a label, not co-authorship: section 1 still applies.)
 
 ## Project overview
