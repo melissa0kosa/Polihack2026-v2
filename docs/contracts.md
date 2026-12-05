@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 7**
+**Contract version: 8**
+
+Changes in version 8 (issue #173): course knowledge graph. New table `concept_links` between the key concepts of a course's lectures, written by the worker only (§2.16). New worker endpoint `GET /v1/lectures/{lecture_id}/concept-links` (§3.3).
 
 Changes in version 7 (issue #174): personalised study plan. New table `study_preferences`, one row per user, where a missing row means the defaults (§2.15). `study_tasks.actual_minutes`, measured by the app (§2.12). `study_plans.adjustments` (reason codes for why the plan changed) and `advice_text` (§2.11). Reminders use the preferred time from the preferences; the device keeps only on/off (§2.15). Optional worker endpoint `POST /v1/plan/advice` (§3.3).
 
@@ -343,6 +345,28 @@ Same RLS and sync columns as every other user table (§1). Database checks: the 
 - **weak / strong lectures**: weak = best quiz score below 0.6 over the last 3 attempts, or flashcards with an average of 2+ lapses (§2.7); strong = quiz score 0.85+ and no lapses.
 - **missed tasks**: tasks with a past `date` and no `done_at` move to the next days that have free time, at most +50% on any one day.
 
+### 2.16 ConceptLink
+
+A link between two key concepts (`notes.content.key_concepts[].id`, §2.5) of one course, inside one lecture or across two of its lectures (issue #173). The course's concept map is drawn from these. **Written by the worker only** (service key, §1); clients can only read them (RLS `select` by `user_id`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Stable: derived from `from_lecture_id`, `from_concept_id`, `to_lecture_id`, `to_concept_id`, `type`, so reprocessing writes the same row. Upserts are on `id` |
+| `course_id` | uuid | |
+| `from_lecture_id` | uuid | The lecture that **owns** the link: reprocessing it soft-deletes its old links and writes new ones |
+| `from_concept_id` | string | `key_concepts[].id` in that lecture's note |
+| `to_lecture_id` | uuid | Same as `from_lecture_id` for a link inside one lecture; an earlier lecture of the course for `same_as` |
+| `to_concept_id` | string | `key_concepts[].id` in that lecture's note |
+| `type` | enum | `prerequisite` (`from` must be understood before `to`) \| `part_of` (`from` is a component of `to`) \| `related` \| `same_as` (the same concept in two lectures) |
+| `evidence` | Citation? (§2.4) | Where the lecture states the link, with a verbatim quote the worker checked; `null` when the lecture implies it |
+
+Plus the sync columns of every user table (§1): `user_id`, `created_at`, `updated_at`, `deleted_at`, `server_updated_at`.
+
+- **How links are made.** Inside a lecture: one call to a fast model, after the flashcards, on the lecture text, naming links between the note's own concepts (at most 3 per concept, one per pair, never a concept to itself). Across lectures: each concept is matched with the course's earlier `ready` lectures, by the same term or by embedding similarity, giving at most one `same_as` per concept, with no model call. Failing to make links never fails the lecture; it just has none.
+- **Dangling ids.** A note is regenerated when its lecture is reprocessed, so a link from another lecture may point at a `to_concept_id` that no longer exists. Clients skip such links, and links to lectures that are not `ready`.
+- **Deleted lectures.** When a lecture is soft-deleted, its links on both sides are soft-deleted too (database trigger).
+- **Drawing (app).** `same_as` concepts are one node listing every lecture that has the concept; `prerequisite` is an arrow, `related` a line, `part_of` a dashed line into the bigger concept.
+
 ---
 
 ## 3. Worker HTTP API
@@ -381,6 +405,7 @@ For video the app **should** extract audio locally with ffmpeg (mono, 16 kHz, Op
 | `GET /v1/lectures/{lecture_id}/notes` | The Note |
 | `GET /v1/lectures/{lecture_id}/flashcards` | Flashcards |
 | `GET /v1/lectures/{lecture_id}/quiz` | Quiz questions |
+| `GET /v1/lectures/{lecture_id}/concept-links` | The lecture's concept links (§2.16), for demo mode and offline |
 | `GET /v1/lectures/{lecture_id}/slides/{slide}` | Slide image (PNG), for citation previews |
 | `POST /v1/plan/advice` | Optional AI advice for the study plan (issue #174) |
 
@@ -389,7 +414,7 @@ Generated content (notes, flashcards, quiz questions, the worker-owned lecture c
 #### `GET /health` → `200`
 
 ```json
-{ "status": "ok", "contract_version": 6 }
+{ "status": "ok", "contract_version": 8 }
 ```
 
 #### `POST /v1/lectures` → `202`
@@ -533,6 +558,34 @@ Returns the lecture metadata set by the worker together with the Note.
       "concept_id": "k1",
       "bloom_level": "understand",
       "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 18 }]
+    }
+  ]
+}
+```
+
+#### `GET /v1/lectures/{lecture_id}/concept-links` → `200`
+
+The links **owned** by this lecture (§2.16). An empty list when it has none (lectures processed before v8, or making links failed). `409 not_ready` while the lecture is not `ready`, like the other result endpoints.
+
+```json
+{
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "links": [
+    {
+      "id": "6a1f2b3c-4d5e-5f60-8a7b-9c0d1e2f3a4b",
+      "course_id": "9d1e7a40-2c3b-4e5f-8a9b-0c1d2e3f4a5b",
+      "from_lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+      "from_concept_id": "k1",
+      "to_lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+      "to_concept_id": "k2",
+      "type": "prerequisite",
+      "evidence": {
+        "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+        "slide": 6,
+        "start_sec": null,
+        "end_sec": null,
+        "quote": "Sift up: while x < parent, swap x with its parent"
+      }
     }
   ]
 }
@@ -725,4 +778,4 @@ A job that fails this way has `status = failed` with this error object in `error
 | Entities §2 | `app/lib/core/models/` | `worker/app/models.py` (Pydantic) | `supabase/migrations/` |
 | Worker API §3 | `app/lib/core/worker_client/` | `worker/app/api/` | – |
 
-Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`, `study_preferences`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
+Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`, `study_preferences`, `concept_links`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
