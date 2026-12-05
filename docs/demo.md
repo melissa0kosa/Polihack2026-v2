@@ -46,10 +46,11 @@ A lecture that fails (for example Gemini overloaded, see #57) keeps its last goo
 run the script again. A lecture whose only missing part is its chat index gets just the index
 (no notes or quiz regeneration, so no model quota).
 
-**Chat is not in the demo** (#134): the app hides the "Ask" buttons unless it is built with
-`--dart-define=CHAT=true`. The chat indexes stay in the pack, and
-`scripts/load_demo_pack.py --user <id>` still loads the pack into the worker if chat is ever
-switched back on.
+**Chat is coming back** (#144, decided by @melissa0kosa): the app connects to the worker (#169);
+the switch (`chatEnabled`, today only on with `--dart-define=CHAT=true`) is still to be turned on
+by @nastied. Chat answers come from the worker, so for the demo account the pack must be loaded
+into the worker: from `worker/`, `.venv/Scripts/python scripts/load_demo_pack.py --user <demo
+user id>`. The chat indexes are already in the pack.
 
 **Known gaps.**
 - The PPTX has no slide images: rendering PowerPoint slides needs LibreOffice on the machine
@@ -64,16 +65,21 @@ switched back on.
 happened by itself."* The demo shows the problem we solve (the student does nothing; the
 studying is ready), not a list of features. Anything not in this table is not shown on stage.
 
+**App layout (after the redesign, #155):** the sidebar is **Today, Courses, Study plan,
+Settings**. The app opens on **Today**. Sources now live inside **Courses** (the "Lectures come
+from" panel). Before going on stage, open **Courses**, so the demo starts there.
+
 | Time | On screen | Say |
 |---|---|---|
 | 0:00 | Title slide | "Every student has a folder of lecture slides and recordings they never get through. Turning them into something you can study takes hours, every week." |
-| 0:15 | **Onboarding** (#79): type *Linear Algebra* | "All I do is say what I want to learn." The app finds the Moodle course and shows what it found. Pick **Exam coming up**, set the date and 2 h/day. "That's the only question it asks." |
-| 0:40 | **Courses** | "Everything was picked up on its own: Moodle, and the Teams folder for my other courses. New lectures keep arriving without me doing anything." Point at the source badges. |
+| 0:15 | **Courses → Start learning a subject** (#79): type *Linear Algebra* | "All I do is say what I want to learn." Results appear while typing: the app finds the Moodle course; click **Add**. Pick **Exam coming up**, set the date and 2 h/day. "That's the only question it asks." |
+| 0:40 | **Courses** | "Everything was picked up on its own: Moodle, and the Teams folder for my other courses. New lectures keep arriving without me doing anything." Point at the source shown on each course card and the **Lectures come from** panel. |
 | 0:55 | **Linear Algebra → Curs 9** notes | "This lecture is in Romanian; the notes are in English, my language." Tap a citation: "Every point links to the exact slide, and is checked against it: if the quote isn't on the slide, the point isn't marked verified." |
 | 1:25 | **Operating Systems → Deadlocks** | "This one was a recording. Tap a citation and you jump to the moment it was said." (Keep it short.) |
 | 1:40 | **Flashcards** | Flip two cards, grade them. "Scheduled with FSRS, the spaced-repetition algorithm behind Anki: you review just before you'd forget." |
 | 2:00 | **Quiz** | Answer one right, one wrong; show the explanation and the citation. "A wrong answer tells you which slide to re-read." |
-| 2:20 | **Study plan / Today** | "And this is my day, planned from the exam date I gave at the start: new lectures first, then my weakest topics, then mock exams." |
+| 2:20 | **Study plan** (sidebar) | "And this is my plan, planned from the exam date I gave at the start: new lectures first, then my weakest topics, then mock exams." |
+| *(optional, 2:30)* | **Ask** on Linear Algebra: *"What is an eigenvector, in English?"* | Only once chat is switched on (#144) and passed both rehearsals, with Wi-Fi. "And if I'm stuck, I ask my lectures: the answer cites the Romanian slide." Skip it if anything is slow. |
 | 2:40 | Turn Wi-Fi off, keep studying | "It all works offline. The AI work happens once, in the background; studying happens on your device." |
 | 2:50 | Close | "Zero friction: you go to class, we do the rest." |
 
@@ -95,7 +101,8 @@ Backup lines for judges:
 | If this fails | Do this |
 |---|---|
 | Live processing (optional) is slow or fails | Say "this takes about a minute, here's one I prepared" and open the same lecture from the pack. |
-| No Wi-Fi at the venue | The demo runs from the pack; nothing in the script needs the internet. |
+| No Wi-Fi at the venue | The demo runs from the pack; only the optional chat step needs the internet: skip it. |
+| Chat is slow or says the AI limit is reached | Skip the chat step ("you can also ask your lectures questions") and move on. Avoid heavy chat testing on demo day: the free Gemini quota is shared. |
 | The app crashes on the demo laptop | Restart it (keep it pinned to the taskbar). Second laptop with the same build, already open on the Courses screen. |
 | Both laptops fail | Screen recording of the full demo (record it after the second rehearsal) on a USB stick and in the cloud. |
 | A screen isn't finished by demo day | Cut its row from the script; do not demo half-working features. If onboarding (#79) isn't ready, start at **Courses** with: "I connected Moodle and my Teams folder once." |
@@ -105,7 +112,12 @@ Backup lines for judges:
 - [ ] The app loads the demo pack offline (see "Open work" below).
 - [ ] The onboarding in demo mode finds **Linear Algebra** and the plan it creates matches the
       "Today" screen shown at 2:20.
-- [ ] The demo build has no "Ask" button anywhere (built without `CHAT=true`).
+- [ ] The app starts on Today: open **Courses** before going on stage.
+- [ ] Today's tools still show the built-in sample lecture: don't open them on stage until they
+      use the demo pack.
+- [ ] If the chat step stays in: chat is switched on in the build, the demo pack is loaded into
+      the worker for the demo account (`load_demo_pack.py --user <id>`), and the question at 2:30
+      was answered in both rehearsals.
 - [ ] Release build of the app installed on both laptops; Wi-Fi off test passed.
 - [ ] Rehearsal 1 end to end, with a timer. Fix whatever ran over.
 - [ ] Rehearsal 2 end to end, recorded as the backup video.
@@ -114,10 +126,11 @@ Backup lines for judges:
 ## 5. Open work for the demo
 
 Done: flashcard review (#10), study plan (#12, #17), FSRS (#15), folder
-watcher (#14), Moodle (#16).
+watcher (#14), Moodle (#16), the real demo pack in the app (#121), onboarding (#79), the
+redesign with Today first and Sources inside Courses (#155).
 
-- **Load the pack in the app** (#121, @nastied): demo mode shows the real pack instead of
-  the hand-written sample data, so what judges see is what the pipeline really produced.
-- **Onboarding** (#79, @nastied): the opening of the script; in demo mode it must find
-  Linear Algebra and create the exam plan without a network.
+- **Chat switch** (#144, @nastied): turn `chatEnabled` on; then the optional chat step can be
+  rehearsed.
+- **Today's tools use the demo pack** (@nastied): they still show the built-in sample lecture.
+  Until then they are not shown on stage.
 - **Rehearsals** (everyone): two timed run-throughs, the second recorded as the backup video.
