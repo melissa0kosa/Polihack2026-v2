@@ -12,7 +12,7 @@ class SystemFolderPicker implements FolderPicker {
   @override
   Future<String?> pickFolder() async {
     final uri = await FilePicker.pickDirectory(
-      dialogTitle: 'Choose a course folder to watch',
+      dialogTitle: "Choose the course folder (files inside aren't shown here)",
     );
     if (uri == null) return null;
     // Desktop returns file: URIs; keep anything else (e.g. content:// on

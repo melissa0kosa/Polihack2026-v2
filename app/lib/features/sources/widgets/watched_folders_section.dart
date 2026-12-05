@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/folder_survey.dart';
 import '../data/sources_providers.dart';
 import '../data/watched_folders.dart';
 
@@ -26,7 +27,21 @@ class _WatchedFoldersSectionState extends ConsumerState<WatchedFoldersSection> {
       final path = await ref.read(folderPickerProvider).pickFolder();
       if (path == null || !mounted) return;
       await ref.read(watchedFoldersServiceProvider).addFolder(path);
-      _snack('Watching ${WatchedFolder(id: '', path: path).name}');
+      final name = WatchedFolder(id: '', path: path).name;
+      // The folder dialog shows no files, so say what was found (#178).
+      FolderSurvey? survey;
+      try {
+        survey = await ref.read(folderSurveyorProvider)(path);
+      } catch (_) {}
+      if (!mounted) return;
+      _snack(switch (survey) {
+        null => 'Watching $name',
+        FolderSurvey(lectures: 0) =>
+          'Watching $name. No lectures found yet. '
+              '${survey.nothingFoundReason}',
+        FolderSurvey(lectures: 1) => 'Found 1 lecture in $name',
+        FolderSurvey(:final lectures) => 'Found $lectures lectures in $name',
+      });
     } on FolderException catch (e) {
       _snack(e.message);
     } catch (_) {

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/features/sources/data/folder_picker.dart';
+import 'package:study_app/features/sources/data/folder_survey.dart';
 import 'package:study_app/features/sources/data/moodle_auth.dart';
 import 'package:study_app/features/sources/data/sources_providers.dart';
 import 'package:study_app/features/sources/data/watched_folders.dart';
@@ -29,12 +30,14 @@ void main() {
   late InMemoryWatchedFoldersService folders;
   late FakeMoodleAuthService moodle;
   late FakePicker picker;
+  late FolderSurvey survey;
 
   setUp(() {
     existing = {r'C:\OneDrive\Algorithms', r'C:\OneDrive\Linear Algebra'};
     folders = InMemoryWatchedFoldersService(exists: existing.contains);
     moodle = FakeMoodleAuthService(delay: const Duration(milliseconds: 200));
     picker = FakePicker();
+    survey = const FolderSurvey(lectures: 3);
   });
   tearDown(() async {
     await folders.dispose();
@@ -55,6 +58,7 @@ void main() {
           watchedFoldersServiceProvider.overrideWithValue(folders),
           moodleAuthServiceProvider.overrideWithValue(moodle),
           folderPickerProvider.overrideWithValue(picker),
+          folderSurveyorProvider.overrideWithValue((_) async => survey),
         ],
         child: const StudyApp(initialLocation: '/sources'),
       ),
@@ -87,8 +91,23 @@ void main() {
       expect(find.text('Algorithms'), findsOneWidget);
       expect(find.text(r'C:\OneDrive\Algorithms'), findsOneWidget);
       expect(find.text('Watching · 0 lectures found'), findsOneWidget);
-      expect(find.text('Watching Algorithms'), findsOneWidget);
+      expect(find.text('Found 3 lectures in Algorithms'), findsOneWidget);
       expect(find.text('No folders yet.'), findsNothing);
+    });
+
+    testWidgets('a folder without lectures says what it has', (tester) async {
+      survey = const FolderSurvey(others: {'zip': 1, 'jpg': 2});
+      picker.results.add(r'C:\OneDrive\Algorithms');
+      await pumpSources(tester);
+      await tapText(tester, 'Add folder');
+      expect(
+        find.textContaining('Watching Algorithms. No lectures found yet.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('This folder has: 2 .jpg, 1 .zip.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('cancelling the picker changes nothing', (tester) async {
