@@ -32,7 +32,7 @@ class SummaryNotesCard extends StatelessWidget {
           Text(summary.text, style: theme.textTheme.bodyMedium),
         if (takeaways.isNotEmpty) ...[
           const SizedBox(height: 20),
-          Text('KEY TAKEAWAYS', style: theme.textTheme.labelSmall),
+          Text('Key takeaways', style: theme.textTheme.labelMedium),
           const SizedBox(height: 10),
           for (final (i, t) in takeaways.indexed)
             Padding(
@@ -66,7 +66,7 @@ class SummaryNotesCard extends StatelessWidget {
         ],
         if (definitions.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Text('DEFINITIONS', style: theme.textTheme.labelSmall),
+          Text('Definitions', style: theme.textTheme.labelMedium),
           const SizedBox(height: 10),
           for (final d in definitions)
             Container(
@@ -74,7 +74,7 @@ class SummaryNotesCard extends StatelessWidget {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: p.surface,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(8),
                 border: Border(left: BorderSide(color: p.accent, width: 3)),
               ),
               child: Column(

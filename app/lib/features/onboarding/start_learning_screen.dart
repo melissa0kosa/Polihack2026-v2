@@ -19,6 +19,7 @@ import '../study_plan/widgets/plan_form.dart';
 import 'data/course_setup.dart';
 import 'data/onboarding_providers.dart';
 import 'widgets/match_description.dart';
+import '../sources/sources_screen.dart';
 
 enum _Step { find, plan, ready }
 
@@ -246,10 +247,9 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
         const SizedBox(height: 6),
         Text(
           moodle == null
-              ? 'Type a course name or code. We look in your Teams and '
-                    'OneDrive folders.'
-              : 'Type a course name or code. We look in Moodle and your '
-                    'Teams and OneDrive folders.',
+              ? 'Type a course name or code. We search your folders.'
+              : 'Type a course name or code. We search Moodle and your '
+                    'folders.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -307,7 +307,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('ALREADY ADDED', style: theme.textTheme.labelSmall),
+        Text('Already added', style: theme.textTheme.labelMedium),
         const SizedBox(height: 8),
         for (final c in courses)
           Padding(
@@ -332,9 +332,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
       return _ResultCard(
         icon: Icons.search_off,
         title: 'Nothing found for “$_query”',
-        subtitle:
-            'Check the spelling, try the course code, or add it another way '
-            'below.',
+        subtitle: 'Check the spelling or try the course code.',
       );
     }
     return Column(
@@ -342,8 +340,8 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
       children: [
         Text(
           matches.length == 1
-              ? '1 MATCH FOR “${_query.toUpperCase()}”'
-              : '${matches.length} MATCHES FOR “${_query.toUpperCase()}”',
+              ? '1 match for “$_query”'
+              : '${matches.length} matches for “$_query”',
           style: theme.textTheme.labelSmall,
         ),
         const SizedBox(height: 8),
@@ -417,9 +415,8 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
         Text('What’s your goal?', style: theme.textTheme.headlineSmall),
         const SizedBox(height: 6),
         Text(
-          'Pick a goal and how much time you have, and we spread the '
-          'lectures, reviews and practice over your days. You can also do '
-          'this later in Study plan.',
+          'Pick a goal and your study time. You can change it later in Study '
+          'plan.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -495,10 +492,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           nothingHere
               ? survey.nothingFoundReason
               : total == 0
-              ? 'New lecture files in $name '
-                    'appear here as soon as they are found.'
-              : 'Notes, flashcards and quizzes are made for every lecture. '
-                    'Open the first ready one, or come back later.',
+              ? 'New lectures in $name show up here as soon as they are '
+                    'found.'
+              : 'We make notes, flashcards and a quiz for each lecture. Open '
+                    'one when it’s ready.',
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -747,9 +744,8 @@ class _CantFindIt extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             moodleConnected
-                ? 'Add the folder where its lecture files are.'
-                : 'Add the folder where its lecture files are, or connect '
-                      'Moodle so we can search there too.',
+                ? 'Add the folder with its lecture files.'
+                : 'Add the folder with its lecture files, or connect Moodle.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 12),
@@ -769,7 +765,8 @@ class _CantFindIt extends StatelessWidget {
               ),
               if (!moodleConnected)
                 OutlinedButton.icon(
-                  onPressed: () => context.go('/courses/sources'),
+                  onPressed: () =>
+                      context.go(SourcesScreen.pathFor(SourceKind.moodle)),
                   icon: const Icon(Icons.school_outlined),
                   label: const Text('Connect Moodle'),
                 ),

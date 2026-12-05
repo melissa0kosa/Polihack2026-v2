@@ -125,7 +125,7 @@ class _QuickQuizState extends ConsumerState<QuickQuiz> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: p.surface,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
               '${_chosen == q.correctOptionId ? 'Correct. ' : 'Not quite. '}'
@@ -179,11 +179,11 @@ class _OptionTile extends StatelessWidget {
       child: Material(
         color: state == _OptionState.correct ? p.accentSoft : p.background,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           side: BorderSide(color: border, width: width),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           onTap: state == _OptionState.idle ? onTap : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

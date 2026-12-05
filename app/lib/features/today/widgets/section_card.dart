@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../shell/info_tag.dart';
 
 /// A dashboard card: icon, title, optional subtitle and trailing widget,
 /// then its content.
@@ -72,15 +73,6 @@ class SoftTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: p.border),
-      ),
-      child: Text(text, style: Theme.of(context).textTheme.labelMedium),
-    );
+    return InfoTag(text);
   }
 }

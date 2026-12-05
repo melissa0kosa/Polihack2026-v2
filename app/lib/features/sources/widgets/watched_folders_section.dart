@@ -57,8 +57,7 @@ class _WatchedFoldersSectionState extends ConsumerState<WatchedFoldersSection> {
       builder: (context) => AlertDialog(
         title: Text('Stop watching “${folder.name}”?'),
         content: const Text(
-          'New files in this folder will no longer be picked up. Lectures '
-          'already found stay in the app.',
+          'New files here won’t be added. Your lectures stay.',
         ),
         actions: [
           TextButton(
@@ -92,9 +91,9 @@ class _WatchedFoldersSectionState extends ConsumerState<WatchedFoldersSection> {
         Text('Watched folders', style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(
-          'Pick the folders where your course files arrive, for example your '
-          'OneDrive or Teams sync folder. New PDF, PowerPoint and recording '
-          'files are picked up automatically.',
+          'Pick the folder where your course files arrive, like your Teams or '
+          'OneDrive folder. New PDFs, slides and recordings are added by '
+          'themselves.',
           style: theme.textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),

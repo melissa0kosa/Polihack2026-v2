@@ -197,11 +197,11 @@ void main() {
   ) async {
     await pumpAt(tester, '/courses/start');
     expect(find.text('What do you want to learn?'), findsOneWidget);
-    expect(find.text('ALREADY ADDED'), findsOneWidget);
+    expect(find.text('Already added'), findsOneWidget);
 
     await search(tester, 'algo');
     expect(setup.searches, ['algo']);
-    expect(find.text('2 MATCHES FOR “ALGO”'), findsOneWidget);
+    expect(find.text('2 matches for “algo”'), findsOneWidget);
     expect(find.text('Best match'), findsOneWidget);
     expect(find.text('Moodle · ALG-101 · 12 lectures'), findsOneWidget);
     expect(find.text('Teams / OneDrive folder, not added yet'), findsOneWidget);
@@ -245,8 +245,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Clear'));
     await settle(tester);
-    expect(find.text('ALREADY ADDED'), findsOneWidget);
-    expect(find.textContaining('MATCHES FOR'), findsNothing);
+    expect(find.text('Already added'), findsOneWidget);
+    expect(find.textContaining('matches for'), findsNothing);
   });
 
   testWidgets('a course you already have opens directly', (tester) async {
@@ -295,7 +295,7 @@ void main() {
       find.text(const FolderException(FolderErrorCode.insideWatched).message),
       findsOneWidget,
     );
-    expect(find.text('2 MATCHES FOR “ALGO”'), findsOneWidget);
+    expect(find.text('2 matches for “algo”'), findsOneWidget);
   });
 
   testWidgets('a folder of synced Teams says it became several courses', (

@@ -136,10 +136,8 @@ void main() {
     await pumpApp(tester, overrides: withRepo());
     expect(find.text('Algorithms'), findsOneWidget);
     expect(find.text('Empty course'), findsOneWidget);
-    expect(
-      find.text('ADS-101 · 5 lectures · 2 processing · 1 failed'),
-      findsOneWidget,
-    );
+    expect(find.text('ADS-101'), findsOneWidget);
+    expect(find.text('5 lectures · 2 processing · 1 failed'), findsOneWidget);
     expect(find.text('0 lectures'), findsOneWidget);
     expect(find.text('Demo data'), findsNothing);
   });

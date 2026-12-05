@@ -9,7 +9,10 @@ enum _LoginMode { password, key }
 
 /// Moodle sign-in form, or the connected site with a disconnect button.
 class MoodleSection extends ConsumerWidget {
-  const MoodleSection({super.key});
+  const MoodleSection({super.key, this.showTitle = true});
+
+  /// False on Moodle's own page, whose title already says "Moodle".
+  final bool showTitle;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -18,11 +21,11 @@ class MoodleSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Moodle', style: theme.textTheme.titleLarge),
+        if (showTitle) Text('Moodle', style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(
-          'Connect your university Moodle to download new course files '
-          'automatically.',
+          'Connect your university’s Moodle to get new course files by '
+          'themselves.',
           style: theme.textTheme.bodyMedium,
         ),
         const SizedBox(height: 12),
@@ -58,8 +61,7 @@ class _Connected extends ConsumerWidget {
       builder: (context) => AlertDialog(
         title: const Text('Disconnect Moodle?'),
         content: const Text(
-          'New files will no longer be downloaded. Lectures already in the '
-          'app stay.',
+          'New files won’t be downloaded. Your lectures stay.',
         ),
         actions: [
           TextButton(
@@ -252,8 +254,7 @@ class _MoodleFormState extends ConsumerState<_MoodleForm> {
             ),
             const SizedBox(height: 6),
             Text(
-              'Your password is only sent to your Moodle site to get a key. '
-              'It is never saved.',
+              'Your password goes only to your Moodle and is never saved.',
               style: theme.textTheme.bodySmall,
             ),
           ] else ...[

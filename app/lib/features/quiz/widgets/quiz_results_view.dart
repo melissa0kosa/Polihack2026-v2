@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/quiz.dart';
 import '../../notes/widgets/citation_chips.dart';
 import '../data/quiz_providers.dart';
+import '../../shell/info_tag.dart';
 
 enum SaveStatus { saving, saved, failed }
 
@@ -81,8 +82,8 @@ class QuizResultsView extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              'Below 60% over your last 3 quizzes. Your study plan gives '
-              'these extra review time.',
+              'Under 60% in your last 3 quizzes. Your plan gives them extra '
+              'review.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
@@ -95,15 +96,10 @@ class QuizResultsView extends ConsumerWidget {
                 runSpacing: 8,
                 children: [
                   for (final w in list)
-                    Chip(
-                      avatar: Icon(
-                        Icons.trending_down,
-                        size: 18,
-                        color: theme.colorScheme.error,
-                      ),
-                      label: Text(
-                        '${w.topic} · ${(w.accuracy * 100).round()}%',
-                      ),
+                    InfoTag(
+                      '${w.topic} · ${(w.accuracy * 100).round()}%',
+                      icon: Icons.trending_down,
+                      iconColor: theme.colorScheme.error,
                     ),
                 ],
               ),

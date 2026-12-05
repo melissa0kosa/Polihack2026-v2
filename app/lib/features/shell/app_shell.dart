@@ -97,23 +97,25 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final icon = Icon(Icons.auto_stories, color: scheme.primary, size: 28);
+    final theme = Theme.of(context);
+    // A plain wordmark set in the heading serif, left-aligned with the
+    // destinations, instead of a stock icon next to centred text.
+    final style = theme.textTheme.headlineSmall?.copyWith(height: 1);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+      padding: const EdgeInsets.only(top: 20, bottom: 24),
       child: extended
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                icon,
-                const SizedBox(width: 12),
-                Text(
-                  'Study App',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ],
+          ? SizedBox(
+              width: 224,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Text('Study App', style: style),
+              ),
             )
-          : icon,
+          : Text(
+              'S',
+              style: style?.copyWith(color: theme.colorScheme.primary),
+              semanticsLabel: 'Study App',
+            ),
     );
   }
 }

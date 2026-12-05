@@ -73,7 +73,7 @@ class TodayScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
                 _UpNext(session: session),
                 const SizedBox(height: 28),
-                Text('YOUR TOOLS', style: theme.textTheme.labelSmall),
+                Text('Tools', style: theme.textTheme.labelMedium),
                 const SizedBox(height: 10),
                 LayoutBuilder(
                   builder: (context, c) {
@@ -152,7 +152,7 @@ class _UpNext extends ConsumerWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: p.accentSoft,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Color.lerp(p.border, p.accent, 0.4)!),
       ),
       child: Column(
@@ -163,8 +163,8 @@ class _UpNext extends ConsumerWidget {
               Expanded(
                 child: Text(
                   next == null
-                      ? 'ALL DONE'
-                      : 'SUGGESTED NEXT · STEP ${done + 1} OF $total',
+                      ? 'All done'
+                      : 'Next up · step ${done + 1} of $total',
                   style: theme.textTheme.labelSmall?.copyWith(color: p.accent),
                 ),
               ),
@@ -258,14 +258,14 @@ class _ToolTile extends StatelessWidget {
     return Material(
       color: p.raised,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         side: BorderSide(
           color: suggested ? p.accent : p.border,
           width: suggested ? 2 : 1,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(10),
         onTap: () => context.go(tool.path),
         child: Padding(
           padding: const EdgeInsets.all(18),
@@ -276,7 +276,7 @@ class _ToolTile extends StatelessWidget {
                 height: 44,
                 decoration: BoxDecoration(
                   color: p.accentSoft,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(tool.icon, color: p.accent),
               ),

@@ -4,6 +4,7 @@ import '../../../core/fsrs/fsrs_scheduler.dart';
 import '../../../core/models/flashcard.dart';
 import '../data/review_session.dart';
 import 'rating_buttons.dart';
+import '../../shell/info_tag.dart';
 
 /// End of a session: what was reviewed, how it went and when to come back.
 class ReviewSummaryView extends StatelessWidget {
@@ -62,11 +63,9 @@ class ReviewSummaryView extends StatelessWidget {
                 alignment: WrapAlignment.center,
                 children: [
                   for (final rating in ReviewRating.values)
-                    Chip(
-                      label: Text(
-                        '${RatingButtons.label(rating)} '
-                        '${session.ratingCounts[rating]}',
-                      ),
+                    InfoTag(
+                      '${RatingButtons.label(rating)} '
+                      '${session.ratingCounts[rating]}',
                     ),
                 ],
               ),

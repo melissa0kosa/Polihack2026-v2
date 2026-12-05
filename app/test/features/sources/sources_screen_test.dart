@@ -79,7 +79,10 @@ void main() {
     testWidgets('empty state and preview banner', (tester) async {
       await pumpSources(tester);
       expect(find.text('No folders yet.'), findsOneWidget);
-      expect(find.textContaining('Preview (demo mode)'), findsOneWidget);
+      expect(
+        find.textContaining('Demo mode: nothing here connects'),
+        findsOneWidget,
+      );
       expect(find.textContaining('password “demo”'), findsOneWidget);
     });
 

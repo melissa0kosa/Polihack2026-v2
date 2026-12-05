@@ -9,6 +9,7 @@ import 'widgets/flashcard_deck.dart';
 import 'widgets/quick_quiz.dart';
 import 'widgets/schedule_builder.dart';
 import 'widgets/summary_notes_card.dart';
+import '../shell/info_tag.dart';
 
 /// One Today tool on its own page, with a way back to the menu.
 class _ToolPage extends StatelessWidget {
@@ -66,10 +67,7 @@ class TodaySummaryScreen extends ConsumerWidget {
       footer: Align(
         alignment: Alignment.centerRight,
         child: read
-            ? const Chip(
-                avatar: Icon(Icons.check, size: 18),
-                label: Text('Marked as read'),
-              )
+            ? const InfoTag('Marked as read', icon: Icons.check)
             : FilledButton.icon(
                 onPressed: () {
                   ref.read(todaySessionProvider.notifier).markNotesRead();

@@ -4,9 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../sources/data/sources_providers.dart';
+import '../../sources/sources_screen.dart';
 
-/// Top of Courses: where the lectures come from, with a way to manage it.
-/// Opens the Sources page, which lives under Courses.
+/// Top of Courses: the places lectures come from, each with a clear action
+/// (Add folder / Connect / Manage). The actions open Sources, under Courses.
 class SyncSourcesBar extends ConsumerWidget {
   const SyncSourcesBar({super.key});
 
@@ -18,140 +19,166 @@ class SyncSourcesBar extends ConsumerWidget {
     final p = AppPalette.of(context);
     final folders = ref.watch(watchedFoldersProvider).value ?? const [];
     final moodle = ref.watch(moodleConnectionProvider).value;
+    // Each source opens its own page.
+    void open(SourceKind kind) => context.go(SourcesScreen.pathFor(kind));
+
+    final tiles = [
+      _SourceTile(
+        icon: Icons.folder_outlined,
+        name: 'Teams / OneDrive',
+        status: switch (folders.length) {
+          0 => 'No folder yet',
+          1 => '1 folder',
+          final n => '$n folders',
+        },
+        connected: folders.isNotEmpty,
+        action: folders.isEmpty ? 'Add folder' : 'Manage',
+        onPressed: () => open(SourceKind.folders),
+      ),
+      _SourceTile(
+        icon: Icons.school_outlined,
+        name: 'Moodle',
+        status: moodle == null ? 'Not connected' : 'Connected',
+        connected: moodle != null,
+        action: moodle == null ? 'Connect' : 'Manage',
+        onPressed: () => open(SourceKind.moodle),
+      ),
+      const _SourceTile(
+        icon: Icons.language,
+        name: 'Canvas',
+        status: 'Coming soon',
+        connected: false,
+        action: 'Connect',
+        onPressed: null,
+      ),
+    ];
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Material(
-        color: p.surface,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => context.go(path),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: LayoutBuilder(
-              builder: (context, c) {
-                final pills = Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'LECTURES COME FROM',
-                      style: theme.textTheme.labelSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: p.border),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Lecture sources', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 2),
+            Text(
+              'Connect once. New lectures then show up here by themselves.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, c) => c.maxWidth >= 640
+                  ? IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (i, t) in tiles.indexed) ...[
+                            if (i > 0) const SizedBox(width: 8),
+                            Expanded(child: t),
+                          ],
+                        ],
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _SourcePill(
-                          icon: Icons.cloud_sync_outlined,
-                          label: 'Teams / OneDrive',
-                          status: switch (folders.length) {
-                            0 => 'no folders',
-                            1 => '1 folder',
-                            final n => '$n folders',
-                          },
-                          connected: folders.isNotEmpty,
-                        ),
-                        _SourcePill(
-                          icon: Icons.school_outlined,
-                          label: 'Moodle',
-                          status: moodle == null
-                              ? 'not connected'
-                              : 'connected',
-                          connected: moodle != null,
-                        ),
-                        const _SourcePill(
-                          icon: Icons.language,
-                          label: 'Canvas',
-                          status: 'coming soon',
-                          connected: false,
-                        ),
+                        for (final (i, t) in tiles.indexed) ...[
+                          if (i > 0) const SizedBox(height: 8),
+                          t,
+                        ],
                       ],
                     ),
-                  ],
-                );
-                final manage = TextButton.icon(
-                  onPressed: () => context.go(path),
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: const Text('Manage'),
-                );
-                // Narrow windows: the button goes under the sources.
-                if (c.maxWidth < 520) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      pills,
-                      Align(alignment: Alignment.centerRight, child: manage),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: pills),
-                    const SizedBox(width: 8),
-                    manage,
-                  ],
-                );
-              },
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SourcePill extends StatelessWidget {
-  const _SourcePill({
+/// One source: what it is, whether it's connected, and one button.
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({
     required this.icon,
-    required this.label,
+    required this.name,
     required this.status,
     required this.connected,
+    required this.action,
+    required this.onPressed,
   });
 
   final IconData icon;
-  final String label;
+  final String name;
   final String status;
   final bool connected;
+  final String action;
+
+  /// Null: not available (the button shows disabled).
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: connected ? p.raised : Colors.transparent,
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: connected ? p.accent : p.border),
+    final available = onPressed != null;
+    // Compact, so it fits the tile; still a real, labelled button.
+    final style = ButtonStyle(
+      visualDensity: VisualDensity.compact,
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       ),
-      child: Row(
+    );
+    final button = connected
+        ? OutlinedButton(
+            onPressed: onPressed,
+            style: style,
+            child: Text(action),
+          )
+        : FilledButton(onPressed: onPressed, style: style, child: Text(action));
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: available ? p.raised : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: connected ? p.accent : p.muted),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: label,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: connected ? p.ink : p.muted,
-                    ),
+          Row(
+            children: [
+              Icon(icon, size: 20, color: available ? p.subtle : p.muted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  name,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: available ? p.ink : p.muted,
+                    fontWeight: FontWeight.w600,
                   ),
-                  TextSpan(
-                    text: ' · $status',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: p.muted,
-                    ),
-                  ),
-                ],
+                ),
               ),
-              overflow: TextOverflow.ellipsis,
-            ),
+            ],
           ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              if (connected) ...[
+                Icon(Icons.check_circle, size: 14, color: p.accent),
+                const SizedBox(width: 4),
+              ],
+              Flexible(child: Text(status, style: theme.textTheme.bodySmall)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          button,
         ],
       ),
     );

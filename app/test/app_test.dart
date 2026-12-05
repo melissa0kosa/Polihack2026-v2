@@ -201,9 +201,9 @@ void main() {
   ) async {
     await pumpApp(tester, size: large, initialLocation: '/settings');
 
-    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+    ThemeData theme() => Theme.of(tester.element(find.text('Preview')));
     MediaQueryData media() =>
-        MediaQuery.of(tester.element(find.text('PREVIEW')));
+        MediaQuery.of(tester.element(find.text('Preview')));
 
     expect(theme().scaffoldBackgroundColor, AppPalette.light.background);
     expect(theme().textTheme.bodyMedium?.height, LineSpacing.normal.height);
@@ -236,7 +236,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester, size: large, initialLocation: '/settings');
-    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+    ThemeData theme() => Theme.of(tester.element(find.text('Preview')));
 
     expect(theme().colorScheme.primary, AppPalette.light.ink);
 
@@ -260,19 +260,23 @@ void main() {
 
   testWidgets('Courses show where lectures come from', (tester) async {
     await pumpApp(tester, size: large, initialLocation: '/courses');
-    expect(find.text('LECTURES COME FROM'), findsOneWidget);
-    Finder pill(String text) => find.textContaining(text, findRichText: true);
-    expect(pill('Teams / OneDrive · no folders'), findsOneWidget);
-    expect(pill('Moodle · not connected'), findsOneWidget);
-    expect(pill('Canvas · coming soon'), findsOneWidget);
+    expect(find.text('Lecture sources'), findsOneWidget);
+    expect(find.text('No folder yet'), findsOneWidget);
+    expect(find.text('Not connected'), findsOneWidget);
+    // Canvas can't be connected yet: its button is disabled.
+    expect(find.text('Coming soon'), findsOneWidget);
+    final canvas = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Connect').last,
+    );
+    expect(canvas.onPressed, isNull);
 
     expect(navItem(NavigationRail, 'Sources'), findsNothing);
 
-    await tester.tap(find.text('Manage'));
+    // The source buttons open Sources, inside Courses, with a way back.
+    await tester.tap(find.text('Connect').first);
     await tester.pumpAndSettle();
     expect(appBarTitle('Sources'), findsOneWidget);
-    expect(find.text('Watched folders'), findsOneWidget);
-    // Sources open inside Courses, with a way back.
+    expect(find.text('Moodle address'), findsOneWidget);
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       appDestinations.indexWhere((d) => d.path == '/courses'),
@@ -283,7 +287,7 @@ void main() {
 
     await tester.tap(navItem(NavigationRail, 'Today'));
     await tester.pumpAndSettle();
-    expect(find.text('LECTURES COME FROM', skipOffstage: true), findsNothing);
+    expect(find.text('Lecture sources', skipOffstage: true), findsNothing);
   });
 
   testWidgets('/sources opens Sources under Courses', (tester) async {

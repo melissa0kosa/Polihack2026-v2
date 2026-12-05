@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/quiz.dart';
 import '../../notes/widgets/citation_chips.dart';
 import '../data/quiz_session.dart';
+import '../../shell/info_tag.dart';
 
 /// One question: options, then feedback with the explanation and source.
 /// Keys 1–4 or A–D pick an option, Enter goes on.
@@ -73,15 +74,8 @@ class QuestionView extends StatelessWidget {
                 Wrap(
                   spacing: 8,
                   children: [
-                    if (question.topic.isNotEmpty)
-                      Chip(
-                        label: Text(question.topic),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    Chip(
-                      label: Text(_difficultyLabel(question.difficulty)),
-                      visualDensity: VisualDensity.compact,
-                    ),
+                    if (question.topic.isNotEmpty) InfoTag(question.topic),
+                    InfoTag(_difficultyLabel(question.difficulty)),
                   ],
                 ),
                 const SizedBox(height: 12),

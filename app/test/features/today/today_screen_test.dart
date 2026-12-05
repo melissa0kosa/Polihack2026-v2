@@ -50,7 +50,7 @@ Future<void> openToday(
 Finder upNext(String text) => find.descendant(
   of: find
       .ancestor(
-        of: find.textContaining('SUGGESTED NEXT'),
+        of: find.textContaining('Next up'),
         matching: find.byType(Container),
       )
       .first,
@@ -70,7 +70,7 @@ void main() {
   ) async {
     await openToday(tester);
 
-    expect(find.textContaining('SUGGESTED NEXT · STEP 1 OF 3'), findsOneWidget);
+    expect(find.textContaining('Next up · step 1 of 3'), findsOneWidget);
     expect(upNext('Review flashcards'), findsOneWidget);
     for (final tool in [
       'Plan your session',
@@ -91,7 +91,7 @@ void main() {
 
     // 1. Flashcards: master all five.
     await tapAndSettle(tester, find.text('Start'));
-    expect(find.text('QUESTION'), findsOneWidget);
+    expect(find.text('Question'), findsOneWidget);
     for (var i = 0; i < 5; i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pumpAndSettle();
@@ -104,7 +104,7 @@ void main() {
 
     // 2. Summary: mark as read goes back to the menu.
     await tapAndSettle(tester, find.text('Start'));
-    expect(find.text('KEY TAKEAWAYS'), findsOneWidget);
+    expect(find.text('Key takeaways'), findsOneWidget);
     await tapAndSettle(tester, find.text('Mark as read'));
     expect(find.text('Read'), findsOneWidget);
     expect(upNext('Quick quiz'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
     expect(find.textContaining('3 / 3 done'), findsOneWidget);
 
     await tapAndSettle(tester, find.text('Start a new session'));
-    expect(find.textContaining('STEP 1 OF 3'), findsOneWidget);
+    expect(find.textContaining('step 1 of 3'), findsOneWidget);
   });
 
   testWidgets('plan: pills, +5/-5, ticking and a link to each tool', (
@@ -160,7 +160,7 @@ void main() {
     expect(find.text('15'), findsOneWidget); // 20 planned - 5 done
 
     await tapAndSettle(tester, find.byTooltip('Open').first);
-    expect(find.text('KEY TAKEAWAYS'), findsOneWidget);
+    expect(find.text('Key takeaways'), findsOneWidget);
   });
 
   testWidgets('flashcards: still learning keeps the card in the deck', (
@@ -168,11 +168,11 @@ void main() {
   ) async {
     await openToday(tester, at: '/today/flashcards');
 
-    await tapAndSettle(tester, find.text('QUESTION'));
-    expect(find.text('ANSWER'), findsOneWidget);
+    await tapAndSettle(tester, find.text('Question'));
+    expect(find.text('Answer'), findsOneWidget);
     await tapAndSettle(tester, find.text('Still learning'));
     expect(find.text('0 / 5 mastered'), findsOneWidget);
-    expect(find.text('QUESTION'), findsOneWidget);
+    expect(find.text('Question'), findsOneWidget);
   });
 
   testWidgets('menu fits a narrow window', (tester) async {

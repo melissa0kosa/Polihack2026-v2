@@ -174,7 +174,7 @@ void main() {
     expect(find.text('Exam Mon 21 Dec · in 14 days'), findsOneWidget);
     expect(find.text('1 h every day'), findsOneWidget);
     expect(find.text('Learn Heaps.pdf'), findsOneWidget);
-    expect(find.textContaining('does not fit'), findsNothing);
+    expect(find.textContaining('Not enough time'), findsNothing);
     expect(find.text('Calendar'), findsOneWidget);
   });
 
@@ -225,8 +225,8 @@ void main() {
     );
     await pumpPlan(tester);
     expect(find.text('Exam Wed 9 Dec · in 2 days'), findsOneWidget);
-    expect(find.textContaining('does not fit'), findsOneWidget);
-    expect(find.textContaining('you would need about'), findsOneWidget);
+    expect(find.textContaining('Not enough time'), findsOneWidget);
+    expect(find.textContaining('You’d need about'), findsOneWidget);
   });
 
   testWidgets('edit keeps the date and updates the hours', (tester) async {
