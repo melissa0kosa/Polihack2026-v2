@@ -3,6 +3,7 @@
 Structured output: `response_mime_type="application/json"` + a Pydantic `response_schema`.
 Gemini caches repeated prefixes implicitly, so there is no explicit cache breakpoint.
 The free tier is rate limited per minute and per day; 429s are retried with backoff.
+Overload (5xx) and dropped connections are retried with a longer backoff (issue #57).
 """
 
 import functools
@@ -19,7 +20,26 @@ from app.llm.types import Image, LLMRequest, LLMResult, Text, Tier, Usage
 
 log = logging.getLogger(__name__)
 
-MAX_ATTEMPTS = 4
+MAX_ATTEMPTS = 5
+# Seconds to wait before retry n (1-based) after a 5xx or a dropped connection. Free-tier
+# overload ("503 model overloaded") usually clears within a minute or two.
+SERVER_BACKOFF = (5, 15, 30, 60)
+
+
+def _transport_errors() -> tuple[type[BaseException], ...]:
+    """Connection-level errors (drops, resets, timeouts) from whichever HTTP stack the SDK
+    uses: httpx or its fork httpx2, whose classes are unrelated to httpx's."""
+    found: list[type[BaseException]] = [ConnectionError, TimeoutError]
+    for name in ("httpx", "httpx2"):
+        try:
+            module = __import__(name)
+        except ImportError:
+            continue
+        found.append(module.TransportError)
+    return tuple(found)
+
+
+TRANSPORT_ERRORS = _transport_errors()
 
 
 @functools.cache
@@ -91,12 +111,13 @@ class GeminiProvider:
 
     def _generate(self, model: str, parts: list, config):
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            last = attempt == MAX_ATTEMPTS
             try:
                 return self.client.models.generate_content(
                     model=model, contents=parts, config=config
                 )
             except errors.ClientError as exc:
-                if exc.code == 429 and attempt < MAX_ATTEMPTS:
+                if exc.code == 429 and not last:
                     wait = 15 * attempt  # free tier: per-minute quotas
                     log.warning("Gemini rate limited, retrying in %ds", wait)
                     self._sleep(wait)
@@ -107,13 +128,27 @@ class GeminiProvider:
                     raise GenerationError("Gemini free-tier quota reached; try later.") from exc
                 raise GenerationError(f"Gemini rejected the request ({exc.code}).") from exc
             except errors.ServerError as exc:
-                if attempt < MAX_ATTEMPTS:
-                    self._sleep(2**attempt)
+                if not last:
+                    self._retry_later(attempt, f"server error {exc.code}")
                     continue
-                raise GenerationError(f"Gemini server error ({exc.code}).") from exc
+                raise GenerationError(
+                    f"Gemini is overloaded or unavailable ({exc.code}); try again in a few minutes."
+                ) from exc
             except errors.APIError as exc:
                 raise GenerationError(f"Gemini API error: {exc}") from exc
+            except TRANSPORT_ERRORS as exc:
+                if not last:
+                    self._retry_later(attempt, type(exc).__name__)
+                    continue
+                raise GenerationError(
+                    "Could not reach Gemini (the connection kept dropping); try again."
+                ) from exc
         raise GenerationError("Gemini request failed.")  # pragma: no cover
+
+    def _retry_later(self, attempt: int, reason: str) -> None:
+        wait = SERVER_BACKOFF[min(attempt, len(SERVER_BACKOFF)) - 1]
+        log.warning("Gemini %s, retrying in %ds", reason, wait)
+        self._sleep(wait)
 
 
 def _finish_reason(response) -> str | None:

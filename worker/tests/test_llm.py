@@ -2,7 +2,13 @@
 
 from types import SimpleNamespace
 
+import httpx
 import pytest
+
+try:
+    import httpx2
+except ImportError:  # optional: only present with newer google-genai
+    httpx2 = None
 from google.genai import errors as genai_errors
 from pydantic import BaseModel
 
@@ -13,6 +19,7 @@ from app.generate.source import dedupe_slides, source_blocks
 from app.llm import GenerationError, LLMRequest, Task, Text, Tier
 from app.llm.cache import ResponseCache, request_key
 from app.llm.pricing import Usage, estimate_cost, ledger
+from app.llm.providers import gemini as gemini_module
 from app.llm.providers.claude import FALLBACK_BETA, ClaudeProvider
 from app.llm.providers.gemini import GeminiProvider
 from app.llm.router import is_hard, route, starting_tier
@@ -340,9 +347,52 @@ def test_gemini_retries_rate_limits_then_gives_a_clear_error():
     GeminiProvider(gemini, sleep=sleeps.append).run(request(), "m", Tier.FAST)
     assert sleeps == [15]
 
-    gemini = FakeGemini(*[limited] * 4)
+    gemini = FakeGemini(*[limited] * gemini_module.MAX_ATTEMPTS)
     with pytest.raises(GenerationError, match="quota"):
         GeminiProvider(gemini, sleep=lambda s: None).run(request(), "m", Tier.FAST)
+
+
+def test_gemini_retries_overload_with_a_longer_backoff():
+    overloaded = genai_errors.ServerError(503, {"error": {"message": "model overloaded"}})
+    sleeps = []
+    gemini = FakeGemini(overloaded, overloaded, gemini_reply('{"value": "ok"}'))
+    result = GeminiProvider(gemini, sleep=sleeps.append).run(request(), "m", Tier.FAST)
+    assert result.output == Answer(value="ok")
+    assert sleeps == [5, 15]
+
+    sleeps.clear()
+    gemini = FakeGemini(*[overloaded] * gemini_module.MAX_ATTEMPTS)
+    with pytest.raises(GenerationError, match="overloaded or unavailable"):
+        GeminiProvider(gemini, sleep=sleeps.append).run(request(), "m", Tier.FAST)
+    assert sleeps == [5, 15, 30, 60]
+
+
+@pytest.mark.parametrize(
+    "dropped",
+    [
+        httpx.RemoteProtocolError("Server disconnected without sending a response."),
+        httpx.ConnectError("connection refused"),
+        ConnectionResetError("reset by peer"),
+    ]
+    + ([httpx2.RemoteProtocolError("Server disconnected")] if httpx2 else []),
+)
+def test_gemini_retries_dropped_connections(dropped):
+    sleeps = []
+    gemini = FakeGemini(dropped, gemini_reply('{"value": "ok"}'))
+    result = GeminiProvider(gemini, sleep=sleeps.append).run(request(), "m", Tier.FAST)
+    assert result.output == Answer(value="ok") and sleeps == [5]
+
+    gemini = FakeGemini(*[dropped] * gemini_module.MAX_ATTEMPTS)
+    with pytest.raises(GenerationError, match="Could not reach Gemini"):
+        GeminiProvider(gemini, sleep=lambda s: None).run(request(), "m", Tier.FAST)
+
+
+def test_gemini_does_not_retry_bad_requests():
+    bad = genai_errors.ClientError(400, {"error": {"message": "invalid schema"}})
+    gemini = FakeGemini(bad, gemini_reply('{"value": "never"}'))
+    with pytest.raises(GenerationError, match=r"rejected the request \(400\)"):
+        GeminiProvider(gemini, sleep=lambda s: None).run(request(), "m", Tier.FAST)
+    assert len(gemini.calls) == 1
 
 
 @pytest.mark.parametrize(
