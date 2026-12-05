@@ -95,10 +95,21 @@ class ReminderSettingsStore {
     if (!_changes.isClosed) _changes.add(settings);
   }
 
-  /// The settings now and after every [save].
-  Stream<ReminderSettings> watch() async* {
-    yield await load();
-    yield* _changes.stream;
+  /// The settings now and after every [save]. Listens for saves before reading the current
+  /// value, so a save made right after subscribing is never missed.
+  Stream<ReminderSettings> watch() {
+    StreamSubscription<ReminderSettings>? sub;
+    late final StreamController<ReminderSettings> controller;
+    controller = StreamController(
+      onListen: () {
+        sub = _changes.stream.listen(controller.add);
+        load().then((s) {
+          if (!controller.isClosed) controller.add(s);
+        });
+      },
+      onCancel: () => sub?.cancel(),
+    );
+    return controller.stream;
   }
 
   Future<void> dispose() => _changes.close();
