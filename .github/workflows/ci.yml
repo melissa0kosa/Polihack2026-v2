@@ -1,0 +1,97 @@
+name: CI
+
+# Runs on every pull request and on pushes to main.
+# A PR must be green before it is merged (see CLAUDE.md).
+# Each job skips itself until its project folder exists, so CI is green on an empty repo.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    name: Flutter app (analyze, test, Windows build)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Flutter project
+        id: check
+        run: |
+          if [ -f app/pubspec.yaml ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No app/pubspec.yaml yet - skipping."; fi
+
+      - uses: subosito/flutter-action@v2
+        if: steps.check.outputs.exists == 'true'
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        if: steps.check.outputs.exists == 'true'
+        working-directory: app
+        run: flutter pub get
+
+      - name: Check formatting
+        if: steps.check.outputs.exists == 'true'
+        working-directory: app
+        run: dart format --output=none --set-exit-if-changed lib test
+
+      - name: Analyze
+        if: steps.check.outputs.exists == 'true'
+        working-directory: app
+        run: flutter analyze
+
+      - name: Test
+        if: steps.check.outputs.exists == 'true'
+        working-directory: app
+        run: flutter test
+
+      - name: Build Windows app
+        if: steps.check.outputs.exists == 'true'
+        working-directory: app
+        run: flutter build windows --release
+
+  worker:
+    name: Python worker (lint, test)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for worker project
+        id: check
+        run: |
+          if [ -f worker/requirements.txt ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No worker/requirements.txt yet - skipping."; fi
+
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.exists == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/requirements*.txt
+
+      - name: Install dependencies
+        if: steps.check.outputs.exists == 'true'
+        working-directory: worker
+        run: |
+          pip install -r requirements.txt
+          pip install ruff pytest
+
+      - name: Lint
+        if: steps.check.outputs.exists == 'true'
+        working-directory: worker
+        run: ruff check .
+
+      - name: Test
+        if: steps.check.outputs.exists == 'true'
+        working-directory: worker
+        # exit code 5 = no tests collected yet; treat as success
+        run: pytest -q || [ $? -eq 5 ]
