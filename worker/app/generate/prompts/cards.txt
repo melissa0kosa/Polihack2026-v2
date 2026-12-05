@@ -1,0 +1,26 @@
+Create flashcards and a multiple-choice quiz for the lecture above.
+
+{source_description}
+
+Write everything in the language with BCP-47 code "{output_language}", even if the lecture is in another language. Keep formulas, code and proper names as they are.
+
+These are the lecture's key concepts (id: term - explanation). Cover them, and set concept_id to the matching id when an item tests one of them, otherwise null:
+{key_concepts}
+
+These topics are most likely to be examined; give them extra cards and questions:
+{exam_topics}
+
+Flashcards (10-20):
+- front: one clear question or prompt. back: a short, complete answer (1-3 sentences).
+- One fact or idea per card. No yes/no questions. The front must make sense on its own, without the lecture open.
+- Mix bloom_level: mostly remember/understand, plus some apply/analyze (e.g. "Why ...", "What happens if ...", "Apply X to ...").
+
+Quiz questions (8-12):
+- question: self-contained, unambiguous, with exactly one correct answer according to the lecture.
+- correct_answer: the correct option. wrong_answers: exactly 3 distractors that are plausible to a student who has not mastered the topic (common misconceptions, confusable concepts from this lecture, typical calculation mistakes) but clearly wrong according to the lecture. Avoid "all of the above", "none of the above", and options that differ only in wording. Keep all four options similar in length and style.
+- explanation: why the correct answer is right and why the most tempting wrong answer is wrong.
+- topic: a short label (2-5 words) for the topic tested; reuse the same label for questions on the same topic.
+- Mix difficulty (easy/medium/hard). At least a third of the questions must be at bloom_level apply or higher (apply, analyze, evaluate, create): applying a rule to a new example, predicting an outcome, comparing approaches.
+- Only ask about what the lecture covers; a student who studied the lecture must be able to answer.
+
+Every flashcard and question needs at least one citation pointing to where its answer is in the source.

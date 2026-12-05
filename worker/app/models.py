@@ -5,6 +5,8 @@ Field names and shapes must match the contract exactly. Change them only through
 """
 
 from datetime import datetime
+from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
@@ -84,3 +86,59 @@ class Note(BaseModel):
     verified: bool
     model: str
     generated_at: datetime
+
+
+class BloomLevel(StrEnum):
+    REMEMBER = "remember"
+    UNDERSTAND = "understand"
+    APPLY = "apply"
+    ANALYZE = "analyze"
+    EVALUATE = "evaluate"
+    CREATE = "create"
+
+
+class Difficulty(StrEnum):
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+
+
+class Flashcard(BaseModel):
+    """docs/contracts.md 2.6"""
+
+    id: UUID
+    lecture_id: UUID
+    course_id: UUID
+    front: str
+    back: str
+    concept_id: str | None = None
+    bloom_level: BloomLevel
+    citations: list[Citation]
+
+
+class QuizOption(BaseModel):
+    id: Literal["a", "b", "c", "d"]
+    text: str
+
+
+class QuizQuestion(BaseModel):
+    """docs/contracts.md 2.9"""
+
+    id: UUID
+    lecture_id: UUID
+    course_id: UUID
+    question: str
+    options: list[QuizOption] = Field(min_length=4, max_length=4)
+    correct_option_id: Literal["a", "b", "c", "d"]
+    explanation: str
+    topic: str
+    concept_id: str | None = None
+    bloom_level: BloomLevel
+    difficulty: Difficulty
+    citations: list[Citation]
+
+    @model_validator(mode="after")
+    def _options_are_a_to_d(self) -> "QuizQuestion":
+        if [o.id for o in self.options] != ["a", "b", "c", "d"]:
+            raise ValueError("options must have ids a, b, c, d in order")
+        return self
