@@ -5,6 +5,7 @@
         notes.json        Note (contract 2.5)
         flashcards.json   [Flashcard]
         quiz.json         [QuizQuestion]
+        index.json        LectureIndex: text chunks + embeddings for chat search (#72)
         slides/{n}.png    slide images for citation previews
     {data_dir}/jobs/{job_id}.json
 
@@ -20,12 +21,16 @@ import threading
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.config import settings
 from app.models import Flashcard, Note, QuizQuestion
+
+if TYPE_CHECKING:
+    from app.chat.index import LectureIndex
 
 
 class JobStatus(StrEnum):
@@ -144,7 +149,7 @@ class Store:
         """New upload for this lecture: drop previous results and slide images."""
         with self._lock:
             directory = self.lecture_dir(record.user_id, record.id)
-            for name in ("notes.json", "flashcards.json", "quiz.json"):
+            for name in ("notes.json", "flashcards.json", "quiz.json", "index.json"):
                 (directory / name).unlink(missing_ok=True)
             shutil.rmtree(directory / "slides", ignore_errors=True)
             self.save_lecture(record)
@@ -156,10 +161,12 @@ class Store:
         flashcards: list[Flashcard],
         questions: list[QuizQuestion],
         slides_src: Path | None = None,
+        index: "LectureIndex | None" = None,
     ) -> bool:
         """Store results unless a newer upload replaced this job. Returns False if stale.
 
         `slides_src`: the job's extracted slide images; they replace the lecture's slides.
+        `index`: the lecture's chat search index (#72).
         """
         with self._lock:
             current = self.get_lecture(record.user_id, record.id)
@@ -175,6 +182,10 @@ class Store:
                 directory / "flashcards.json", [c.model_dump(mode="json") for c in flashcards]
             )
             _write_json(directory / "quiz.json", [q.model_dump(mode="json") for q in questions])
+            if index is not None:
+                _write_json(directory / "index.json", index.model_dump(mode="json"))
+            else:
+                (directory / "index.json").unlink(missing_ok=True)
             self.save_lecture(record)
             return True
 
@@ -197,6 +208,29 @@ class Store:
     def get_quiz(self, user_id: UUID, lecture_id: UUID) -> list[QuizQuestion] | None:
         data = _read_json(self.lecture_dir(user_id, lecture_id) / "quiz.json")
         return [QuizQuestion.model_validate(q) for q in data] if data is not None else None
+
+    def get_index(self, user_id: UUID, lecture_id: UUID) -> "LectureIndex | None":
+        from app.chat.index import INDEX_VERSION, LectureIndex
+
+        data = _read_json(self.lecture_dir(user_id, lecture_id) / "index.json")
+        if data is None or data.get("version") != INDEX_VERSION:
+            return None
+        return LectureIndex.model_validate(data)
+
+    def course_lectures(self, user_id: UUID, course_id: UUID) -> list[LectureRecord]:
+        """This user's lectures in the course, in course order."""
+        root = self.root / "users" / str(user_id) / "lectures"
+        if not root.is_dir():
+            return []
+        records = []
+        for path in root.glob("*/lecture.json"):
+            data = _read_json(path)
+            if data is None:
+                continue
+            record = LectureRecord.model_validate(data)
+            if record.course_id == course_id:
+                records.append(record)
+        return sorted(records, key=lambda r: (r.order_index, r.title))
 
     def slide_path(self, user_id: UUID, lecture_id: UUID, slide: int) -> Path | None:
         path = self.slides_dir(user_id, lecture_id) / f"{slide}.png"
