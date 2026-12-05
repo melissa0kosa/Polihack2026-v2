@@ -63,6 +63,10 @@ class PlanAdjustment {
       PlanAdjustment('skipped_weekday', {'weekday': weekdayKey(weekday)});
   static PlanAdjustment restDay(int weekday) =>
       PlanAdjustment('rest_day', {'weekday': weekdayKey(weekday)});
+
+  /// A break date (`YYYY-MM-DD`) whose [minutes] moved to other days (v10).
+  static PlanAdjustment breakDate(String date, int minutes) =>
+      PlanAdjustment('break_date', {'date': date, 'minutes': minutes});
   static PlanAdjustment behind(int minutes, {String? lectureId}) =>
       PlanAdjustment('behind', {'minutes': minutes, 'lecture_id': ?lectureId});
   static PlanAdjustment hoursMismatch({
@@ -83,7 +87,7 @@ class PlanAdjustment {
       PlanAdjustment('strong_lecture', {'lecture_id': lectureId});
 
   /// `pace`, `skipped_weekday`, `hours_mismatch`, `behind`, `weak_lecture`, `strong_lecture`,
-  /// `rest_day`, `ai_weight` (v7) and later ones. Screens ignore codes they don't know.
+  /// `rest_day`, `ai_weight` (v7), `break_date` (v10) and later ones. Screens ignore codes they don't know.
   final String code;
   final Map<String, Object?> fields;
 

@@ -59,6 +59,11 @@ export 'activity.dart' show LectureStrength, StudyMix, TaskOrder;
 ///
 /// Rest days and skipped weekdays are applied to the hours before they get here
 /// (`effectiveHours` in activity.dart).
+///
+/// **Break dates** ([PlannerInput.breakDates], contracts §2.15 v10): nothing is planned on
+/// them. The hours they would have had move to the window's other study days, each getting at
+/// most [maxBreakExtra] more than its own hours; [GeneratedPlan.breakDateMinutes] says how many
+/// minutes each break date moved.
 
 /// Study time of a lecture the worker has not processed yet (contracts §2.3).
 const unprocessedLectureMinutes = 45;
@@ -74,6 +79,10 @@ const mockExamMinutes = 90;
 
 /// Shortest slot worth a mock exam.
 const minMockExamMinutes = 30;
+
+/// A day takes at most this share of its own hours on top, for work moved off break dates
+/// (contracts §2.15: "at most +50% on a day").
+const maxBreakExtra = 0.5;
 
 /// Days a `keep_up` plan covers (it is regenerated daily).
 const keepUpDays = 7;
@@ -302,6 +311,7 @@ class PlannerInput {
     this.breakMinutes = 0,
     this.taskOrder = TaskOrder.courseOrder,
     this.mix = StudyMix.balanced,
+    this.breakDates = const {},
   }) : assert(pace > 0),
        assert(sessionMinutes == null || sessionMinutes > 0);
 
@@ -339,6 +349,9 @@ class PlannerInput {
   /// How review time is shared between quizzes and flashcards.
   final StudyMix mix;
 
+  /// Specific days off (contracts §2.15 `break_dates`): nothing is planned on them.
+  final Set<CalendarDate> breakDates;
+
   /// The same input with the pace applied to the learning still to do.
   PlannerInput _paced() {
     if (pace == 1.0) return this;
@@ -367,6 +380,7 @@ class PlannerInput {
       breakMinutes: breakMinutes,
       taskOrder: taskOrder,
       mix: mix,
+      breakDates: breakDates,
     );
   }
 }
@@ -420,7 +434,12 @@ class GeneratedPlan {
     required this.fits,
     required this.requiredHoursPerDay,
     required this.tasks,
+    this.breakDateMinutes = const {},
   });
+
+  /// Break dates in the plan's window that had study hours, with the minutes moved to other
+  /// days (for the `break_date` reason code).
+  final Map<CalendarDate, int> breakDateMinutes;
 
   /// False when the material does not fit the available time (or the exam date has passed).
   final bool fits;
@@ -565,6 +584,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
     fits: fits,
     requiredHoursPerDay: _roundUpToHalf(totalNeed / days / 60),
     tasks: window.sorted(),
+    breakDateMinutes: window.breakDateMinutes,
   );
 }
 
@@ -585,6 +605,7 @@ class _Window {
       sessionMinutes = input.sessionMinutes,
       breakMinutes = max(0, input.breakMinutes),
       blocks = List.filled(max(0, days), 0) {
+    _moveBreakDates(input.breakDates);
     if (days > 0) {
       free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
       // Studied today already: the next block comes after a break.
@@ -595,6 +616,32 @@ class _Window {
   final List<CalendarDate> dates;
   final List<int> free;
   final tasks = <PlannedTask>[];
+
+  /// Break dates of the window that had hours, and the minutes they moved.
+  final breakDateMinutes = <CalendarDate, int>{};
+
+  /// Days of the window that are break dates.
+  final _breakDays = <int>{};
+
+  /// Empties the break dates and gives their minutes to the other days with hours, the same
+  /// share of each day's own hours, at most [maxBreakExtra] (§2.15).
+  void _moveBreakDates(Set<CalendarDate> breakDates) {
+    if (breakDates.isEmpty) return;
+    var moved = 0;
+    for (var i = 0; i < dates.length; i++) {
+      if (!breakDates.contains(dates[i])) continue;
+      _breakDays.add(i);
+      if (free[i] > 0) breakDateMinutes[dates[i]] = free[i];
+      moved += free[i];
+      free[i] = 0;
+    }
+    final others = free.fold<int>(0, (s, m) => s + m);
+    if (moved == 0 || others == 0) return;
+    final extra = min(maxBreakExtra, moved / others);
+    for (var i = 0; i < free.length; i++) {
+      free[i] = min(16 * 60, (free[i] * (1 + extra)).floor());
+    }
+  }
 
   /// Longest single task.
   final int? sessionMinutes;
@@ -653,7 +700,8 @@ class _Window {
   /// Today's due cards, first thing. Returns their minutes.
   int addDueCards(PlannerInput input, PlanPhase phase) {
     final minutes = _cardMinutes(input);
-    if (minutes > 0 && length > 0) {
+    // Today is a break date: the cards wait (they are due again tomorrow).
+    if (minutes > 0 && length > 0 && !_breakDays.contains(0)) {
       add(
         0,
         phase,
@@ -773,6 +821,7 @@ GeneratedPlan _keepUpPlan(PlannerInput input) {
     fits: learned,
     requiredHoursPerDay: _roundUpToHalf(need / keepUpDays / 60),
     tasks: window.sorted(),
+    breakDateMinutes: window.breakDateMinutes,
   );
 }
 
@@ -806,6 +855,7 @@ GeneratedPlan _catchUpPlan(PlannerInput input) {
     fits: learned,
     requiredHoursPerDay: _roundUpToHalf(need / spread / 60),
     tasks: window.sorted(),
+    breakDateMinutes: window.breakDateMinutes,
   );
 }
 
@@ -876,6 +926,7 @@ GeneratedPlan _revisePlan(PlannerInput input) {
     fits: quizzed.length == lectures.length && (!wantsMock || hasMock),
     requiredHoursPerDay: _roundUpToHalf(need / days / 60),
     tasks: window.sorted(),
+    breakDateMinutes: window.breakDateMinutes,
   );
 }
 

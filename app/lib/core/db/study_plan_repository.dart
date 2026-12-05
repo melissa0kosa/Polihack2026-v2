@@ -374,7 +374,13 @@ class StudyPlanRepository {
     final adapt = prefs.adaptToActivity;
     final pace = adapt ? await _pace() : null;
     final skipped = adapt
-        ? await _skippedWeekdays(planId, hoursPerDay, prefs.restDays, today)
+        ? await _skippedWeekdays(
+            planId,
+            hoursPerDay,
+            prefs.restDays,
+            today,
+            breakDates: prefs.breakDates,
+          )
         : const <int>{};
     final effective = effectiveHours(
       hoursPerDay,
@@ -438,6 +444,7 @@ class StudyPlanRepository {
         breakMinutes: prefs.breakMinutes,
         taskOrder: prefs.taskOrder,
         mix: prefs.mix,
+        breakDates: prefs.breakDates,
       ),
     );
 
@@ -446,6 +453,10 @@ class StudyPlanRepository {
       for (var w = DateTime.monday; w <= DateTime.sunday; w++)
         if (prefs.isRestDay(w) && hoursPerDay.forWeekday(w) > 0)
           PlanAdjustment.restDay(w),
+      for (final MapEntry(key: date, value: minutes)
+          in (generated.breakDateMinutes.entries.toList()
+            ..sort((a, b) => a.key.compareTo(b.key))))
+        PlanAdjustment.breakDate('$date', minutes),
       for (var w = DateTime.monday; w <= DateTime.sunday; w++)
         if (skipped.contains(w)) PlanAdjustment.skippedWeekday(w),
       if (pace != null &&
@@ -668,8 +679,9 @@ class StudyPlanRepository {
     String planId,
     WeeklyHours hours,
     Set<int> restDays,
-    CalendarDate today,
-  ) async {
+    CalendarDate today, {
+    Set<CalendarDate> breakDates = const {},
+  }) async {
     final all = await (_db.select(
       _db.studyTasks,
     )..where((t) => t.planId.equals(planId))).get();
@@ -687,7 +699,8 @@ class StudyPlanRepository {
         if (today.addDays(-i) case final d
             when d.compareTo(first) >= 0 &&
                 hours.forWeekday(d.weekday) > 0 &&
-                !restDays.contains(d.weekday))
+                !restDays.contains(d.weekday) &&
+                !breakDates.contains(d))
           d,
     ];
     return skippedWeekdays(plannedDays: planned, doneDays: doneDays);
@@ -793,8 +806,9 @@ class StudyPlanRepository {
     String planId,
     WeeklyHours hours,
     Set<int> restDays,
-    CalendarDate today,
-  ) async {
+    CalendarDate today, {
+    Set<CalendarDate> breakDates = const {},
+  }) async {
     final all = await (_db.select(
       _db.studyTasks,
     )..where((t) => t.planId.equals(planId))).get();
@@ -812,7 +826,8 @@ class StudyPlanRepository {
         final d = today.addDays(-i);
         if (d.compareTo(first) < 0 ||
             hours.forWeekday(d.weekday) <= 0 ||
-            restDays.contains(d.weekday)) {
+            restDays.contains(d.weekday) ||
+            breakDates.contains(d)) {
           continue;
         }
         planned[d.weekday] = (planned[d.weekday] ?? 0) + 1;
@@ -878,6 +893,7 @@ class StudyPlanRepository {
         hours,
         prefs.restDays,
         today,
+        breakDates: prefs.breakDates,
       ),
       'preferences': {
         'session_minutes': prefs.sessionMinutes,

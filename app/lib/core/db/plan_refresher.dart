@@ -7,6 +7,7 @@ import '../planner/planner.dart';
 import 'database.dart';
 import 'plan_advisor.dart';
 import 'study_plan_repository.dart';
+import 'study_preferences_repository.dart';
 
 /// Keeps study plans up to date without the student pressing anything (#119, #79 step 6).
 ///
@@ -15,6 +16,8 @@ import 'study_plan_repository.dart';
 ///   or processing sets its real estimated minutes), that course's plan is regenerated. Changes
 ///   are collected for [debounce], so a bulk import of many lectures causes one regeneration.
 /// - When the local date changes (checked every [dayCheckInterval]), every plan is regenerated.
+/// - When the study preferences change (here or synced from another device: break dates, rest
+///   days, block length …), every plan is regenerated after [debounce] (#264).
 ///
 /// Courses without a plan are left alone ([StudyPlanRepository.regenerate] does nothing there).
 /// Regenerations run one after another, never in parallel.
@@ -26,7 +29,13 @@ class PlanRefresher {
     this.dayCheckInterval = const Duration(minutes: 1),
     DateTime Function()? clock,
     this.afterRefreshAll,
-  }) : _clock = clock ?? DateTime.now;
+    Stream<StudyPreferences>? preferences,
+  }) : _clock = clock ?? DateTime.now,
+       _preferences = preferences; // ignore: prefer_initializing_formals
+
+  final Stream<StudyPreferences>? _preferences;
+  StreamSubscription<StudyPreferences>? _prefsSub;
+  StudyPreferences? _lastPrefs;
 
   /// Runs after every plan was regenerated (at start and when the day changes), e.g. AI
   /// advice (#174).
@@ -62,6 +71,14 @@ class PlanRefresher {
       onError: (Object e) => debugPrint('Plan refresher: $e'),
     );
     _dayTimer = Timer.periodic(dayCheckInterval, (_) => _checkDay());
+    _prefsSub = _preferences?.listen((prefs) {
+      final last = _lastPrefs;
+      _lastPrefs = prefs;
+      // The first value: start already refreshes.
+      if (last == null || last == prefs) return;
+      _refreshAll = true;
+      _schedule(debounce);
+    }, onError: (Object e) => debugPrint('Plan refresher: $e'));
   }
 
   Future<void> dispose() async {
@@ -70,6 +87,7 @@ class PlanRefresher {
     _debounceTimer?.cancel();
     _dayTimer?.cancel();
     await _lectureSub?.cancel();
+    await _prefsSub?.cancel();
     await _running;
   }
 
@@ -146,6 +164,7 @@ final planRefresherProvider = Provider<PlanRefresher>((ref) {
     ref.watch(appDatabaseProvider),
     ref.watch(studyPlanRepositoryProvider),
     afterRefreshAll: ref.watch(planAdvisorProvider).adviseAll,
+    preferences: ref.watch(studyPreferencesRepositoryProvider).watch(),
   )..start();
   ref.onDispose(refresher.dispose);
   return refresher;
