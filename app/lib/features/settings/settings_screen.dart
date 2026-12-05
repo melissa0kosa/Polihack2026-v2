@@ -3,12 +3,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
-import '../../core/config.dart';
 import '../account/widgets/account_section.dart';
 import '../courses/data/lecture_files.dart';
 import '../courses/widgets/state_views.dart';
 import 'widgets/reminder_section.dart';
 import 'widgets/study_preferences_section.dart';
+import 'widgets/sync_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -18,7 +18,6 @@ class SettingsScreen extends ConsumerWidget {
     final mode = ref.watch(themeModeProvider);
     final prefs = ref.watch(userPrefsProvider);
     final notifier = ref.read(userPrefsProvider.notifier);
-    final config = AppConfig.fromEnvironment();
     void update(UserPrefs Function(UserPrefs) change) =>
         notifier.update(change);
 
@@ -173,20 +172,7 @@ class SettingsScreen extends ConsumerWidget {
             ),
             _Group(
               title: 'Sync',
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    config.hasSupabase ? Icons.cloud_done : Icons.cloud_off,
-                  ),
-                  title: Text(
-                    config.hasSupabase
-                        ? 'Supabase configured'
-                        : 'Supabase not configured (see app/README.md)',
-                  ),
-                ),
-                const _UploadFilesSwitch(),
-              ],
+              children: [const SyncStatus(), const _UploadFilesSwitch()],
             ),
           ],
         ),
