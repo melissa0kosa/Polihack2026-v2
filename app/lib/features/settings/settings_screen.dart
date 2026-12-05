@@ -6,6 +6,7 @@ import '../../app/theme_mode.dart';
 import '../../core/config.dart';
 import '../account/widgets/account_section.dart';
 import '../courses/widgets/state_views.dart';
+import 'widgets/reminder_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -178,6 +179,7 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+            _Group(title: 'Reminders', children: const [ReminderSection()]),
             _Group(title: 'Account', children: const [AccountSection()]),
             _Group(
               title: 'Sync',

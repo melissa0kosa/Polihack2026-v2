@@ -1,7 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Version of docs/contracts.md this worker implements.
-CONTRACT_VERSION = 4
+CONTRACT_VERSION = 5
 
 
 class Settings(BaseSettings):

@@ -7,7 +7,7 @@ import anthropic
 from anthropic.types.messages.batch_create_params import Request
 
 from app.config import settings
-from app.llm.errors import GenerationError
+from app.llm.errors import GenerationError, QuotaExceeded, seconds_from_now
 from app.llm.pricing import estimate_cost
 from app.llm.providers.base import SYSTEM_PROMPT
 from app.llm.types import Image, LLMRequest, LLMResult, Text, Tier, Usage
@@ -97,7 +97,10 @@ class ClaudeProvider:
         except anthropic.BadRequestError as exc:
             raise GenerationError(f"Claude rejected the request: {exc.message}") from exc
         except anthropic.RateLimitError as exc:
-            raise GenerationError("Claude is rate limited; try again later.") from exc
+            raise QuotaExceeded(
+                "Claude is rate limited; try again later.",
+                retry_at=seconds_from_now(_retry_after(exc) or 60),
+            ) from exc
         except anthropic.APIStatusError as exc:
             raise GenerationError(f"Claude API error {exc.status_code}: {exc.message}") from exc
         except anthropic.APIConnectionError as exc:
@@ -194,3 +197,11 @@ def _check_stop(stop_reason: str | None, stop_details) -> None:
         raise GenerationError(f"Claude declined to process this lecture (category: {category}).")
     if stop_reason == "max_tokens":
         raise GenerationError("The generated output was too long and got cut off.")
+
+
+def _retry_after(exc: anthropic.APIStatusError) -> float | None:
+    """Seconds from the `retry-after` header of a rate-limit response, if any."""
+    try:
+        return float(exc.response.headers.get("retry-after", ""))
+    except (AttributeError, TypeError, ValueError):
+        return None

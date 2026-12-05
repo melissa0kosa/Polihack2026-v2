@@ -190,7 +190,7 @@ def pdf(tmp_path):
 
 
 def test_health_needs_no_token(client):
-    assert client.get("/health").json() == {"status": "ok", "contract_version": 4}
+    assert client.get("/health").json() == {"status": "ok", "contract_version": 5}
 
 
 @pytest.mark.parametrize(
@@ -389,6 +389,26 @@ def test_generation_error_fails_with_generation_failed(client, pdf, monkeypatch)
     assert job["error"] == {
         "code": "generation_failed",
         "message": "Gemini free-tier quota reached; try later.",
+    }
+
+
+def test_quota_error_fails_with_quota_exceeded_and_retry_at(client, pdf, monkeypatch):
+    """Issue #128: a used-up AI quota is its own code, with when to try again."""
+    from datetime import UTC, datetime
+
+    from app.llm import QuotaExceeded
+
+    def boom(*a, **kw):
+        raise QuotaExceeded("quota used up", retry_at=datetime(2026, 12, 6, 8, 0, tzinfo=UTC))
+
+    monkeypatch.setattr(jobs, "generate_notes", boom)
+    job_id = upload(client, pdf).json()["job_id"]
+    job = client.get(f"/v1/jobs/{job_id}", headers=bearer()).json()
+    assert job["status"] == "failed"
+    assert job["error"] == {
+        "code": "quota_exceeded",
+        "message": "quota used up",
+        "retry_at": "2026-12-06T08:00:00Z",
     }
 
 

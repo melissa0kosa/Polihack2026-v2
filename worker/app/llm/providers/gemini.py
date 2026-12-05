@@ -14,7 +14,13 @@ from google import genai
 from google.genai import errors, types
 
 from app.config import settings
-from app.llm.errors import GenerationError, QuotaExhausted
+from app.llm.errors import (
+    GenerationError,
+    QuotaExceeded,
+    QuotaExhausted,
+    next_pacific_midnight,
+    seconds_from_now,
+)
 from app.llm.providers.base import SYSTEM_PROMPT
 from app.llm.types import Image, LLMRequest, LLMResult, Text, Tier, Usage
 
@@ -127,7 +133,8 @@ class GeminiProvider:
                 if exc.code == 429 and is_daily_quota(exc):
                     raise QuotaExhausted(
                         f"Gemini free-tier daily quota for {model} is used up; try tomorrow "
-                        "or use another model."
+                        "or use another model.",
+                        retry_at=next_pacific_midnight(),
                     ) from exc
                 if exc.code == 429 and not last:
                     wait = 15 * attempt  # free tier: per-minute quotas
@@ -137,7 +144,10 @@ class GeminiProvider:
                 if exc.code in (401, 403):
                     raise GenerationError("Gemini API key is missing or invalid.") from exc
                 if exc.code == 429:
-                    raise GenerationError("Gemini free-tier quota reached; try later.") from exc
+                    raise QuotaExceeded(
+                        "Gemini free-tier quota reached; try again in a minute.",
+                        retry_at=seconds_from_now(retry_delay(exc) or 60),
+                    ) from exc
                 raise GenerationError(f"Gemini rejected the request ({exc.code}).") from exc
             except errors.ServerError as exc:
                 if not last:
@@ -178,6 +188,19 @@ def _finish_reason(response) -> str | None:
         return None
     reason = candidates[0].finish_reason
     return getattr(reason, "name", None) or str(reason)
+
+
+def retry_delay(exc: errors.APIError) -> float | None:
+    """Seconds Gemini suggests waiting (google.rpc.RetryInfo `retryDelay`, e.g. "37s")."""
+    details = exc.details if isinstance(exc.details, dict) else {}
+    for item in details.get("error", {}).get("details", []) or []:
+        delay = str((item or {}).get("retryDelay", "")).strip()
+        if delay.endswith("s"):
+            try:
+                return float(delay[:-1])
+            except ValueError:
+                return None
+    return None
 
 
 def is_daily_quota(exc: errors.APIError) -> bool:
