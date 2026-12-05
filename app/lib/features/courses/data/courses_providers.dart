@@ -1,13 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config.dart';
+import '../../../core/db/database.dart';
+import '../../../core/db/repositories/drift_courses_repository.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/lecture.dart';
 import 'courses_repository.dart';
 import 'demo_data.dart';
 
-/// The data source for courses and lectures. Demo data for now; the local
-/// database (#13) replaces this provider's body.
+/// The data source for courses and lectures: the local database (#13), or
+/// demo data with `--dart-define=DEMO_DATA=true`.
 final coursesRepositoryProvider = Provider<CoursesRepository>((ref) {
+  if (!AppConfig.fromEnvironment().demoData) {
+    return DriftCoursesRepository(ref.watch(appDatabaseProvider));
+  }
   final repository = demoCoursesRepository();
   final simulation = simulateDemoProcessing(repository);
   ref.onDispose(() {

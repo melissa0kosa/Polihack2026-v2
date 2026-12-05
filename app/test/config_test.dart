@@ -9,6 +9,7 @@ void main() {
     final c = AppConfig.fromEnvironment();
     expect(c.hasSupabase, isFalse);
     expect(c.workerUrl, 'http://localhost:8000');
+    expect(c.demoData, isFalse);
   });
 
   test('hasSupabase needs both URL and key', () {
