@@ -61,6 +61,13 @@ class SourceFiles extends Table with SyncColumns {
   TextColumn get moodleFileUrl => text().nullable()();
   DateTimeColumn get fileModifiedAt => dateTime()();
 
+  /// Cloud copy in the `lecture-files` bucket, `{user_id}/{sha256}`; null = not in the cloud
+  /// (contract v9 §2.17, #188).
+  TextColumn get storagePath => text().nullable()();
+
+  /// When the cloud copy was confirmed; set together with [storagePath].
+  DateTimeColumn get storedAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

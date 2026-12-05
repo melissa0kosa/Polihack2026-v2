@@ -41,7 +41,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -75,6 +75,11 @@ class AppDatabase extends _$AppDatabase {
         // Contract v7 (#174): personalised study plan.
         await m.addColumn(studyTasks, studyTasks.actualMinutes);
         await m.createTable(studyPreferences);
+      }
+      if (from < 4) {
+        // Contract v9 (#188): lecture files in cloud storage.
+        await m.addColumn(sourceFiles, sourceFiles.storagePath);
+        await m.addColumn(sourceFiles, sourceFiles.storedAt);
       }
     },
   );
