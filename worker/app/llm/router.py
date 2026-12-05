@@ -13,6 +13,11 @@ TASK_TIER = {
     Task.REVIEW_QUESTIONS: Tier.FAST,
     Task.NOTES: Tier.STANDARD,
     Task.CARDS: Tier.STANDARD,
+    # Chat (#72): rewriting and reranking are mechanical; the answer needs a mid model and
+    # escalates through its quality gate (no verifiable citation), not up front.
+    Task.CHAT_REWRITE: Tier.FAST,
+    Task.CHAT_RERANK: Tier.FAST,
+    Task.CHAT_ANSWER: Tier.STANDARD,
 }
 # Tasks that move to premium for hard lectures. Checks stay fast: they are simple yes/no.
 ESCALATABLE = {Task.NOTES, Task.CARDS}
@@ -66,6 +71,15 @@ def next_tier(route_: Route) -> Route | None:
         return None
     upper = route(Tier.PREMIUM)
     return upper if upper.model != route_.model or upper.provider != route_.provider else None
+
+
+def lighter_tier(route_: Route) -> Route | None:
+    """The fast route, used when this route's model has no daily quota left; None if it
+    is already the fast model."""
+    if route_.tier <= Tier.FAST or settings.force_tier:
+        return None
+    lower = route(Tier.FAST)
+    return lower if lower.model != route_.model or lower.provider != route_.provider else None
 
 
 def is_hard(extraction: ExtractionResult) -> bool:

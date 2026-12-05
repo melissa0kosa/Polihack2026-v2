@@ -190,7 +190,7 @@ def pdf(tmp_path):
 
 
 def test_health_needs_no_token(client):
-    assert client.get("/health").json() == {"status": "ok", "contract_version": 1}
+    assert client.get("/health").json() == {"status": "ok", "contract_version": 3}
 
 
 @pytest.mark.parametrize(

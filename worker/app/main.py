@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api import errors
+from app.api.chat import router as chat_router
 from app.api.health import router as health_router
 from app.api.lectures import router as lectures_router
 from app.jobs import recover_interrupted_jobs
@@ -24,3 +25,4 @@ app = FastAPI(title="Study App Worker", version="0.2.0", lifespan=lifespan)
 errors.install(app)
 app.include_router(health_router)
 app.include_router(lectures_router)
+app.include_router(chat_router)
