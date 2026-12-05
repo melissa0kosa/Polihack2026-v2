@@ -1,0 +1,295 @@
+import 'dart:math';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:study_app/app/app.dart';
+import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/db/study_plan_repository.dart';
+import 'package:study_app/core/models/course.dart';
+import 'package:study_app/core/models/lecture.dart';
+import 'package:study_app/core/onboarding/subject_matcher.dart';
+import 'package:study_app/features/courses/data/courses_providers.dart';
+import 'package:study_app/features/courses/data/in_memory_courses_repository.dart';
+import 'package:study_app/features/onboarding/data/course_setup.dart';
+import 'package:study_app/features/onboarding/data/onboarding_providers.dart';
+import 'package:study_app/features/sources/data/folder_picker.dart';
+import 'package:study_app/features/sources/data/moodle_auth.dart';
+import 'package:study_app/features/sources/data/sources_providers.dart';
+import 'package:study_app/features/sources/data/watched_folders.dart';
+import 'package:study_app/features/study_plan/data/study_plan_providers.dart';
+
+final now = DateTime(2026, 12, 7, 10);
+
+class FakeSetup implements CourseSetup {
+  List<CourseMatch> matches = const [];
+  final searches = <String>[];
+  final started = <MatchCandidate>[];
+  final folders = <String>[];
+  Object? startError;
+
+  @override
+  Future<List<CourseMatch>> find(String subject) async {
+    searches.add(subject);
+    return matches;
+  }
+
+  @override
+  Future<String> start(MatchCandidate match) async {
+    if (startError case final e?) throw e;
+    started.add(match);
+    return 'c';
+  }
+
+  @override
+  Future<String> startFolder(String path) async {
+    folders.add(path);
+    return 'c';
+  }
+}
+
+class FakePicker implements FolderPicker {
+  String? result;
+
+  @override
+  Future<String?> pickFolder() async => result;
+}
+
+Lecture lecture(String id, LectureStatus status) => Lecture(
+  id: id,
+  courseId: 'c',
+  sourceFileId: 'f-$id',
+  title: '$id.pdf',
+  orderIndex: 0,
+  status: status,
+  outputLanguage: 'en',
+);
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<void> drain(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  late AppDatabase db;
+  late InMemoryCoursesRepository courses;
+  late FakeSetup setup;
+  late FakePicker picker;
+  late FakeMoodleAuthService moodle;
+  late InMemoryWatchedFoldersService folders;
+
+  setUp(() {
+    db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    courses = InMemoryCoursesRepository(
+      courses: const [Course(id: 'c', name: 'Algorithms')],
+      lectures: [
+        lecture('heaps', LectureStatus.ready),
+        lecture('graphs', LectureStatus.processing),
+      ],
+    );
+    setup = FakeSetup()
+      ..matches = const [
+        CourseMatch(
+          MatchCandidate(
+            source: MatchSource.moodle,
+            name: 'Algorithms',
+            courseId: 'c',
+            code: 'ALG-101',
+            lectureCount: 12,
+          ),
+          0.9,
+        ),
+        CourseMatch(
+          MatchCandidate(
+            source: MatchSource.syncedFolder,
+            name: 'Algorithms Lectures',
+            path: r'C:\Teams\Algorithms - Documents\Lectures',
+          ),
+          0.7,
+        ),
+      ];
+    picker = FakePicker();
+    moodle = FakeMoodleAuthService(delay: Duration.zero);
+    folders = InMemoryWatchedFoldersService();
+  });
+  tearDown(() async {
+    await courses.dispose();
+    await moodle.dispose();
+    await folders.dispose();
+    await db.close();
+  });
+
+  Future<void> pumpAt(
+    WidgetTester tester,
+    String location, {
+    Size size = const Size(1200, 1400),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          studyPlanRepositoryProvider.overrideWithValue(
+            StudyPlanRepository(db, clock: () => now, random: Random(1)),
+          ),
+          planClockProvider.overrideWithValue(() => now),
+          coursesRepositoryProvider.overrideWithValue(courses),
+          courseSetupProvider.overrideWithValue(setup),
+          folderPickerProvider.overrideWithValue(picker),
+          moodleAuthServiceProvider.overrideWithValue(moodle),
+          watchedFoldersServiceProvider.overrideWithValue(folders),
+        ],
+        child: StudyApp(initialLocation: location),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> tapText(WidgetTester tester, String text) async {
+    final finder = find.text(text).last;
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await settle(tester);
+  }
+
+  Future<void> search(WidgetTester tester, String text) async {
+    await tester.enterText(find.byType(TextField), text);
+    await tester.pump();
+    await tapText(tester, 'Find it');
+  }
+
+  testWidgets('subject → match → exam goal → processing → plan', (
+    tester,
+  ) async {
+    await pumpAt(tester, '/courses/start');
+    expect(find.text('What do you want to learn?'), findsOneWidget);
+    final findIt = find.widgetWithText(FilledButton, 'Find it');
+    expect(tester.widget<FilledButton>(findIt).onPressed, isNull);
+
+    await tester.enterText(find.byType(TextField), 'algo');
+    await tester.pump();
+    await tapText(tester, 'Find it');
+    expect(setup.searches, ['algo']);
+    expect(find.text('Which one is it?'), findsOneWidget);
+    expect(find.text('Moodle · ALG-101 · 12 lectures'), findsOneWidget);
+    expect(find.text('Teams / OneDrive folder, not added yet'), findsOneWidget);
+
+    await tapText(tester, 'Algorithms Lectures');
+    await tapText(tester, 'Start with this');
+    expect(setup.started.single.source, MatchSource.syncedFolder);
+
+    expect(
+      find.text('Why are you studying Algorithms Lectures?'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('coming soon'), findsNWidgets(3));
+
+    await tapText(tester, 'Choose exam date');
+    await tester.tap(find.text('21'));
+    await tester.tap(find.text('OK'));
+    await settle(tester);
+    await tapText(tester, 'Create plan');
+    await drain(tester);
+
+    expect(find.text('Processing 2 lectures… 1 ready'), findsOneWidget);
+    expect(find.text('heaps.pdf'), findsOneWidget);
+
+    await tapText(tester, 'Open my plan');
+    expect(find.text('Exam Mon 21 Dec · in 14 days'), findsOneWidget);
+  });
+
+  testWidgets('course chips search for that course', (tester) async {
+    await pumpAt(tester, '/courses/start');
+    await tapText(tester, 'Algorithms');
+    expect(setup.searches, ['Algorithms']);
+    expect(find.text('Which one is it?'), findsOneWidget);
+  });
+
+  testWidgets('nothing found: connect Moodle or choose a folder', (
+    tester,
+  ) async {
+    setup.matches = const [];
+    picker.result = r'C:\Uni\Algebra';
+    await pumpAt(tester, '/courses/start');
+    await search(tester, 'algebra');
+    expect(find.text('We couldn’t find “algebra”'), findsOneWidget);
+    expect(find.text('Connect Moodle'), findsOneWidget);
+
+    await tapText(tester, 'Choose a folder');
+    expect(setup.folders, [r'C:\Uni\Algebra']);
+    expect(find.text('Why are you studying Algebra?'), findsOneWidget);
+  });
+
+  testWidgets('Moodle connected: no Connect button', (tester) async {
+    await tester.runAsync(
+      () => moodle.signIn(
+        siteUrl: 'https://moodle.uni.edu',
+        username: 'demo',
+        password: 'demo',
+      ),
+    );
+    setup.matches = const [];
+    await pumpAt(tester, '/courses/start');
+    await search(tester, 'algebra');
+    expect(find.text('Connect Moodle'), findsNothing);
+    expect(find.text('Choose a folder'), findsOneWidget);
+  });
+
+  testWidgets('a folder that cannot be added explains why', (tester) async {
+    setup.startError = const FolderException(FolderErrorCode.insideWatched);
+    await pumpAt(tester, '/courses/start');
+    await search(tester, 'algo');
+    await tapText(tester, 'Start with this');
+    expect(
+      find.text(const FolderException(FolderErrorCode.insideWatched).message),
+      findsOneWidget,
+    );
+    expect(find.text('Which one is it?'), findsOneWidget);
+  });
+
+  testWidgets('skip the goal; no lectures yet', (tester) async {
+    await courses.dispose();
+    courses = InMemoryCoursesRepository(
+      courses: const [Course(id: 'c', name: 'Algorithms')],
+    );
+    await pumpAt(tester, '/courses/start');
+    await search(tester, 'algo');
+    await tapText(tester, 'Start with this');
+    await tapText(tester, 'Skip for now');
+    expect(find.text('Looking for lectures…'), findsOneWidget);
+  });
+
+  testWidgets('Courses screen button opens onboarding', (tester) async {
+    await pumpAt(tester, '/courses');
+    await tapText(tester, 'Start learning a subject');
+    expect(find.text('What do you want to learn?'), findsOneWidget);
+  });
+
+  testWidgets('small window has no overflow', (tester) async {
+    await pumpAt(tester, '/courses/start', size: const Size(360, 700));
+    await search(tester, 'algo');
+    expect(tester.takeException(), isNull);
+    await tapText(tester, 'Start with this');
+    expect(tester.takeException(), isNull);
+  });
+}

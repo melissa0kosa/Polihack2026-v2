@@ -28,19 +28,29 @@ class CoursesScreen extends ConsumerWidget {
             ),
         ],
       ),
+      floatingActionButton: switch (courses) {
+        AsyncData(value: final list) when list.isNotEmpty =>
+          FloatingActionButton.extended(
+            onPressed: () => context.go('/courses/start'),
+            icon: const Icon(Icons.add),
+            label: const Text('Start learning a subject'),
+          ),
+        _ => null,
+      },
       body: switch (courses) {
         AsyncData(value: final list) when list.isEmpty => MessageView(
           icon: Icons.school_outlined,
           title: 'No courses yet',
           message:
-              'Add a course folder or connect Moodle in Sources, and your '
-              'lectures will show up here.',
-          actionLabel: 'Go to Sources',
-          onAction: () => context.go('/sources'),
+              'Tell us what you want to learn: we find the course in Moodle '
+              'or your Teams folders and set everything up.',
+          actionLabel: 'Start learning a subject',
+          onAction: () => context.go('/courses/start'),
         ),
         AsyncData(value: final list) => MaxWidth(
           child: ListView.separated(
-            padding: const EdgeInsets.all(16),
+            // Room for the floating button below the last course.
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
             itemCount: list.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, i) => _CourseCard(course: list[i]),
