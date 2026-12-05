@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     # Where the worker keeps results, slide images and job records.
     data_dir: str = "data"
+    # Keep a copy of data_dir in the private Supabase Storage bucket and fetch missing files
+    # back (for hosts whose disk is wiped on restart, like Render's free plan; #218).
+    storage_mirror: bool = False
+    worker_bucket: str = "worker-files"
     # Lectures processed in parallel. Free-tier model quotas are per minute: keep this low.
     job_workers: int = 2
 
