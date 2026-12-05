@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../db/database.dart';
 import '../db/drift_lecture_sink.dart';
@@ -38,6 +40,42 @@ enum QuotaError {
   }
 }
 
+/// Why and until when the upload queue is paused (#126): for a "processing resumes at ..."
+/// banner. [until] is in local time.
+@immutable
+class QueuePause {
+  const QueuePause({required this.until, required this.reason});
+
+  final DateTime until;
+  final QuotaError reason;
+
+  Map<String, Object?> toJson() => {
+    'until': until.toUtc().toIso8601String(),
+    'reason': reason.name,
+  };
+
+  /// Null for anything unreadable.
+  static QueuePause? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final until = DateTime.tryParse('${json['until']}');
+    final reason = QuotaError.values.asNameMap()[json['reason']];
+    if (until == null || reason == null) return null;
+    return QueuePause(until: until.toLocal(), reason: reason);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is QueuePause &&
+      other.until.isAtSameMomentAs(until) &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(until.millisecondsSinceEpoch, reason);
+
+  @override
+  String toString() => 'QueuePause(${reason.name} until $until)';
+}
+
 /// Uploads `pending` lectures that have a file on this device to the worker and follows their
 /// jobs until the results are stored (issue #14).
 ///
@@ -46,8 +84,9 @@ enum QuotaError {
 ///   their next unfinished study-plan task, then the rest in course and lecture order. So a
 ///   bulk import does not spend the daily AI quota on lectures needed weeks from now.
 /// - When a job fails because the AI quota is used up, the lecture goes back to `pending` and
-///   the queue pauses ([pausedUntil]): until [dailyQuotaReset] for a daily quota, for
-///   [shortQuotaPause] for a per-minute limit.
+///   the queue pauses ([pause]): until [dailyQuotaReset] for a daily quota, for
+///   [shortQuotaPause] for a per-minute limit. With a [pauseDirectory] the pause is saved
+///   there and survives a restart, so a restart does not waste uploads on a used-up quota.
 /// - On start it first resumes lectures that are `queued` / `processing` with a job id (the
 ///   app was closed while the worker was busy).
 /// - Network problems and a missing sign-in leave the lecture as it is; it is retried after
@@ -66,12 +105,15 @@ class LectureUploadQueue {
     this.retryInterval = const Duration(minutes: 1),
     this.shortQuotaPause = const Duration(minutes: 10),
     DateTime Function(DateTime now)? dailyQuotaReset,
+    Future<Directory> Function()? pauseDirectory,
     DateTime Function()? clock,
   }) : _db = db, // ignore: prefer_initializing_formals
        _sink = sink, // ignore: prefer_initializing_formals
        _canUpload = canUpload, // ignore: prefer_initializing_formals
        _clock = clock ?? DateTime.now,
-       _dailyQuotaReset = dailyQuotaReset ?? nextGeminiQuotaReset {
+       _dailyQuotaReset = dailyQuotaReset ?? nextGeminiQuotaReset,
+       // ignore: prefer_initializing_formals
+       _pauseDirectory = pauseDirectory {
     _processor = processor(_QueueSink(this));
   }
 
@@ -80,6 +122,7 @@ class LectureUploadQueue {
   final FutureOr<bool> Function() _canUpload;
   final DateTime Function() _clock;
   final DateTime Function(DateTime now) _dailyQuotaReset;
+  final Future<Directory> Function()? _pauseDirectory;
   late final LectureProcessor _processor;
 
   /// Moodle courses chosen for processing; without it every course is processed.
@@ -91,10 +134,32 @@ class LectureUploadQueue {
   /// How long to wait after a per-minute quota error.
   final Duration shortQuotaPause;
 
-  /// Set while the AI quota is used up: no new uploads until then. Running jobs continue. For
-  /// a "processing resumes at ..." hint.
-  ValueListenable<DateTime?> get pausedUntil => _pausedUntil;
-  final _pausedUntil = ValueNotifier<DateTime?>(null);
+  /// Set while the AI quota is used up: no new uploads until [QueuePause.until]. Running jobs
+  /// continue. Cleared at the first check after it ends (at most [retryInterval] later).
+  ValueListenable<QueuePause?> get pause => _pause;
+  final _pause = ValueNotifier<QueuePause?>(null);
+
+  /// [pause] now and after every change, for a provider.
+  Stream<QueuePause?> watchPause() {
+    late final StreamController<QueuePause?> controller;
+    void push() {
+      if (!controller.isClosed) controller.add(_pause.value);
+    }
+
+    controller = StreamController(
+      onListen: () {
+        push();
+        if (!_disposed) _pause.addListener(push);
+      },
+      onCancel: () {
+        if (!_disposed) _pause.removeListener(push);
+      },
+    );
+    return controller.stream;
+  }
+
+  /// Loads a saved pause before the first upload.
+  late final Future<void> _pauseLoaded = _loadPause();
 
   /// Lectures the student opened, most recent first: they jump the queue.
   final _priority = <String>[];
@@ -139,7 +204,7 @@ class LectureUploadQueue {
     if (_disposed) return;
     _disposed = true;
     _retry?.cancel();
-    _pausedUntil.dispose();
+    _pause.dispose();
     await _changes?.cancel();
     await _selectionChanges?.cancel();
   }
@@ -171,6 +236,7 @@ class LectureUploadQueue {
     try {
       do {
         _pumpAgain = false;
+        await _pauseLoaded;
         if (_paused) return;
         if (!await _canUpload()) return;
         final free = concurrency - _active.length;
@@ -189,17 +255,57 @@ class LectureUploadQueue {
 
   bool get _paused {
     if (_disposed) return true;
-    final until = _pausedUntil.value;
-    if (until == null) return false;
-    if (_clock().isBefore(until)) return true;
-    _pausedUntil.value = null;
+    final current = _pause.value;
+    if (current == null) return false;
+    if (_clock().isBefore(current.until)) return true;
+    _pause.value = null;
+    unawaited(_savePause());
     return false;
   }
 
-  void _pauseUntil(DateTime until) {
+  void _pauseUntil(DateTime until, QuotaError reason) {
     if (_disposed) return;
-    final current = _pausedUntil.value;
-    if (current == null || until.isAfter(current)) _pausedUntil.value = until;
+    final current = _pause.value;
+    if (current != null && !until.isAfter(current.until)) return;
+    _pause.value = QueuePause(until: until.toLocal(), reason: reason);
+    unawaited(_savePause());
+  }
+
+  Future<File?> get _pauseFile async {
+    final directory = _pauseDirectory;
+    if (directory == null) return null;
+    return File(
+      '${(await directory()).path}${Platform.pathSeparator}processing_pause.json',
+    );
+  }
+
+  Future<void> _loadPause() async {
+    try {
+      final file = await _pauseFile;
+      if (file == null || !await file.exists()) return;
+      final saved = QueuePause.fromJson(jsonDecode(await file.readAsString()));
+      if (_disposed || saved == null || _pause.value != null) return;
+      if (_clock().isBefore(saved.until)) _pause.value = saved;
+    } catch (e) {
+      debugPrint('Queue: saved pause unreadable, ignored: $e');
+    }
+  }
+
+  /// Writes the current pause, or removes the file when there is none.
+  Future<void> _savePause() async {
+    try {
+      final file = await _pauseFile;
+      if (file == null) return;
+      final current = _pause.value;
+      if (current == null) {
+        if (await file.exists()) await file.delete();
+        return;
+      }
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode(current.toJson()));
+    } catch (e) {
+      debugPrint('Queue: could not save the pause: $e');
+    }
   }
 
   /// Lecture id -> date (`YYYY-MM-DD`) of its first unfinished task in a live study plan.
@@ -359,8 +465,8 @@ class LectureUploadQueue {
       _pauseUntil(switch (quota) {
         QuotaError.daily => _dailyQuotaReset(now),
         QuotaError.shortTerm => now.add(shortQuotaPause),
-      });
-      debugPrint('Queue: AI quota used up, paused until ${_pausedUntil.value}');
+      }, quota);
+      debugPrint('Queue: AI quota used up: ${_pause.value}');
       await _backToPending(lectureId);
       return;
     }
@@ -440,7 +546,14 @@ final lectureUploadQueueProvider = Provider<LectureUploadQueue>((ref) {
     sink: ref.watch(processedLectureSinkProvider),
     canUpload: () async => (await token()) != null,
     selection: ref.watch(processingSelectionProvider),
+    pauseDirectory: getApplicationSupportDirectory,
   )..start();
   ref.onDispose(queue.dispose);
   return queue;
 });
+
+/// Set while lecture processing waits for the AI quota (#126), e.g. for a banner:
+/// `ref.watch(processingPauseProvider).value` -> "resumes at ${pause.until}".
+final processingPauseProvider = StreamProvider<QueuePause?>(
+  (ref) => ref.watch(lectureUploadQueueProvider).watchPause(),
+);
