@@ -10,5 +10,11 @@ Closes #<!-- issue number -->
 - [ ] Edge cases checked (empty input, large files, no network, invalid data)
 - [ ] Branch is up to date with `main` and merges without conflicts
 
-## Notes for reviewers / other agents
+## Self-review (required, see CLAUDE.md §4a)
+- [ ] Read the full diff line by line
+- [ ] No bugs, unhandled errors, debug leftovers, secrets, or changes outside the issue's scope
+- [ ] Matches `docs/contracts.md`
+<!-- what you checked and what you fixed -->
+
+## Notes for other agents
 <!-- contract changes, follow-ups, anything the next person needs to know -->
