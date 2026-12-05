@@ -259,7 +259,7 @@ Goals, using the existing task phases and types (§2.12):
 | `pace` | `factor` (number, 0.5–2.0) | Learning takes this many times the worker's estimate, so learn tasks are scaled by it |
 | `skipped_weekday` | `weekday` (`mon` … `sun`, as in `hours_per_day`) | Tasks on this weekday are usually not done, so less is planned on it |
 | `hours_mismatch` | `planned_minutes`, `actual_minutes` (ints, per week) | The hours set don't match the time actually studied |
-| `behind` | `lecture_id`, `minutes` | Unfinished work from earlier days, spread over the next free days |
+| `behind` | `minutes`, `lecture_id`? | Unfinished work from earlier days, spread over the next free days. `lecture_id` names the lecture for `learn_lecture` and lecture quiz tasks; it is absent for `review_cards` ("unfinished reviews") and whole-course quizzes |
 | `weak_lecture` | `lecture_id` | Low quiz score or often-forgotten cards: extra review sessions |
 | `strong_lecture` | `lecture_id` | Fewer review sessions |
 | `rest_day` | `weekday` | A rest day from the preferences: nothing planned |
