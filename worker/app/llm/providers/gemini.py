@@ -4,6 +4,8 @@ Structured output: `response_mime_type="application/json"` + a Pydantic `respons
 Gemini caches repeated prefixes implicitly, so there is no explicit cache breakpoint.
 The free tier is rate limited per minute and per day; 429s are retried with backoff.
 Overload (5xx) and dropped connections are retried with a longer backoff (issue #57).
+Every call has a time limit. On a standard or premium model, a hang or an overload that
+survives one retry hands over to the lighter model at once (ModelUnavailable, issue #185).
 """
 
 import functools
@@ -16,6 +18,7 @@ from google.genai import errors, types
 from app.config import settings
 from app.llm.errors import (
     GenerationError,
+    ModelUnavailable,
     QuotaExceeded,
     QuotaExhausted,
     next_pacific_midnight,
@@ -30,6 +33,8 @@ MAX_ATTEMPTS = 5
 # Seconds to wait before retry n (1-based) after a 5xx or a dropped connection. Free-tier
 # overload ("503 model overloaded") usually clears within a minute or two.
 SERVER_BACKOFF = (5, 15, 30, 60)
+# Failed attempts after which a standard/premium model hands over to the lighter one.
+HANDOVER_AFTER = 2
 
 
 def _transport_errors() -> tuple[type[BaseException], ...]:
@@ -89,8 +94,9 @@ class GeminiProvider:
             response_mime_type="application/json",
             response_schema=request.output,
             max_output_tokens=request.max_tokens,
+            http_options=types.HttpOptions(timeout=int(settings.gemini_timeout_sec * 1000)),
         )
-        response = self._generate(model, to_parts(request), config)
+        response = self._generate(model, to_parts(request), config, _can_hand_over(model, tier))
 
         finish = _finish_reason(response)
         if finish == "MAX_TOKENS":
@@ -122,7 +128,7 @@ class GeminiProvider:
             cost_usd=0.0,  # free tier
         )
 
-    def _generate(self, model: str, parts: list, config):
+    def _generate(self, model: str, parts: list, config, hand_over: bool = False):
         for attempt in range(1, MAX_ATTEMPTS + 1):
             last = attempt == MAX_ATTEMPTS
             try:
@@ -150,6 +156,8 @@ class GeminiProvider:
                     ) from exc
                 raise GenerationError(f"Gemini rejected the request ({exc.code}).") from exc
             except errors.ServerError as exc:
+                if hand_over and attempt >= HANDOVER_AFTER:
+                    raise ModelUnavailable(f"Gemini {model} is overloaded ({exc.code}).") from exc
                 if not last:
                     self._retry_later(attempt, f"server error {exc.code}")
                     continue
@@ -159,6 +167,10 @@ class GeminiProvider:
             except errors.APIError as exc:
                 raise GenerationError(f"Gemini API error: {exc}") from exc
             except TRANSPORT_ERRORS as exc:
+                if hand_over and (_is_timeout(exc) or attempt >= HANDOVER_AFTER):
+                    raise ModelUnavailable(
+                        f"Gemini {model} did not answer ({type(exc).__name__})."
+                    ) from exc
                 if not last:
                     self._retry_later(attempt, type(exc).__name__)
                     continue
@@ -180,6 +192,15 @@ class GeminiProvider:
         wait = SERVER_BACKOFF[min(attempt, len(SERVER_BACKOFF)) - 1]
         log.warning("Gemini %s, retrying in %ds", reason, wait)
         self._sleep(wait)
+
+
+def _can_hand_over(model: str, tier: Tier) -> bool:
+    """A lighter, different Gemini model exists to take over (#185)."""
+    return tier > Tier.FAST and not settings.force_tier and settings.gemini_fast_model != model
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    return isinstance(exc, TimeoutError) or "Timeout" in type(exc).__name__
 
 
 def _finish_reason(response) -> str | None:

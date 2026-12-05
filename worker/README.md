@@ -81,7 +81,7 @@ Every model call goes through `llm.generate(request, extraction=..., gate=...)`.
   - Consecutive animation-build slides are collapsed before sending.
 - **Cost:** `app.llm.pricing.ledger.summary()` shows calls, dedup hits, batched calls, calls per tier and the estimated USD. The free profile costs $0.
 
-The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, a Groq key in `TRANSCRIPTION_API_KEY`. Free tiers are rate-limited; 429s are retried with backoff.
+The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, a Groq key in `TRANSCRIPTION_API_KEY`. Free tiers are rate-limited; 429s are retried with backoff. Each Gemini call has a time limit (`GEMINI_TIMEOUT_SEC`, 30 s). If the standard model hangs or stays overloaded, the worker switches to the fast model straight away instead of retrying for minutes (#185).
 
 ## HTTP API (`app/api/`, contracts §3)
 
@@ -97,3 +97,8 @@ The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, 
 - **Errors** use the contract format `{"error": {"code", "message"}}`. Bad metadata or a missing part gives `400`, an unsupported type `415`, and anything over 50 MB (documents) or 200 MB (media) `413`. Processing failures appear on the job as `extraction_failed`, `transcription_failed`, `generation_failed` or `internal_error`.
 - **Jobs** run in a small thread pool (`JOB_WORKERS`). Uploads are deleted after processing; text results and slide PNGs are kept under `DATA_DIR/users/{user_id}/`. On restart, jobs that were running are marked `failed` (upload again).
 - **Supabase:** with `SUPABASE_SERVICE_KEY` set, results are also written to Supabase. Only the worker-owned `lectures` columns are updated, old notes and cards are soft-deleted, and new ones are upserted. If the app has not synced the `lectures` row yet, the write is retried in the background for about 10 minutes.
+
+## Troubleshooting setup (Windows)
+
+- **`pip install -r requirements.txt` fails with an SSL or certificate error:** check `echo %CURL_CA_BUNDLE%` (or `$env:CURL_CA_BUNDLE`). A leftover value pointing to a file that no longer exists (for example from a PostgreSQL install) breaks pip. Remove the variable and open a new terminal.
+- **The worker crashes at startup with `ZoneInfoNotFoundError`:** Windows has no time-zone database; `tzdata` provides it. It is in `requirements.txt`, so re-run `pip install -r requirements.txt`.

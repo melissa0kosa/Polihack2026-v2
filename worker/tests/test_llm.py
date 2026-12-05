@@ -580,3 +580,45 @@ def test_claude_rate_limit_is_quota_exceeded_with_retry_after(tiers):
     with pytest.raises(llm.QuotaExceeded) as err:  # no header: about a minute
         ClaudeProvider(FakeClaude(rate_limited({}))).run(request(), "claude-haiku-5-5", Tier.FAST)
     assert 55 <= (err.value.retry_at - before).total_seconds() <= 65
+
+
+def _gemini_tiers(monkeypatch):
+    monkeypatch.setattr(settings, "llm_profile", "free")
+    monkeypatch.setattr(settings, "gemini_fast_model", "lite")
+    monkeypatch.setattr(settings, "gemini_standard_model", "flash")
+    monkeypatch.setattr(settings, "gemini_premium_model", "flash")
+
+
+def test_a_hanging_model_hands_over_to_the_fast_model_at_once(monkeypatch):
+    """Issue #185: a timeout on a standard model is not retried for minutes."""
+    _gemini_tiers(monkeypatch)
+    sleeps = []
+    hang = httpx.ReadTimeout("timed out")
+    gemini = FakeGemini(hang, gemini_reply('{"value": "ok"}'))
+    llm.set_providers({"gemini": GeminiProvider(gemini, sleep=sleeps.append)})
+
+    result = llm.generate(request())
+    assert result.output.value == "ok" and result.tier == Tier.FAST
+    assert [c["model"] for c in gemini.calls] == ["flash", "lite"] and sleeps == []
+    assert gemini.calls[0]["config"].http_options.timeout == int(settings.gemini_timeout_sec * 1000)
+
+
+def test_lasting_overload_hands_over_after_one_retry(monkeypatch):
+    _gemini_tiers(monkeypatch)
+    sleeps = []
+    overloaded = genai_errors.ServerError(503, {"error": {"message": "model overloaded"}})
+    gemini = FakeGemini(overloaded, overloaded, gemini_reply('{"value": "ok"}'))
+    llm.set_providers({"gemini": GeminiProvider(gemini, sleep=sleeps.append)})
+
+    result = llm.generate(request())
+    assert result.tier == Tier.FAST and sleeps == [5]
+    assert [c["model"] for c in gemini.calls] == ["flash", "flash", "lite"]
+
+
+def test_the_fast_model_keeps_retrying_when_it_hangs(monkeypatch):
+    """No lighter model below fast: it retries with backoff, then gives a clear error."""
+    _gemini_tiers(monkeypatch)
+    hang = httpx.ReadTimeout("timed out")
+    gemini = FakeGemini(hang, gemini_reply('{"value": "ok"}'))
+    result = GeminiProvider(gemini, sleep=lambda s: None).run(request(), "lite", Tier.FAST)
+    assert result.output.value == "ok" and len(gemini.calls) == 2
