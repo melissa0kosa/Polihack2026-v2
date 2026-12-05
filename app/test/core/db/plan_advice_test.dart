@@ -181,7 +181,9 @@ void main() {
         'weekday_done_rate',
         'preferences',
         'lectures',
+        'other_exams',
       });
+      expect(summary['other_exams'], isEmpty);
       expect(summary['course_id'], 'c1');
       expect(summary['goal'], 'exam');
       expect(summary['days_left'], 14);
@@ -218,6 +220,91 @@ void main() {
             .fold<int>(0, (s, t) => s + t.estimatedMinutes),
       );
       expect(await repo.adviceSummary('none'), isNull);
+    });
+  });
+
+  group('several exams (v10, #264)', () {
+    setUp(() async {
+      await prefs.save((await prefs.load()).copyWith(aiAdvice: true));
+      for (final (id, name) in [('c1', 'Algebra'), ('c2', 'Biology')]) {
+        await db
+            .into(db.courses)
+            .insert(
+              CoursesCompanion.insert(id: id, name: name, source: 'manual'),
+            );
+      }
+      for (var i = 0; i < 3; i++) {
+        await db
+            .into(db.lectures)
+            .insert(
+              LecturesCompanion.insert(
+                id: 'm$i',
+                courseId: 'c2',
+                sourceFileId: 't$i',
+                title: 'Bio $i',
+                orderIndex: Value(i),
+                outputLanguage: 'ro',
+                estimatedMinutes: const Value(240),
+              ),
+            );
+      }
+      await save();
+      await repo.savePlan(
+        courseId: 'c2',
+        examDate: monday.addDays(10),
+        hoursPerDay: const WeeklyHours.everyDay(2),
+      );
+    });
+
+    test('the summary lists the other exams', () async {
+      final others = (await repo.adviceSummary('c1'))!['other_exams']! as List;
+      expect(others, hasLength(1));
+      final other = others.single as Map<String, Object?>;
+      expect(other['course_id'], 'c2');
+      expect(other['course_title'], 'Biology');
+      expect(other['exam_date'], '${monday.addDays(10)}');
+      expect(other['remaining_minutes'], greaterThan(0));
+      expect(other['avg_quiz_score'], isNull);
+    });
+
+    test(
+      'course weights are stored, clamped, and unknown ids dropped',
+      () async {
+        await repo.applyAdvice(
+          'c1',
+          weights: const {},
+          courseWeights: const {'c1': 3.0, 'c2': 0.8, 'nope': 1.5},
+          text: 'Biology first.',
+        );
+        final codes = {
+          for (final a in (await current()).adjustments)
+            if (a.code == 'ai_course_weight')
+              a.fields['course_id']: a.fields['factor'],
+        };
+        expect(codes, {'c1': 2.0, 'c2': 0.8});
+      },
+    );
+
+    test('a course weight moves time to that course on shared days', () async {
+      // Biology's share of Monday, as Algebra's exam_clash code records it.
+      Future<int> biologyOnMonday() async => [
+        for (final a in (await current()).adjustments)
+          if (a.code == 'exam_clash' && a.fields['date'] == '$monday')
+            a.fields['minutes']! as int,
+      ].single;
+
+      final before = await biologyOnMonday();
+      await repo.applyAdvice(
+        'c1',
+        weights: const {},
+        courseWeights: const {'c1': 2.0, 'c2': 0.5},
+        text: 'Algebra first.',
+      );
+      expect(await biologyOnMonday(), lessThan(before));
+      // Turned off: the weights are gone and the split is as before.
+      await prefs.save((await prefs.load()).copyWith(aiAdvice: false));
+      await repo.regenerate('c1');
+      expect(await biologyOnMonday(), before);
     });
   });
 

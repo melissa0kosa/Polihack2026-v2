@@ -94,13 +94,21 @@ class PlanAdjustment {
         'lecture_id': lectureId,
         'factor': _round2(factor),
       });
+
+  /// A course weight from `POST /v1/plan/advice` (v10): multiplies that course's required
+  /// rate when overlapping plans share a day.
+  static PlanAdjustment aiCourseWeight(String courseId, double factor) =>
+      PlanAdjustment('ai_course_weight', {
+        'course_id': courseId,
+        'factor': _round2(factor),
+      });
   static PlanAdjustment weakLecture(String lectureId) =>
       PlanAdjustment('weak_lecture', {'lecture_id': lectureId});
   static PlanAdjustment strongLecture(String lectureId) =>
       PlanAdjustment('strong_lecture', {'lecture_id': lectureId});
 
   /// `pace`, `skipped_weekday`, `hours_mismatch`, `behind`, `weak_lecture`, `strong_lecture`,
-  /// `rest_day`, `ai_weight` (v7), `break_date`, `exam_clash`, `dropped` (v10) and later ones. Screens ignore codes they don't know.
+  /// `rest_day`, `ai_weight` (v7), `break_date`, `exam_clash`, `dropped`, `ai_course_weight` (v10) and later ones. Screens ignore codes they don't know.
   final String code;
   final Map<String, Object?> fields;
 
