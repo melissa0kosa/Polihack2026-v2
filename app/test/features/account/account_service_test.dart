@@ -11,6 +11,7 @@ void main() {
         accountErrorFor(AuthApiException('x', code: c));
     expect(code('invalid_credentials'), AccountErrorCode.invalidCredentials);
     expect(code('email_not_confirmed'), AccountErrorCode.emailNotConfirmed);
+    expect(code('otp_expired'), AccountErrorCode.invalidCode);
     expect(code('user_already_exists'), AccountErrorCode.emailTaken);
     expect(code('email_exists'), AccountErrorCode.emailTaken);
     expect(code('weak_password'), AccountErrorCode.weakPassword);

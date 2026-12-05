@@ -44,6 +44,21 @@ class FakeAccounts implements AccountService {
     return mustConfirm;
   }
 
+  /// The code [confirmSignUp] accepts.
+  String validCode = '123456';
+
+  @override
+  Future<void> confirmSignUp({
+    required String email,
+    required String code,
+  }) async {
+    calls.add('confirm $email $code');
+    if (code != validCode) {
+      throw const AccountException(AccountErrorCode.invalidCode);
+    }
+    _set(AccountUser(email: email));
+  }
+
   @override
   Future<void> resendConfirmation(String email) async =>
       calls.add('resend $email');
@@ -137,7 +152,9 @@ void main() {
     expect(find.text('Sign out'), findsNothing);
   });
 
-  testWidgets('create account → confirm email → sign in', (tester) async {
+  testWidgets('create account → the code from the email signs in (#196)', (
+    tester,
+  ) async {
     await pump(tester);
     await tapText(tester, 'New here? Create an account');
     await fill(tester, 'ana@uni.edu', 'short');
@@ -149,20 +166,49 @@ void main() {
     expect(accounts.calls, ['signUp ana@uni.edu']);
     expect(find.text('Confirm your email'), findsOneWidget);
     expect(find.textContaining('ana@uni.edu'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing, reason: 'not signed in yet');
 
-    await tapText(tester, 'Send the link again');
+    await tapText(tester, 'Send a new code');
     expect(accounts.calls.last, 'resend ana@uni.edu');
-    expect(find.text('Sent again. Check your inbox.'), findsOneWidget);
+    expect(find.text('New code sent. Check your inbox.'), findsOneWidget);
 
-    await tapText(tester, 'I confirmed it, sign in');
-    expect(find.text('Sign in'), findsOneWidget);
-    // The email is kept, only the password is typed again.
+    // Empty and malformed codes never reach the server.
+    await tapText(tester, 'Confirm');
+    expect(find.text('Enter the code from the email'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Code'), '12ab');
+    await tapText(tester, 'Confirm');
+    expect(find.text('The code is the 6 digits in the email'), findsOneWidget);
+
     await tester.enterText(
-      find.widgetWithText(TextFormField, 'Password'),
-      'long enough',
+      find.widgetWithText(TextFormField, 'Code'),
+      '000000',
     );
-    await tapText(tester, 'Sign in');
+    await tapText(tester, 'Confirm');
+    expect(find.textContaining('wrong or has expired'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Code'),
+      ' 123456 ',
+    );
+    await tapText(tester, 'Confirm');
+    expect(accounts.calls.last, 'confirm ana@uni.edu 123456');
     expect(find.text('Sign out'), findsOneWidget);
+  });
+
+  testWidgets('signing in before confirming asks for the code (#196)', (
+    tester,
+  ) async {
+    accounts.signInError = AccountErrorCode.emailNotConfirmed;
+    await pump(tester);
+    await fill(tester, 'ana@uni.edu', 'long enough');
+    await tapText(tester, 'Sign in');
+    expect(find.text('Confirm your email'), findsOneWidget);
+    expect(find.textContaining('enter the code'), findsOneWidget);
+    expect(find.text('Sign out'), findsNothing);
+
+    await tapText(tester, 'Back to sign in');
+    expect(find.text('Sign in'), findsOneWidget);
   });
 
   testWidgets('sign out with everything synced', (tester) async {
