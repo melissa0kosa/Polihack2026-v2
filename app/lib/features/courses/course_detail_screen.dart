@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/lecture.dart';
+import '../chat/chat_feature.dart';
 import '../flashcards/data/flashcards_providers.dart';
 import 'data/courses_providers.dart';
 import 'widgets/lecture_status_badge.dart';
@@ -87,7 +88,8 @@ class CourseDetailScreen extends ConsumerWidget {
               ),
             ),
           if (lectures case AsyncData(value: final list)
-              when list.any((l) => l.status == LectureStatus.ready))
+              when chatEnabled &&
+                  list.any((l) => l.status == LectureStatus.ready))
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(

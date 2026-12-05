@@ -9,6 +9,7 @@ import 'package:study_app/core/models/citation.dart';
 import 'package:study_app/core/models/course.dart';
 import 'package:study_app/core/models/lecture.dart';
 import 'package:study_app/core/models/quiz.dart';
+import 'package:study_app/features/chat/chat_feature.dart';
 import 'package:study_app/features/courses/data/courses_providers.dart';
 import 'package:study_app/features/courses/data/in_memory_courses_repository.dart';
 import 'package:study_app/features/notes/data/demo_notes.dart';
@@ -326,4 +327,17 @@ void main() {
     await settle(tester);
     expect(find.text('Question 1 of 3'), findsOneWidget);
   });
+
+  // #134: chat is hidden unless the app is built with --dart-define=CHAT=true.
+  testWidgets('no Ask (chat) button on the course page', (tester) async {
+    await pumpAt(tester, '/courses/c');
+    expect(find.widgetWithText(TextButton, 'Course quiz'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Ask'), findsNothing);
+  }, skip: chatEnabled);
+
+  testWidgets('no Ask (chat) button on a ready lecture', (tester) async {
+    await pumpAt(tester, '/courses/c/lectures/l1');
+    expect(find.widgetWithText(TextButton, 'Quiz'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Ask'), findsNothing);
+  }, skip: chatEnabled);
 }
