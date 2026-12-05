@@ -223,6 +223,26 @@ void main() {
     });
   });
 
+  testWidgets('profile menu: /settings/usage opens Usage (#299)', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings/usage');
+    await tester.pumpAndSettle();
+    expect(find.text('Lectures ready'), findsOneWidget);
+  });
+
+  testWidgets('profile menu: /settings/subscriptions opens Subscriptions', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      size: large,
+      initialLocation: '/settings/subscriptions',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Free beta'), findsOneWidget);
+  });
+
   testWidgets('Settings: reading font, spacing, size and motion', (
     tester,
   ) async {
