@@ -232,20 +232,15 @@ void main() {
     expect(media().textScaler.scale(10), closeTo(10, 0.01));
   });
 
-  testWidgets('Settings: colour palette changes light and dark', (
+  testWidgets('Settings: light and dark theme, no colour palettes', (
     tester,
   ) async {
     await pumpApp(tester, size: large, initialLocation: '/settings');
     ThemeData theme() => Theme.of(tester.element(find.text('Preview')));
 
+    expect(find.text('Coastal blue'), findsNothing);
+    expect(find.text('Rose'), findsNothing);
     expect(theme().colorScheme.primary, AppPalette.light.ink);
-
-    await tapInSettings(tester, find.text('Coastal blue'));
-    expect(theme().scaffoldBackgroundColor, AppPalette.coastalLight.background);
-    expect(theme().colorScheme.primary, AppPalette.coastalLight.accent);
-
-    await tapInSettings(tester, find.text('Rose'));
-    expect(theme().colorScheme.primary, AppPalette.roseLight.accent);
 
     await tapInSettings(
       tester,
@@ -254,8 +249,8 @@ void main() {
         matching: find.text('Dark'),
       ),
     );
-    expect(theme().scaffoldBackgroundColor, AppPalette.roseDark.background);
-    expect(theme().colorScheme.primary, AppPalette.roseDark.accent);
+    expect(theme().scaffoldBackgroundColor, AppPalette.dark.background);
+    expect(theme().colorScheme.primary, AppPalette.dark.accent);
   });
 
   testWidgets('Courses show where lectures come from', (tester) async {

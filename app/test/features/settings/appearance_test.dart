@@ -8,7 +8,6 @@ void main() {
   group('UserPrefs', () {
     test('round-trips through JSON', () {
       const prefs = UserPrefs(
-        palette: ColorPalette.rose,
         font: ReadingFont.openDyslexic,
         textSize: TextSize.large,
         lineSpacing: LineSpacing.relaxed,
@@ -35,8 +34,8 @@ void main() {
       addTearDown(container.dispose);
       final notifier = container.read(userPrefsProvider.notifier);
 
-      notifier.update((p) => p.copyWith(palette: ColorPalette.coastal));
-      expect(container.read(userPrefsProvider).palette, ColorPalette.coastal);
+      notifier.update((p) => p.copyWith(font: ReadingFont.atkinson));
+      expect(container.read(userPrefsProvider).font, ReadingFont.atkinson);
 
       notifier.reset();
       expect(container.read(userPrefsProvider), const UserPrefs());
@@ -60,16 +59,19 @@ void main() {
       }
     });
 
-    test('each palette has a light and a dark version', () {
-      for (final choice in ColorPalette.values) {
-        for (final b in Brightness.values) {
-          final theme = AppTheme.build(b, prefs: UserPrefs(palette: choice));
-          final p = AppPalette.forChoice(choice, b);
-          expect(theme.scaffoldBackgroundColor, p.background);
-          expect(theme.colorScheme.primary, p.accent);
-          expect(theme.brightness, b);
-        }
+    test('one palette: light and dark only', () {
+      for (final b in Brightness.values) {
+        final theme = AppTheme.build(b);
+        final p = b == Brightness.dark ? AppPalette.dark : AppPalette.light;
+        expect(theme.scaffoldBackgroundColor, p.background);
+        expect(theme.colorScheme.primary, p.accent);
+        expect(theme.brightness, b);
       }
+    });
+
+    test('a saved Blue or Rose choice is ignored', () {
+      final prefs = UserPrefs.fromJson({'palette': 'rose', 'font': 'atkinson'});
+      expect(prefs, const UserPrefs(font: ReadingFont.atkinson));
     });
 
     test('reading font, spacing and motion', () {

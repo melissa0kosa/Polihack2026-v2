@@ -22,76 +22,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
        accentSoft = accentSoft ?? surface,
        onAccent = onAccent ?? background;
 
-  /// The palette for a Settings colour choice.
-  static AppPalette forChoice(ColorPalette choice, Brightness brightness) {
-    final dark = brightness == Brightness.dark;
-    return switch (choice) {
-      ColorPalette.neutral => dark ? AppPalette.dark : AppPalette.light,
-      ColorPalette.coastal => dark ? coastalDark : coastalLight,
-      ColorPalette.rose => dark ? roseDark : roseLight,
-    };
-  }
-
-  /// "Coastal": sea-mist blue with a deeper sea accent.
-  static const coastalLight = AppPalette(
-    background: Color(0xFFEAF3F6),
-    surface: Color(0xFFD6E8EF),
-    raised: Color(0xFFF6FAFB),
-    border: Color(0xFFB3CCD6),
-    muted: Color(0xFF4F6E7C),
-    subtle: Color(0xFF24434F),
-    ink: Color(0xFF132E39),
-    accent: Color(0xFF2A7393),
-    accentSoft: Color(0xFFCBE4EE),
-    onAccent: Color(0xFFF6FAFB),
-    leftAlignReading: false,
-  );
-
-  /// "Coastal" at night: deep harbour blue with a light sea accent.
-  static const coastalDark = AppPalette(
-    background: Color(0xFF0F1B21),
-    surface: Color(0xFF15252D),
-    raised: Color(0xFF1C2F38),
-    border: Color(0xFF2D4652),
-    muted: Color(0xFF8FAAB6),
-    subtle: Color(0xFFCDE0E7),
-    ink: Color(0xFFEAF4F7),
-    accent: Color(0xFF7CC7E0),
-    accentSoft: Color(0xFF1E3D4A),
-    onAccent: Color(0xFF0F1B21),
-    leftAlignReading: false,
-  );
-
-  /// "Rose": blush paper with a dusty-rose accent.
-  static const roseLight = AppPalette(
-    background: Color(0xFFF8EEED),
-    surface: Color(0xFFF0DDDB),
-    raised: Color(0xFFFCF7F6),
-    border: Color(0xFFDCC2C0),
-    muted: Color(0xFF80636A),
-    subtle: Color(0xFF4A3036),
-    ink: Color(0xFF2C1A1F),
-    accent: Color(0xFFA54B60),
-    accentSoft: Color(0xFFF2D3D9),
-    onAccent: Color(0xFFFCF7F6),
-    leftAlignReading: false,
-  );
-
-  /// "Rose" at night: deep plum with a soft pink accent.
-  static const roseDark = AppPalette(
-    background: Color(0xFF1C1417),
-    surface: Color(0xFF261B1F),
-    raised: Color(0xFF312428),
-    border: Color(0xFF4C363D),
-    muted: Color(0xFFB79CA3),
-    subtle: Color(0xFFEBD7DA),
-    ink: Color(0xFFF8ECEC),
-    accent: Color(0xFFEBA1B2),
-    accentSoft: Color(0xFF4A2933),
-    onAccent: Color(0xFF1C1417),
-    leftAlignReading: false,
-  );
-
   /// "Warm Cream & Cool Pebble".
   static const light = AppPalette(
     background: Color(0xFFF4EFE6),
@@ -203,10 +133,9 @@ abstract final class AppTheme {
   }) {
     final family = prefs.font.family;
     final isDark = brightness == Brightness.dark;
-    final p = AppPalette.forChoice(
-      prefs.palette,
-      brightness,
-    ).copyWith(leftAlignReading: family != null);
+    final p = (isDark ? AppPalette.dark : AppPalette.light).copyWith(
+      leftAlignReading: family != null,
+    );
     // Muted brick: errors must still read as errors, without a bright accent.
     final error = isDark ? const Color(0xFFD9A59E) : const Color(0xFF8A4B45);
 
