@@ -18,6 +18,7 @@ import os
 import shutil
 import tempfile
 import threading
+import time
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -243,10 +244,26 @@ def _write_json(path: Path, data) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+# On Windows, os.replace fails with "Access is denied" while another thread (a job
+# poll reading the same file) or a virus scanner has the target open (issue #99).
+REPLACE_WAITS = (0.05, 0.05, 0.1, 0.1, 0.2, 0.2, 0.3, 0.3, 0.5)  # ~1.8 s in total
+
+
+def _replace(src: str, dst: Path, sleep=time.sleep) -> None:
+    for wait in (*REPLACE_WAITS, None):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if wait is None:
+                raise
+            sleep(wait)
 
 
 def _read_json(path: Path):

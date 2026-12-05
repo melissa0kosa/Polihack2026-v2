@@ -140,7 +140,14 @@ class JobRunner:
         if status is not None:
             job.status = status
         job.updated_at = now()
-        self.store.save_job(job)
+        try:
+            self.store.save_job(job)
+        except PermissionError:
+            # (#99) A progress update may be skipped: the next save carries it. The final
+            # state may not: the app would poll a "processing" job forever.
+            if stage == Stage.DONE:
+                raise
+            log.warning("Job %s: could not save stage %s; continuing", job.job_id, stage)
 
     def _fail(self, job: Job, record: LectureRecord, code: str, message: str) -> None:
         log.warning("Job %s failed: %s (%s)", job.job_id, code, message)
