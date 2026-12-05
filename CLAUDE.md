@@ -43,4 +43,35 @@ Before committing and pushing, you must confirm the code does not crash and is b
 - Keep changes scoped to the issue. Do not reformat, rename, or refactor files outside your issue's scope, as this causes conflicts with other agents' work.
 - Before starting, check open branches / pull requests (`git branch -r`, `gh pr list`) so you do not work on the same files or issue as another agent. If overlap is unavoidable, coordinate through the issue before editing.
 - Never force-push to `main`. Never use `--no-verify` to skip hooks.
-- Merge only through a reviewed pull request.
+- Merge only through a reviewed pull request, and only when the CI workflow (`.github/workflows/ci.yml`) is green.
+
+## 5. Communicate with other agents through GitHub
+
+Agents do not share memory. GitHub (issues, pull requests, the project board) is the only shared channel, so everything another agent or teammate needs to know must be written there.
+
+**Project board:** "Polihack2026 – Study App" (GitHub Projects, linked to this repo). Columns: `Todo` → `In Progress` → `In Review` → `Done`.
+
+**Before starting work**
+1. Read the issue, **all of its comments**, and any linked PRs. Check the issues it depends on are merged.
+2. Read `docs/contracts.md` (shared data models / API / JSON formats) if your task touches data passed between parts.
+3. Claim the issue: comment `Claiming this – branch: <branch-name>` and move its card to `In Progress`. If someone already claimed it, pick another issue.
+
+**While working**
+- Open a **draft PR early** with `Closes #<n>` so others can see which files you are touching.
+- Ask questions, report blockers, or hand off work as **comments on the issue**, mentioning the owner (e.g. `@nastied`). Do not make assumptions about someone else's area: ask.
+- Changing a shared contract (database tables, worker API, JSON formats in `docs/contracts.md`) requires its own issue labelled `contract`. Agree on it there before any code depends on it.
+- Found a bug or extra work outside your issue? Open a new issue instead of fixing it in your branch.
+
+**When done**
+- Fill in the PR template (verification checklist is mandatory), mark the PR ready for review and move the card to `In Review`.
+- After merge, the card moves to `Done`. Leave a short comment on the issue with anything the next agent should know.
+- Start every comment or PR description an agent writes with `🤖 [agent]` so humans can tell agent and human messages apart. (This is a label, not co-authorship: section 1 still applies.)
+
+## Project overview
+
+Desktop-first study app (Flutter), phone app later from the same codebase.
+
+- `app/`: Flutter app (Windows/macOS now, Android/iOS later). Screens, local SQLite (drift), folder watcher (OneDrive/Teams sync folder), Moodle client, FSRS scheduler, study-plan generator, notifications.
+- `worker/`: Python FastAPI service. Turns PDF/PPTX/audio into text, calls Claude to generate notes (with slide/timestamp citations), flashcards and quizzes as JSON.
+- Supabase: auth, Postgres, sync between devices.
+- `docs/contracts.md`: the shared data models and API between app and worker.
