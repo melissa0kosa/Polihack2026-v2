@@ -65,7 +65,24 @@ class LectureNotesScreen extends ConsumerWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (lecture case AsyncData(value: final l?)
+              when l.status == LectureStatus.ready)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}'
+                  '/lectures/${Uri.encodeComponent(lectureId)}/quiz',
+                ),
+                icon: const Icon(Icons.quiz_outlined),
+                label: const Text('Quiz'),
+              ),
+            ),
+        ],
+      ),
       body: body,
     );
   }
