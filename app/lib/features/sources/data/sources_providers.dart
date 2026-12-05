@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config.dart';
+import '../../../core/moodle/moodle_account.dart';
 import '../../../core/watcher/folder_watcher.dart';
 
 import 'folder_picker.dart';
@@ -17,8 +18,11 @@ final watchedFoldersServiceProvider = Provider<WatchedFoldersService>((ref) {
   return service;
 });
 
-/// Stand-in until the Moodle client (#16) replaces this provider's body.
+/// The Moodle connector (#16), or a stand-in with `--dart-define=DEMO_DATA=true`.
 final moodleAuthServiceProvider = Provider<MoodleAuthService>((ref) {
+  if (!AppConfig.fromEnvironment().demoData) {
+    return ref.watch(moodleAccountServiceProvider);
+  }
   final service = FakeMoodleAuthService();
   ref.onDispose(service.dispose);
   return service;

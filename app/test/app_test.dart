@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
 import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/moodle/moodle_account.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
@@ -30,6 +31,8 @@ Future<void> pumpApp(
           ref.onDispose(db.close);
           return db;
         }),
+        // The OS credential store is a platform plugin, not available in widget tests.
+        moodleTokenStoreProvider.overrideWithValue(InMemoryMoodleTokenStore()),
       ],
       child: StudyApp(initialLocation: initialLocation),
     ),
