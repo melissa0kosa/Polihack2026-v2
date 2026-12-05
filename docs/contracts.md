@@ -1,0 +1,500 @@
+# Shared contracts
+
+**Contract version: 1**
+
+This document is the single source of truth for data passed between the Flutter app (`app/`), the Python worker (`worker/`) and Supabase. Code in any part must match it.
+
+Changing anything here requires an issue labelled `contract`, agreement in that issue from the owners of the affected parts, and a PR that updates this file **before** any code depends on the change (see CLAUDE.md §5).
+
+---
+
+## 1. Conventions
+
+| Topic | Rule |
+|---|---|
+| JSON field names | `snake_case` everywhere (API, Supabase columns). Dart models map with `@JsonKey`/`fieldRename: FieldRename.snake`; Python uses Pydantic models with the same names. |
+| IDs | UUID v4 strings. Created by **whoever creates the row** (the app creates courses, lectures, source files, reviews, plans; the worker creates notes, flashcards, quiz questions). Client-side IDs let the app work offline. |
+| Timestamps | ISO 8601 in UTC with `Z`, e.g. `"2026-12-05T14:03:00Z"`. |
+| Calendar dates | `YYYY-MM-DD` in the user's local calendar, e.g. exam dates and study-task dates. |
+| Durations | Seconds as numbers (`start_sec`, `duration_sec`), minutes as integers for study time (`estimated_minutes`). |
+| Languages | BCP-47 codes: `"en"`, `"ro"`, `"ar"`, `"hi"`, … Right-to-left rendering is decided by the app from the code (`ar`, `he`, `fa`, `ur`). |
+| Ownership | Every stored row has `user_id` (Supabase auth user id). Row-level security: users only read and write their own rows. |
+| Sync columns | Every syncable table has `created_at`, `updated_at`, `deleted_at` (nullable; soft delete). Sync rule: **last `updated_at` wins**. Never hard-delete synced rows. |
+| Enums | Lowercase `snake_case` strings, exactly as listed below. Unknown values must be handled gracefully (treat as the safest default, log a warning). |
+
+---
+
+## 2. Entities
+
+Fields marked `?` are nullable / optional. Sync columns (`created_at`, `updated_at`, `deleted_at`) and `user_id` exist on every table unless noted and are omitted from the tables below.
+
+### 2.1 Course
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `name` | string | e.g. "Algorithms and Data Structures" |
+| `code` | string? | e.g. "ADS-101" |
+| `source` | enum | `folder` \| `moodle` \| `manual` |
+| `folder_path` | string? | Watched folder on **this device** for `source = folder`. Local only, never synced. |
+| `moodle_site_url` | string? | e.g. `"https://moodle.example.edu"` |
+| `moodle_course_id` | int? | Moodle course id |
+| `color` | string? | Hex, e.g. `"#3B82F6"` |
+
+### 2.2 SourceFile
+
+A file the app found (watched folder, Moodle, manual upload). One source file produces at most one lecture.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `course_id` | uuid | |
+| `lecture_id` | uuid? | Set once a lecture is created for it |
+| `origin` | enum | `folder` \| `moodle` \| `upload` |
+| `file_name` | string | |
+| `mime_type` | string | see supported types in §3.2 |
+| `size_bytes` | int | |
+| `sha256` | string | Hex. Used to skip duplicates and unchanged files |
+| `local_path` | string? | Local only, never synced |
+| `moodle_file_url` | string? | Without the token |
+| `file_modified_at` | timestamp | From the file system / Moodle |
+
+### 2.3 Lecture
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by the app before upload |
+| `course_id` | uuid | |
+| `source_file_id` | uuid | |
+| `title` | string | Initially the file name; the worker may suggest a better one (`suggested_title`) |
+| `order_index` | int | Position within the course (0-based). Used by the planner to learn lectures in order |
+| `status` | enum | `pending` (found, not uploaded) \| `queued` \| `processing` \| `ready` \| `failed` |
+| `job_id` | uuid? | Current worker job |
+| `error_code` | string? | See §3.6 when `status = failed` |
+| `source_language` | string? | Detected by the worker |
+| `output_language` | string | Language the notes and cards are written in (user setting) |
+| `slide_count` | int? | For PDF/PPTX |
+| `duration_sec` | number? | For audio/video |
+| `estimated_minutes` | int | Study time for a first pass, set by the worker. Formula: `max(15, round(2 * slide_count + 1.5 * duration_sec / 60))`. Planner input |
+| `processed_at` | timestamp? | |
+
+### 2.4 Citation (embedded object, not a table)
+
+Points to where something came from in the lecture. **Every generated bullet, card and question has at least one citation.**
+
+| Field | Type | Notes |
+|---|---|---|
+| `lecture_id` | uuid | |
+| `slide` | int? | 1-based slide / PDF page number |
+| `start_sec` | number? | Start of the transcript segment |
+| `end_sec` | number? | End of the transcript segment |
+| `quote` | string? | Short verbatim excerpt from the source, max 200 characters |
+
+Rule: at least one of `slide` or `start_sec` is set. The app shows `slide` as "Slide 12" and `start_sec` as "mm:ss" (or "h:mm:ss").
+
+```json
+{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 12, "start_sec": 1834.5, "end_sec": 1872.0, "quote": "A heap is a complete binary tree that satisfies the heap property" }
+```
+
+### 2.5 Note
+
+One per lecture (per output language). Stored in Supabase as a row with the content in a `jsonb` column `content`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by the worker |
+| `lecture_id` | uuid | |
+| `language` | string | = lecture `output_language` |
+| `content` | NoteContent | see below |
+| `verified` | bool | `true` if the faithfulness check passed for every bullet |
+| `model` | string | e.g. `"claude-sonnet-5-5"` |
+| `generated_at` | timestamp | |
+
+`NoteContent`:
+
+| Field | Type |
+|---|---|
+| `summary` | `{ text: string, citations: Citation[] }`, 3–6 sentences |
+| `sections` | `[{ id: string, heading: string, bullets: [{ id: string, text: string, citations: Citation[], verified: bool }] }]` |
+| `key_concepts` | `[{ id: string, term: string, explanation: string, example: string?, citations: Citation[] }]` |
+| `glossary` | `[{ term: string, definition: string, original_term: string?, citations: Citation[] }]`. `original_term` keeps the term in the source language when notes are translated |
+| `exam_topics` | `[{ id: string, topic: string, why: string, citations: Citation[] }]` |
+
+Item `id`s inside `content` are short stable strings (e.g. `"s1"`, `"s1b3"`, `"k4"`) so flashcards and questions can reference concepts.
+
+### 2.6 Flashcard
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by the worker |
+| `lecture_id` | uuid | |
+| `course_id` | uuid | |
+| `front` | string | Question / prompt. Plain text, may contain inline Markdown (`**bold**`, `` `code` ``) |
+| `back` | string | Answer, same format |
+| `concept_id` | string? | `key_concepts[].id` from the note |
+| `bloom_level` | enum | `remember` \| `understand` \| `apply` \| `analyze` \| `evaluate` \| `create` |
+| `citations` | Citation[] | |
+
+### 2.7 CardState (FSRS)
+
+Per user and card. Created by the app when a card is first shown; only the app writes it.
+
+| Field | Type | Notes |
+|---|---|---|
+| `card_id` | uuid | Primary key together with `user_id` |
+| `state` | enum | `new` \| `learning` \| `review` \| `relearning` |
+| `due` | timestamp | |
+| `stability` | number | FSRS |
+| `difficulty` | number | FSRS |
+| `scheduled_days` | int | FSRS |
+| `reps` | int | |
+| `lapses` | int | |
+| `step` | int? | Learning step index (FSRS-6 implementations) |
+| `last_review` | timestamp? | |
+
+If the Dart FSRS package uses different internal fields, map them to these columns in `app/lib/core/fsrs/`. Do not change the columns without a contract issue.
+
+### 2.8 ReviewLog
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `card_id` | uuid | |
+| `rating` | int | `1` again, `2` hard, `3` good, `4` easy |
+| `state_before` | enum | Same values as `CardState.state` |
+| `reviewed_at` | timestamp | |
+| `duration_ms` | int | Time to answer |
+
+### 2.9 QuizQuestion
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by the worker |
+| `lecture_id` | uuid | |
+| `course_id` | uuid | |
+| `question` | string | |
+| `options` | `[{ id: string, text: string }]` | 4 options, ids `"a"`–`"d"` |
+| `correct_option_id` | string | |
+| `explanation` | string | Why the answer is right and the most tempting wrong option is wrong |
+| `topic` | string | Short topic label, used for "weak topics" |
+| `concept_id` | string? | `key_concepts[].id` |
+| `bloom_level` | enum | As in Flashcard |
+| `difficulty` | enum | `easy` \| `medium` \| `hard` |
+| `citations` | Citation[] | |
+
+### 2.10 QuizAttempt
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `course_id` | uuid | |
+| `lecture_id` | uuid? | `null` = whole-course quiz |
+| `started_at` | timestamp | |
+| `finished_at` | timestamp? | |
+| `answers` | `[{ question_id: uuid, chosen_option_id: string, correct: bool, time_ms: int }]` | jsonb |
+| `score` | number | 0.0–1.0 |
+
+Weak topics = topics with accuracy < 0.6 over the user's last 3 attempts that include them. Computed by the app.
+
+### 2.11 StudyPlan
+
+One active plan per course. Regenerated by the app (planner, issue #17) when inputs or progress change.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `course_id` | uuid | Unique for non-deleted plans |
+| `exam_date` | date | User input |
+| `hours_per_day` | `{ mon, tue, wed, thu, fri, sat, sun }` numbers | User input, `0`–`16`, step `0.5` |
+| `start_date` | date | Usually today |
+| `fits` | bool | `false` if the material does not fit the available time |
+| `required_hours_per_day` | number | Average hours/day needed to cover everything |
+| `generated_at` | timestamp | |
+
+### 2.12 StudyTask
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | |
+| `plan_id` | uuid | |
+| `date` | date | |
+| `phase` | enum | `learn` \| `review` \| `final` |
+| `type` | enum | `learn_lecture` \| `review_cards` \| `quiz` \| `mock_exam` |
+| `lecture_id` | uuid? | For `learn_lecture` and lecture quizzes |
+| `card_count` | int? | For `review_cards` |
+| `estimated_minutes` | int | |
+| `done_at` | timestamp? | |
+
+Planner phase split (default): learn ~60%, review ~30%, final ~10% of the days until the exam (final phase at least 1 day).
+
+---
+
+## 3. Worker HTTP API
+
+Base path `/v1`. JSON responses use `Content-Type: application/json`.
+
+### 3.1 Authentication
+
+Every request except `GET /health` sends `Authorization: Bearer <Supabase access token>`. The worker verifies the JWT with the Supabase JWT secret and uses `sub` as `user_id`. Missing/invalid token → `401 unauthorized`.
+
+### 3.2 Supported files
+
+| Kind | MIME types | Max size |
+|---|---|---|
+| PDF | `application/pdf` | 50 MB |
+| PowerPoint | `application/vnd.openxmlformats-officedocument.presentationml.presentation` | 50 MB |
+| Audio | `audio/mpeg`, `audio/mp4`, `audio/ogg`, `audio/wav` | 200 MB |
+| Video | `video/mp4` | 200 MB |
+
+For video the app **should** extract audio locally with ffmpeg (mono, 16 kHz, Opus/OGG or MP3) and upload the audio instead. The worker deletes uploaded media after processing; only text and slide images are kept.
+
+### 3.3 Endpoints
+
+| Method & path | Purpose |
+|---|---|
+| `GET /health` | Liveness check. No auth |
+| `POST /v1/lectures` | Upload a file and start processing |
+| `GET /v1/jobs/{job_id}` | Processing status |
+| `GET /v1/lectures/{lecture_id}/notes` | The Note |
+| `GET /v1/lectures/{lecture_id}/flashcards` | Flashcards |
+| `GET /v1/lectures/{lecture_id}/quiz` | Quiz questions |
+| `GET /v1/lectures/{lecture_id}/slides/{slide}` | Slide image (PNG), for citation previews |
+
+Generated content (notes, flashcards, quiz questions, lecture metadata) is **written by the worker to Supabase** with the user's `user_id`. The GET endpoints read it back so the app can fetch it right after a job finishes without waiting for sync. The app stores it in its local DB.
+
+#### `GET /health` → `200`
+
+```json
+{ "status": "ok", "contract_version": 1 }
+```
+
+#### `POST /v1/lectures` → `202`
+
+`multipart/form-data` with two parts:
+
+- `file`: the file
+- `metadata`: JSON string:
+
+```json
+{
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "course_id": "9d1e7a40-2c3b-4e5f-8a9b-0c1d2e3f4a5b",
+  "title": "Lecture 5 - Heaps and priority queues.pdf",
+  "order_index": 4,
+  "output_language": "en",
+  "source_language": "auto"
+}
+```
+
+Response:
+
+```json
+{
+  "job_id": "e2a1c9b8-7d6f-4e5a-9b8c-1d2e3f4a5b6c",
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "status": "queued"
+}
+```
+
+Uploading again with the same `lecture_id` replaces the previous results (re-processing).
+
+#### `GET /v1/jobs/{job_id}` → `200`
+
+```json
+{
+  "job_id": "e2a1c9b8-7d6f-4e5a-9b8c-1d2e3f4a5b6c",
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "status": "processing",
+  "stage": "generating_notes",
+  "progress": 0.55,
+  "error": null
+}
+```
+
+- `status`: `queued` \| `processing` \| `ready` \| `failed` (same values the app stores in `Lecture.status`)
+- `stage`: `queued` \| `extracting` \| `transcribing` \| `generating_notes` \| `generating_cards` \| `saving` \| `done`
+- `progress`: 0.0–1.0, approximate
+- `error`: `null` or an error object (§3.6) when `status = failed`
+
+The app polls every 3 s while the lecture is visible, otherwise every 15 s.
+
+#### `GET /v1/lectures/{lecture_id}/notes` → `200`
+
+Returns the lecture metadata set by the worker together with the Note.
+
+```json
+{
+  "lecture": {
+    "id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+    "suggested_title": "Heaps and Priority Queues",
+    "source_language": "ro",
+    "output_language": "en",
+    "slide_count": 34,
+    "duration_sec": null,
+    "estimated_minutes": 68
+  },
+  "note": {
+    "id": "1f2e3d4c-5b6a-4978-8695-a4b3c2d1e0f9",
+    "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+    "language": "en",
+    "verified": true,
+    "model": "claude-sonnet-5-5",
+    "generated_at": "2026-12-05T14:03:00Z",
+    "content": {
+      "summary": {
+        "text": "This lecture introduces binary heaps and how they implement priority queues efficiently.",
+        "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 2 }]
+      },
+      "sections": [
+        {
+          "id": "s1",
+          "heading": "What is a heap?",
+          "bullets": [
+            {
+              "id": "s1b1",
+              "text": "A binary heap is a complete binary tree where each parent is smaller than or equal to its children (min-heap).",
+              "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 5, "quote": "Un heap este un arbore binar complet" }],
+              "verified": true
+            }
+          ]
+        }
+      ],
+      "key_concepts": [
+        {
+          "id": "k1",
+          "term": "Heap property",
+          "explanation": "Every parent node is ordered relative to its children, so the minimum (or maximum) is always at the root.",
+          "example": "In [1, 3, 2, 7, 4], every parent at index i is <= its children at 2i+1 and 2i+2.",
+          "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 6 }]
+        }
+      ],
+      "glossary": [
+        {
+          "term": "Sift-down",
+          "definition": "Moving a node down the tree until the heap property holds again.",
+          "original_term": "cernere în jos",
+          "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 14 }]
+        }
+      ],
+      "exam_topics": [
+        {
+          "id": "e1",
+          "topic": "Time complexity of insert and extract-min",
+          "why": "The lecturer said this is asked every year.",
+          "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 30 }]
+        }
+      ]
+    }
+  }
+}
+```
+
+#### `GET /v1/lectures/{lecture_id}/flashcards` → `200`
+
+```json
+{
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "flashcards": [
+    {
+      "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+      "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+      "course_id": "9d1e7a40-2c3b-4e5f-8a9b-0c1d2e3f4a5b",
+      "front": "What is the time complexity of `extract-min` in a binary heap?",
+      "back": "**O(log n)**: remove the root, move the last element to the root, then sift it down.",
+      "concept_id": "k1",
+      "bloom_level": "understand",
+      "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 18 }]
+    }
+  ]
+}
+```
+
+#### `GET /v1/lectures/{lecture_id}/quiz` → `200`
+
+```json
+{
+  "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+  "questions": [
+    {
+      "id": "0c9b8a7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d",
+      "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00",
+      "course_id": "9d1e7a40-2c3b-4e5f-8a9b-0c1d2e3f4a5b",
+      "question": "Where is the smallest element stored in a min-heap?",
+      "options": [
+        { "id": "a", "text": "At the root" },
+        { "id": "b", "text": "In the last leaf" },
+        { "id": "c", "text": "In the leftmost leaf" },
+        { "id": "d", "text": "It can be anywhere" }
+      ],
+      "correct_option_id": "a",
+      "explanation": "The heap property makes every parent <= its children, so the minimum is at the root. The leftmost leaf is tempting because of BST intuition, but heaps are not search trees.",
+      "topic": "Heap property",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [{ "lecture_id": "4b6f0c2e-8a1d-4f3b-9c7e-2d5a6b8e1f00", "slide": 6 }]
+    }
+  ]
+}
+```
+
+#### `GET /v1/lectures/{lecture_id}/slides/{slide}` → `200`
+
+`image/png`, max 1600 px wide. `404 not_found` if the slide does not exist or the lecture has no slides.
+
+### 3.4 Generation targets
+
+| Item | Per lecture |
+|---|---|
+| Note sections | 3–8, each 2–8 bullets |
+| Key concepts | 4–12 |
+| Flashcards | 10–20 |
+| Quiz questions | 8–12, mixed difficulty, at least 30% at `apply` level or higher |
+
+### 3.5 Status codes
+
+| Code | When |
+|---|---|
+| `200` | OK |
+| `202` | Upload accepted, job queued |
+| `400` | Invalid request (bad metadata JSON, missing part) |
+| `401` | Missing or invalid token |
+| `404` | Unknown job, lecture or slide, or belongs to another user |
+| `409` | Results requested before the lecture is `ready` |
+| `413` | File too large |
+| `415` | Unsupported file type |
+| `500` | Unexpected worker error |
+
+### 3.6 Error format
+
+All non-2xx responses:
+
+```json
+{ "error": { "code": "unsupported_file_type", "message": "Only PDF, PPTX, MP3, MP4, OGG and WAV files are supported." } }
+```
+
+| `code` | Meaning |
+|---|---|
+| `invalid_request` | Malformed metadata or missing field |
+| `unauthorized` | Bad or missing token |
+| `not_found` | Unknown or not owned resource |
+| `not_ready` | Lecture still processing |
+| `file_too_large` | Above the limits in §3.2 |
+| `unsupported_file_type` | MIME type not in §3.2 |
+| `extraction_failed` | Could not read the file (corrupt, password-protected) |
+| `transcription_failed` | Speech-to-text failed |
+| `generation_failed` | Claude call failed or output did not validate after retries |
+| `internal_error` | Anything else |
+
+`message` is human-readable English; the app shows its own localized text based on `code`.
+
+---
+
+## 4. Where each part lives
+
+| Contract item | Dart (app) | Python (worker) | Supabase |
+|---|---|---|---|
+| Entities §2 | `app/lib/core/models/` | `worker/app/models.py` (Pydantic) | `supabase/migrations/` |
+| Worker API §3 | `app/lib/core/worker_client/` | `worker/app/api/` | – |
+
+Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
