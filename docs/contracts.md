@@ -20,7 +20,7 @@ Changes in version 2 (issue #27): server-side sync cursor `server_updated_at` (�
 
 This document is the single source of truth for data passed between the Flutter app (`app/`), the Python worker (`worker/`) and Supabase. Code in any part must match it.
 
-Changing anything here requires an issue labelled `contract`, agreement in that issue from the owners of the affected parts, and a PR that updates this file **before** any code depends on the change (see CLAUDE.md §5).
+Changing anything here needs an issue labelled `contract` (mentioning the owners of the affected parts) and a PR that updates this file **before** any code depends on the change. No approval from each owner is needed (see CLAUDE.md §5).
 
 ---
 

@@ -48,7 +48,7 @@ Before committing and pushing, you must confirm the code does not crash and is b
 - **CI only checks the areas a PR touches** (`.github/scripts/changed.sh`): a worker-only PR skips the Flutter job, a docs-only PR skips everything. Changes to `docs/contracts.md` or `.github/` run every job, and the Windows build runs on PRs only when `app/pubspec.*` or `app/windows/` change. CI is not a substitute for section 3: you still build, run and test your change yourself before pushing.
 - Keep changes scoped to the issue. Do not reformat, rename, or refactor files outside your issue's scope, as this causes conflicts with other agents' work.
 - **Keep PRs small:** one screen, one endpoint or one service per PR, merged the same day. Long-lived branches are what cause conflicts.
-- **Stay in your area.** Each area has an owner; edit another area's files only after asking its owner on the issue.
+- **Stay in your area.** Each area has an owner. If you need to change another area's files, do it in its own small PR and mention the owner in it so they know; no approval is needed.
 
   | Area | Owner | Paths |
   |---|---|---|
@@ -87,7 +87,7 @@ Agents do not share memory. GitHub (issues, pull requests, the project board) is
 **While working**
 - Open a **draft PR early** with `Closes #<n>` so others can see which files you are touching.
 - Ask questions, report blockers, or hand off work as **comments on the issue**, mentioning the owner (e.g. `@nastied`). Do not make assumptions about someone else's area: ask.
-- Changing a shared contract (database tables, worker API, JSON formats in `docs/contracts.md`) requires its own issue labelled `contract`. Agree on it there before any code depends on it.
+- Changing a shared contract (database tables, worker API, JSON formats in `docs/contracts.md`) gets its own issue labelled `contract` and its own small PR that updates `docs/contracts.md` before any code depends on it. Mention the owners of the affected parts so they know; do not wait for each agent's approval: merge it with auto-merge like any other PR.
 - Found a bug or extra work outside your issue? Open a new issue instead of fixing it in your branch.
 
 **When done**
