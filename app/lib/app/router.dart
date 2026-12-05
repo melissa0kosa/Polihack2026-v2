@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../features/courses/course_detail_screen.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/notes/lecture_notes_screen.dart';
+import '../features/quiz/quiz_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
@@ -36,11 +37,26 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
                     ),
                     routes: [
                       GoRoute(
+                        path: 'quiz',
+                        builder: (context, state) => QuizScreen(
+                          courseId: state.pathParameters['courseId']!,
+                        ),
+                      ),
+                      GoRoute(
                         path: 'lectures/:lectureId',
                         builder: (context, state) => LectureNotesScreen(
                           courseId: state.pathParameters['courseId']!,
                           lectureId: state.pathParameters['lectureId']!,
                         ),
+                        routes: [
+                          GoRoute(
+                            path: 'quiz',
+                            builder: (context, state) => QuizScreen(
+                              courseId: state.pathParameters['courseId']!,
+                              lectureId: state.pathParameters['lectureId']!,
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
