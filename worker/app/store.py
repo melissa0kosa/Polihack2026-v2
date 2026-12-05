@@ -39,6 +39,7 @@ class JobStatus(StrEnum):
     PROCESSING = "processing"
     READY = "ready"
     FAILED = "failed"
+    DUPLICATE = "duplicate"  # same content as another lecture (#140)
 
 
 class Stage(StrEnum):
@@ -65,6 +66,7 @@ class Job(BaseModel):
     stage: Stage = Stage.QUEUED
     progress: float = 0.0
     error: JobError | None = None
+    duplicate_of: UUID | None = None  # set with status duplicate (#140)
     created_at: datetime
     updated_at: datetime
 
@@ -88,6 +90,9 @@ class LectureRecord(BaseModel):
     duration_sec: float | None = None
     estimated_minutes: int | None = None
     processed_at: datetime | None = None
+    duplicate_of: UUID | None = None
+    # The course's ready lectures to compare with before any AI call (#140).
+    compare_lecture_ids: list[UUID] = []
 
 
 class Store:
@@ -151,7 +156,7 @@ class Store:
         """New upload for this lecture: drop previous results and slide images."""
         with self._lock:
             directory = self.lecture_dir(record.user_id, record.id)
-            for name in ("notes.json", "flashcards.json", "quiz.json", "index.json"):
+            for name in ("notes.json", "flashcards.json", "quiz.json", "index.json", "text.json"):
                 (directory / name).unlink(missing_ok=True)
             shutil.rmtree(directory / "slides", ignore_errors=True)
             self.save_lecture(record)
@@ -164,11 +169,13 @@ class Store:
         questions: list[QuizQuestion],
         slides_src: Path | None = None,
         index: "LectureIndex | None" = None,
+        text: list[str] | None = None,
     ) -> bool:
         """Store results unless a newer upload replaced this job. Returns False if stale.
 
         `slides_src`: the job's extracted slide images; they replace the lecture's slides.
         `index`: the lecture's chat search index (#72).
+        `text`: the texts compared for duplicates (#140), see `app.dedupe.units`.
         """
         with self._lock:
             current = self.get_lecture(record.user_id, record.id)
@@ -188,8 +195,20 @@ class Store:
                 _write_json(directory / "index.json", index.model_dump(mode="json"))
             else:
                 (directory / "index.json").unlink(missing_ok=True)
+            if text is not None:
+                _write_json(directory / "text.json", text)
             self.save_lecture(record)
             return True
+
+    def get_text(self, user_id: UUID, lecture_id: UUID) -> list[str] | None:
+        """Texts to compare for duplicates (#140). Lectures processed before #140 have none
+        saved; their chat index chunks stand in (one per slide, or transcript windows)."""
+        directory = self.lecture_dir(user_id, lecture_id)
+        data = _read_json(directory / "text.json")
+        if data is not None:
+            return list(data)
+        index = self.get_index(user_id, lecture_id)
+        return [c.text for c in index.chunks] if index is not None else None
 
     def update_lecture_if_current(self, record: LectureRecord) -> bool:
         with self._lock:

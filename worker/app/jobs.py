@@ -16,6 +16,7 @@ from uuid import UUID
 from app.chat.embed import get_embedder
 from app.chat.index import build_index
 from app.config import settings
+from app.dedupe import find_duplicate, units
 from app.extract import ExtractionError, SourceKind, extract_file
 from app.generate.cards import generate_cards
 from app.generate.notes import generate_notes
@@ -82,6 +83,12 @@ class JobRunner:
             self._fail(job, record, exc.code.value, exc.message)
             return
 
+        text = units(extraction)
+        duplicate_of = self._duplicate_of(record, extraction.kind, text)
+        if duplicate_of is not None:
+            self._duplicate(job, record, duplicate_of)
+            return
+
         try:
             self._stage(job, Stage.GENERATING_NOTES)
             notes = generate_notes(extraction, record.id, record.output_language)
@@ -110,6 +117,7 @@ class JobRunner:
             cards.questions,
             slides_src=work_dir / "slides",
             index=index,
+            text=text,
         )
         if not saved:
             log.info(
@@ -148,6 +156,40 @@ class JobRunner:
             if stage == Stage.DONE:
                 raise
             log.warning("Job %s: could not save stage %s; continuing", job.job_id, stage)
+
+    def _duplicate_of(self, record: LectureRecord, kind, text: list[str]) -> UUID | None:
+        """A ready lecture of the same user and course with the same content (#140)."""
+        candidates = {}
+        for other_id in record.compare_lecture_ids:
+            other = self.store.get_lecture(record.user_id, other_id)
+            if other is None or other.status != JobStatus.READY:
+                continue
+            # Not filtered by course_id: after merge_courses the app may send lectures first
+            # uploaded under the other course (contracts 3.3).
+            other_text = self.store.get_text(record.user_id, other_id)
+            if other_text:
+                candidates[other_id] = other_text
+        return find_duplicate(text, kind, candidates) if candidates else None
+
+    def _duplicate(self, job: Job, record: LectureRecord, duplicate_of: UUID) -> None:
+        log.info(
+            "Job %s: lecture %s duplicates %s; nothing generated",
+            job.job_id,
+            record.id,
+            duplicate_of,
+        )
+        job.status = JobStatus.DUPLICATE
+        job.duplicate_of = duplicate_of
+        job.stage = Stage.DONE
+        job.progress = 1.0
+        job.updated_at = now()
+        self.store.save_job(job)
+        record.status = JobStatus.DUPLICATE
+        record.duplicate_of = duplicate_of
+        record.error_code = None
+        record.processed_at = now()
+        if self.store.update_lecture_if_current(record):
+            sync_in_background(record.model_copy(), None, self._current(record))
 
     def _fail(
         self,

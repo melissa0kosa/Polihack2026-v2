@@ -254,6 +254,7 @@ def test_upload_process_and_fetch_everything(client, pdf, fake_generation):
         "stage": "done",
         "progress": 1.0,
         "error": None,
+        "duplicate_of": None,
     }
 
     notes = client.get(f"/v1/lectures/{lecture_id}/notes", headers=bearer()).json()
@@ -522,3 +523,60 @@ def test_only_final_states_are_synced_to_supabase(client, pdf, fake_generation, 
     )
     upload(client, pdf)
     assert synced == [(JobStatus.READY, True, True)]
+
+
+# --- same content, different file (#140) ----------------------------------------------------
+
+SLIDE_A = "A binary heap is a complete binary tree where every parent is at most its children"
+SLIDE_B = "Insert appends the new key at the last leaf and sifts it up while it is smaller"
+SLIDE_C = "Extract min swaps the root with the last leaf then sifts the new root down"
+
+
+def test_same_content_in_another_file_is_duplicate_without_ai(client, tmp_path, fake_generation):
+    course = uuid4()
+    first, second = uuid4(), uuid4()
+    original = make_pdf(tmp_path / "Curs 3.pdf", ["Curs 3", SLIDE_A, SLIDE_B, SLIDE_C])
+    assert upload(client, original, meta=metadata(first, course)).status_code == 202
+    fake_generation.clear()
+
+    # A re-export: other bytes, a different title slide, same real slides.
+    copy = make_pdf(tmp_path / "Curs 3 export.pdf", ["Lecture three", SLIDE_A, SLIDE_B, SLIDE_C])
+    meta = metadata(second, course, compare_lecture_ids=[str(first), str(uuid4())])
+    job_id = upload(client, copy, meta=meta).json()["job_id"]
+
+    job = client.get(f"/v1/jobs/{job_id}", headers=bearer()).json()
+    assert job["status"] == "duplicate" and job["duplicate_of"] == str(first)
+    assert job["error"] is None and job["stage"] == "done"
+    assert "notes" not in fake_generation  # no AI call at all
+    for path in ("notes", "flashcards", "quiz"):
+        r = client.get(f"/v1/lectures/{second}/{path}", headers=bearer())
+        assert r.status_code == 404
+    assert client.get(f"/v1/lectures/{first}/notes", headers=bearer()).status_code == 200
+
+
+def test_different_lecture_is_processed_normally(client, tmp_path, fake_generation):
+    course, first, second = uuid4(), uuid4(), uuid4()
+    one = make_pdf(tmp_path / "one.pdf", [SLIDE_A, SLIDE_B])
+    upload(client, one, meta=metadata(first, course))
+    other = make_pdf(
+        tmp_path / "two.pdf",
+        ["Hash tables map keys to buckets with a hash function and resolve collisions", SLIDE_A],
+    )
+    meta = metadata(second, course, compare_lecture_ids=[str(first)])
+    job = client.get(
+        f"/v1/jobs/{upload(client, other, meta=meta).json()['job_id']}", headers=bearer()
+    ).json()
+    assert job["status"] == "ready" and job["duplicate_of"] is None
+
+
+def test_without_compare_ids_nothing_is_compared(client, tmp_path, fake_generation):
+    course, first, second = uuid4(), uuid4(), uuid4()
+    pdf_ = make_pdf(tmp_path / "a.pdf", [SLIDE_A, SLIDE_B])
+    upload(client, pdf_, meta=metadata(first, course))
+    job_id = upload(client, pdf_, meta=metadata(second, course)).json()["job_id"]
+    assert client.get(f"/v1/jobs/{job_id}", headers=bearer()).json()["status"] == "ready"
+
+
+def test_compare_ids_limit_is_400(client, pdf):
+    meta = metadata(compare_lecture_ids=[str(uuid4()) for _ in range(201)])
+    assert upload(client, pdf, meta=meta).status_code == 400
