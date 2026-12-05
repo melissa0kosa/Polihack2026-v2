@@ -44,6 +44,9 @@ flutter:
           style: italic
         - asset: assets/fonts/AtkinsonHyperlegible-Bold.ttf
           weight: 700
+    - family: Source Serif 4
+      fonts:
+        - asset: assets/fonts/SourceSerif4-Variable.ttf
     - family: OpenDyslexic
       fonts:
         - asset: assets/fonts/OpenDyslexic-Regular.otf
