@@ -75,6 +75,11 @@ class PlanAdjustment {
         'date': date,
         'minutes': minutes,
       });
+
+  /// Triage left [lectureId] out because the work doesn't fit (v10). [reason] is
+  /// [droppedLowYield] or [droppedStrong].
+  static PlanAdjustment dropped(String lectureId, String reason) =>
+      PlanAdjustment('dropped', {'lecture_id': lectureId, 'reason': reason});
   static PlanAdjustment behind(int minutes, {String? lectureId}) =>
       PlanAdjustment('behind', {'minutes': minutes, 'lecture_id': ?lectureId});
   static PlanAdjustment hoursMismatch({
@@ -95,7 +100,7 @@ class PlanAdjustment {
       PlanAdjustment('strong_lecture', {'lecture_id': lectureId});
 
   /// `pace`, `skipped_weekday`, `hours_mismatch`, `behind`, `weak_lecture`, `strong_lecture`,
-  /// `rest_day`, `ai_weight` (v7), `break_date`, `exam_clash` (v10) and later ones. Screens ignore codes they don't know.
+  /// `rest_day`, `ai_weight` (v7), `break_date`, `exam_clash`, `dropped` (v10) and later ones. Screens ignore codes they don't know.
   final String code;
   final Map<String, Object?> fields;
 
