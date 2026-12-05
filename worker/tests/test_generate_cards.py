@@ -288,3 +288,68 @@ def test_a_citation_with_a_real_quote_saves_an_item_with_a_bad_one():
         slides(), note(), COURSE, client=FakeClaude(reply(DraftCards(flashcards=[], questions=[q])))
     )
     assert len(result.questions) == 1
+
+
+# --- flashcards and quiz in parallel (#189) --------------------------------------------------
+
+
+class PartFake(FakeClaude):
+    """Answers each cards call by the part its task asks for (calls run in any order)."""
+
+    def __init__(self, flash, quiz):
+        super().__init__()
+        self.flash, self.quiz = flash, quiz
+
+    def _parse(self, **kwargs):
+        self.calls.append(kwargs)
+        task = kwargs["messages"][0]["content"][-1]["text"]
+        return reply(self.flash if "ONLY the flashcards" in task else self.quiz)
+
+
+def test_parallel_parts_are_merged(monkeypatch):
+    monkeypatch.setattr(settings, "parallel_cards", True)
+    many_cards = [card(front=f"Card {i}?") for i in range(6)]
+    many_qs = [question(text=f"Question {i}?") for i in range(4)]
+    # Each call may (wrongly) return the other half too: only its own half is kept.
+    fake = PartFake(
+        DraftCards(flashcards=many_cards, questions=[question(text="Stray?")]),
+        DraftCards(flashcards=[card(front="Stray card?")], questions=many_qs),
+    )
+
+    result = run_cards(slides(), note(), COURSE, client=fake)
+
+    assert len(fake.calls) == 2
+    tasks = [c["messages"][0]["content"][-1]["text"] for c in fake.calls]
+    assert sum("ONLY the flashcards" in t for t in tasks) == 1
+    assert sum("ONLY the quiz questions" in t for t in tasks) == 1
+    # Both reuse the same cached source blocks and keep concepts/topics.
+    assert tasks[0] != tasks[1] and all("k1: Heap property" in t for t in tasks)
+    fronts = {f.front for f in result.flashcards}
+    assert fronts == {f"Card {i}?" for i in range(6)}
+    assert {q.question for q in result.questions} == {f"Question {i}?" for i in range(4)}
+
+
+def test_parallel_part_failure_fails_cards(monkeypatch):
+    monkeypatch.setattr(settings, "parallel_cards", True)
+
+    class Failing(PartFake):
+        def _parse(self, **kwargs):
+            task = kwargs["messages"][0]["content"][-1]["text"]
+            if "ONLY the quiz" in task:
+                raise GenerationError("quiz model down")
+            return super()._parse(**kwargs)
+
+    fake = Failing(
+        DraftCards(flashcards=[card(front=f"C{i}?") for i in range(6)], questions=[]), None
+    )
+    with pytest.raises(GenerationError):
+        run_cards(slides(), note(), COURSE, client=fake)
+
+
+def test_part_gates_check_only_their_half():
+    from app.generate.cards import cards_gate
+
+    only_cards = DraftCards(flashcards=[card(front=f"C{i}?") for i in range(6)], questions=[])
+    assert cards_gate(slides(), note(), "flashcards")(only_cards) is None
+    assert cards_gate(slides(), note(), "questions")(only_cards) is not None
+    assert cards_gate(slides(), note())(only_cards) is not None

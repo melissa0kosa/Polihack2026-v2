@@ -97,6 +97,8 @@ def _model_passes_off(monkeypatch):
 
     monkeypatch.setattr(settings, "verify_notes", False)
     monkeypatch.setattr(settings, "review_questions", False)
+    # One cards call, so queued fake replies stay in order; #189 tests turn it on.
+    monkeypatch.setattr(settings, "parallel_cards", False)
 
 
 @pytest.fixture
