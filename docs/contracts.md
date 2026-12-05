@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 5**
+**Contract version: 6**
+
+Changes in version 6 (issue #140): one course can have several sources. New table `course_sources` (§2.13); `courses.source`, `folder_path`, `moodle_site_url` and `moodle_course_id` are deprecated and dropped in a later release (§2.1). Unlink vs remove a source (§2.13). `merge_courses` with `dry_run`, keeping the most-reviewed copy and done study tasks (§2.14). `source_files` get `course_source_id`, and several source files may point to the same lecture (§2.2). Duplicate check across the whole course (§2.2), merging two courses with `merge_courses` (§2.14). Worker: optional `compare_lecture_ids` on upload, new job and lecture status `duplicate` with `duplicate_of` (§2.3, §3.3). Chat uses the sent `lecture_ids` whatever course they were uploaded under (§3.3).
 
 Changes in version 5 (issue #128): new error code `quota_exceeded` with an optional `retry_at` in the error object (§3.6), used for failed jobs (§3.3) and chat `502` (§3.3, §3.5).
 
@@ -44,21 +46,22 @@ Fields marked `?` are nullable / optional. Sync columns (`created_at`, `updated_
 | `id` | uuid | |
 | `name` | string | e.g. "Algorithms and Data Structures" |
 | `code` | string? | e.g. "ADS-101" |
-| `source` | enum | `folder` \| `moodle` \| `manual` |
-| `folder_path` | string? | Watched folder on **this device** for `source = folder`. Local only, never synced. |
-| `moodle_site_url` | string? | e.g. `"https://moodle.example.edu"` |
-| `moodle_course_id` | int? | Moodle course id |
 | `color` | string? | Hex, e.g. `"#3B82F6"` |
+
+Where a course's files come from is in `course_sources` (§2.13): a course has **zero or more** sources, e.g. one Moodle course and one Teams folder. A course with no source is a manual course.
+
+*Migration in two steps, so older app builds on other devices keep syncing:* **step 1 (v6)** adds `course_sources` and fills it with one row per existing course from `source`, `folder_path`, `moodle_site_url`, `moodle_course_id`. Those columns stay, are still written for a course's first source, and are deprecated: new code reads `course_sources`. **Step 2 (a later release)** drops them.
 
 ### 2.2 SourceFile
 
-A file the app found (watched folder, Moodle, manual upload). One source file produces at most one lecture.
+A file the app found (watched folder, Moodle, manual upload). One source file produces at most one lecture, but **one lecture may have several source files**: the same lecture found in Moodle and in a Teams folder, or as PPTX and as its PDF export.
 
 | Field | Type | Notes |
 |---|---|---|
 | `id` | uuid | |
 | `course_id` | uuid | |
-| `lecture_id` | uuid? | Set once a lecture is created for it |
+| `course_source_id` | uuid? | The source it was found in (§2.13). `null` for `origin = upload` |
+| `lecture_id` | uuid? | Set once a lecture is created for it, or once it is attached to an existing lecture as a duplicate |
 | `origin` | enum | `folder` \| `moodle` \| `upload` |
 | `file_name` | string | |
 | `mime_type` | string | see supported types in §3.2 |
@@ -67,6 +70,12 @@ A file the app found (watched folder, Moodle, manual upload). One source file pr
 | `local_path` | string? | Local only, never synced |
 | `moodle_file_url` | string? | Without the token |
 | `file_modified_at` | timestamp | From the file system / Moodle |
+
+**Duplicates across sources.** The SHA-256 check covers **the whole course**, all its sources together, not one folder or one Moodle course. When a new file has the same `sha256` as a live source file of the course, the app creates the `source_files` row with the **existing** `lecture_id` and creates no lecture. Files with different bytes but the same content (PPTX vs PDF export, re-saved file) are caught by the worker (§3.3, `compare_lecture_ids`).
+
+**Which file is uploaded.** The app uploads a lecture from **any live source file of that lecture that has a local path on this device** (e.g. the Teams copy when the Moodle copy isn't downloaded here). `lectures.source_file_id` is the file the lecture was last processed from; when that file is soft-deleted, the app moves `source_file_id` to another live source file of the lecture. A lecture whose source files are all deleted is soft-deleted.
+
+**PPTX and PDF of the same lecture in one import.** The upload queue doesn't start a file while another lecture of the same course with the **same file name without extension** (e.g. `Curs 3.pptx` / `Curs 3.pdf`) is queued or processing. It waits until that one is `ready`, then uploads with it in `compare_lecture_ids`. App behaviour, no API change.
 
 ### 2.3 Lecture
 
@@ -77,7 +86,8 @@ A file the app found (watched folder, Moodle, manual upload). One source file pr
 | `source_file_id` | uuid | |
 | `title` | string | Initially the file name. The app may replace it with `suggested_title` (or a user edit) |
 | `order_index` | int | Position within the course (0-based). Used by the planner to learn lectures in order |
-| `status` | enum | `pending` (found, not uploaded) \| `queued` \| `processing` \| `ready` \| `failed`. The app sets only `pending` and `queued`; the worker sets the rest |
+| `status` | enum | `pending` (found, not uploaded) \| `queued` \| `processing` \| `ready` \| `failed` \| `duplicate`. The app sets only `pending` and `queued`; the worker sets the rest. `duplicate`: the worker found the same content in another lecture (`duplicate_of`) and generated nothing. The app then, **in one local write that is pushed together**, points this lecture's source files to `duplicate_of` and sets this lecture's `deleted_at`, so another device never receives a live `duplicate` lecture (older builds read unknown statuses as `pending` and would upload it again). The app never shows `duplicate` lectures |
+| `duplicate_of` | uuid? | Set by the worker with `status = duplicate` |
 | `job_id` | uuid? | Current worker job |
 | `error_code` | string? | See §3.6 when `status = failed` |
 | `source_language` | string? | Detected by the worker |
@@ -92,8 +102,8 @@ A file the app found (watched folder, Moodle, manual upload). One source file pr
 
 | Owner | Columns |
 |---|---|
-| App | `title`, `order_index`, `output_language`, `course_id`, `source_file_id`, and `status` only to `pending` / `queued` |
-| Worker | `status` from `processing` on, `job_id`, `error_code`, `source_language`, `slide_count`, `duration_sec`, `estimated_minutes`, `processed_at`, `suggested_title` |
+| App | `title`, `order_index`, `output_language`, `course_id`, `source_file_id`, `deleted_at` (also when handling `duplicate`), and `status` only to `pending` / `queued` |
+| Worker | `status` from `processing` on, `job_id`, `error_code`, `source_language`, `slide_count`, `duration_sec`, `estimated_minutes`, `processed_at`, `suggested_title`, `duplicate_of` |
 
 ### 2.4 Citation (embedded object, not a table)
 
@@ -254,6 +264,41 @@ Goals, using the existing task phases and types (§2.12):
 
 Planner phase split for `exam` (default): learn ~60%, review ~30%, final ~10% of the days until the exam (final phase at least 1 day).
 
+### 2.13 CourseSource
+
+Where a course's lecture files come from. A course has zero or more sources; each source belongs to exactly one course.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by the app |
+| `course_id` | uuid | |
+| `kind` | enum | `folder` \| `moodle` |
+| `name` | string | Shown to the user, e.g. "Teams: Linear Algebra - Documents" or "Moodle: Algebră liniară" |
+| `folder_path` | string? | `kind = folder`: the watched folder on **this device**. Local only, never synced: another device sees the source without a path and asks the user to pick the folder there |
+| `moodle_site_url` | string? | `kind = moodle`, e.g. `"https://moodle.example.edu"` |
+| `moodle_course_id` | int? | `kind = moodle` |
+
+Same RLS and sync columns as every other user table (§1).
+
+- A Moodle course (`moodle_site_url`, `moodle_course_id`) is a source of **at most one** live course (database unique index on the live rows). A folder on one device is a source of at most one course too; that one is **checked by the app**, because `folder_path` is never synced. Adding a source that already belongs to another course moves it (and its source files) instead.
+- **Unlink on this device** (default when the student removes a folder, e.g. after moving their OneDrive folder or on a second PC): clears `folder_path` on this device only. Nothing is deleted or synced; the source, lectures and cards stay everywhere.
+- **Remove from course** (explicit, with a confirmation that says how many lectures and cards go): soft-deletes the source and its source files; lectures with no live source file left are soft-deleted on every device (their cards and review history stay in the database, §1).
+- Onboarding: when the subject matches both a Moodle course and a synced folder, the app offers to add **both** as sources of **one** course: it adds a source to an existing course instead of creating a second course and merging.
+- Resync of a course runs over all its sources.
+
+### 2.14 Merging two courses
+
+The user can merge course B into course A (e.g. A from Moodle, B from Teams, created before v6). This runs in **one transaction** in the Supabase function `merge_courses(target_course_id uuid, source_course_id uuid, dry_run boolean default false)`, because users cannot write `flashcards` and `quiz_questions` themselves (§1). The function checks that both courses belong to `auth.uid()` and then:
+
+1. moves every `course_sources`, `source_files`, `lectures`, `flashcards`, `quiz_questions`, `quiz_attempts` row of B to A (`course_id = A`);
+2. for each pair of lectures whose source files share a `sha256`, keeps the lecture whose flashcards have **more review history** (`card_states` with at least one review; on a tie, A's), points the other one's source files to it and soft-deletes the other lecture with its flashcards and quiz questions;
+3. gives the moved lectures `order_index` after A's lectures, in their old order;
+4. moves B's **done** `study_tasks` into A's plan (mapped to the kept lecture), so the planner still counts that study time; then soft-deletes B's study plan and course B. A's plan picks up the new lectures on its next refresh.
+
+It returns `{ "moved_lectures": 9, "removed_duplicates": 3, "kept_reviews": 41 }`. With `dry_run = true` it changes nothing and returns the same counts, for the confirmation dialog ("12 lectures move, 3 duplicates removed, your review history is kept"). Lectures with the same content but different bytes are not merged here; the worker reports them as `duplicate` when they are processed again.
+
+Errors (Postgres exception with this message, shown by the app): `course_not_found` (either course missing, deleted or another user's), `same_course` (A = B). The function needs the network; offline, the app disables the action.
+
 ---
 
 ## 3. Worker HTTP API
@@ -299,7 +344,7 @@ Generated content (notes, flashcards, quiz questions, the worker-owned lecture c
 #### `GET /health` → `200`
 
 ```json
-{ "status": "ok", "contract_version": 5 }
+{ "status": "ok", "contract_version": 6 }
 ```
 
 #### `POST /v1/lectures` → `202`
@@ -316,9 +361,12 @@ Generated content (notes, flashcards, quiz questions, the worker-owned lecture c
   "title": "Lecture 5 - Heaps and priority queues.pdf",
   "order_index": 4,
   "output_language": "en",
-  "source_language": "auto"
+  "source_language": "auto",
+  "compare_lecture_ids": ["0015abfe-2fec-532b-b597-6af72d7fcc92", "7a3c9e10-4b2d-4f6a-8c1e-5d9b0a2f3e4c"]
 }
 ```
+
+`compare_lecture_ids` (optional, at most 200): the course's other live lectures that are `ready` (lectures still in progress are not compared; the upload queue's same-name rule in §2.2 covers the PPTX + PDF case). Before any AI call, the worker compares the extracted text of the new file with those of these lectures it has processed for this user. If at least 90% of the new file's slides (or, for recordings, of its transcript) match one of them, ignoring title, agenda and "Questions?" slides that appear in every lecture, the job ends with `status = duplicate` and `duplicate_of` set, with no AI calls and nothing written except the lecture's worker columns. Omitted or empty: no comparison.
 
 Response:
 
@@ -341,11 +389,13 @@ Uploading again with the same `lecture_id` re-processes the lecture. The worker 
   "status": "processing",
   "stage": "generating_notes",
   "progress": 0.55,
-  "error": null
+  "error": null,
+  "duplicate_of": null
 }
 ```
 
-- `status`: `queued` \| `processing` \| `ready` \| `failed` (same values the app stores in `Lecture.status`)
+- `status`: `queued` \| `processing` \| `ready` \| `failed` \| `duplicate` (same values the app stores in `Lecture.status`)
+- `duplicate_of`: the lecture with the same content when `status = duplicate`, else `null`. The app then sets this lecture's source files' `lecture_id` to `duplicate_of` and soft-deletes this lecture. The GET result endpoints return `404` for a `duplicate` lecture
 - `stage`: `queued` \| `extracting` \| `transcribing` \| `generating_notes` \| `generating_cards` \| `saving` \| `done`
 - `progress`: 0.0–1.0, approximate
 - `error`: `null` or an error object (§3.6) when `status = failed`: `{ "code": "...", "message": "..." }`, plus `retry_at` for `quota_exceeded`
@@ -497,7 +547,7 @@ Request:
 | Field | Rules |
 |---|---|
 | `messages` | 1–12 items, oldest first; `role` is `user` or `assistant`; the last one must be `user`; `content` 1–4000 characters. The app sends the last 12 turns and cuts longer messages before sending |
-| `lecture_ids` | The lectures to answer from. **The app always sends them**: the course's live (`deleted_at` null), `ready` lectures from its local database, or one lecture for "ask this lecture". At most 100. `null` means every lecture the worker has for this course and user (fallback only: the worker does not know about lectures deleted in the app) |
+| `lecture_ids` | The lectures to answer from. **The app always sends them**: the course's live (`deleted_at` null), `ready` lectures from its local database, or one lecture for "ask this lecture". At most 100. `null` means every lecture the worker has for this course and user (fallback only: the worker does not know about lectures deleted in the app). Since v6 the worker uses the sent lectures of this user **whatever `course_id` they were uploaded under**, so lectures moved by `merge_courses` (§2.14) still work |
 | `output_language` | BCP-47 language of the answer, whatever the language of the lectures or the question. Until there is a user setting, the app sends the course's lecture language or `en` |
 
 Response:
