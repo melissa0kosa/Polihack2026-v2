@@ -344,6 +344,41 @@ void main() {
     expect((await lectures()).every((l) => l.status == 'ready'), isTrue);
   });
 
+  test(
+    'a Moodle course merged into a folder course is found by its source (#140)',
+    () async {
+      // After merge_courses the Moodle course is a source of a course made from a Teams folder.
+      await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              id: 'teams',
+              name: 'Algorithms (Teams)',
+              source: 'folder',
+            ),
+          );
+      await db
+          .into(db.courseSources)
+          .insert(
+            CourseSourcesCompanion.insert(
+              id: 'src-moodle',
+              courseId: 'teams',
+              kind: 'moodle',
+              name: 'Moodle: ALG',
+              moodleSiteUrl: Value(moodle.url),
+              moodleCourseId: const Value(2),
+            ),
+          );
+      await signIn();
+      final r = await sync.syncOnce();
+
+      expect(r.newLectures, 3);
+      final courses = await db.select(db.courses).get();
+      expect(courses.map((c) => c.id), ['teams'], reason: 'no second course');
+      expect((await lectures()).every((l) => l.courseId == 'teams'), isTrue);
+    },
+  );
+
   test('the same file twice on Moodle is one lecture', () async {
     final modules = moodle.contents[2]![1]['modules']! as List;
     moodle.files['/webservice/pluginfile.php/15/mod_resource/content/1/Copy.pdf'] =

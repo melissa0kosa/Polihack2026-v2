@@ -245,6 +245,25 @@ class MoodleSyncService {
 
   /// The app course for a Moodle course, created on first sight.
   Future<String> _appCourse(String siteUrl, MoodleCourse course) async {
+    // Its live Moodle source first (contracts §2.13): after a merge (#140) the Moodle course
+    // belongs to a course that may have been created from a folder.
+    final source =
+        await (_db.select(_db.courseSources).join([
+                innerJoin(
+                  _db.courses,
+                  _db.courses.id.equalsExp(_db.courseSources.courseId),
+                ),
+              ])
+              ..where(
+                _db.courseSources.kind.equals('moodle') &
+                    _db.courseSources.moodleSiteUrl.equals(siteUrl) &
+                    _db.courseSources.moodleCourseId.equals(course.id) &
+                    _db.courseSources.deletedAt.isNull() &
+                    _db.courses.deletedAt.isNull(),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (source != null) return source.readTable(_db.courses).id;
     final existing =
         await (_db.select(_db.courses)
               ..where(
