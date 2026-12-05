@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from app.chat.index import INDEX_VERSION, LectureIndex
 from app.llm.errors import GenerationError
 from app.models import Flashcard, Note, QuizQuestion
 
@@ -69,6 +70,12 @@ def test_committed_pack_matches_the_contract():
                         if citation.slide is not None:
                             assert (slides / f"{citation.slide}.png").is_file()
 
+        # Chat index (#72): every lecture has one, with embeddings for every chunk.
+        index = LectureIndex.model_validate(read(folder / "index.json"))
+        assert index.lecture_id == lecture_id and index.version == INDEX_VERSION
+        assert index.chunks and index.has_vectors
+        assert all(c.lecture_id == lecture_id for c in index.chunks)
+
 
 # --- the builder ---------------------------------------------------------------------------
 
@@ -109,6 +116,7 @@ def fake_build(calls, fail=()):
         folder = out_dir / "lectures" / str(lecture_id)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "quiz.json").write_text("{}", encoding="utf-8")
+        (folder / "index.json").write_text("{}", encoding="utf-8")
         return {
             "id": str(lecture_id),
             "course_id": str(course_id),
@@ -218,3 +226,28 @@ def test_real_build_with_fake_model(demo_dir, monkeypatch, tmp_path):
     assert sorted(p.name for p in (folder / "slides").iterdir()) == ["1.png", "2.png"]
     assert read(folder / "quiz.json") == {"lecture_id": str(lecture_id), "questions": []}
     shutil.rmtree(out)
+
+
+def test_lectures_missing_only_their_index_get_just_the_index(demo_dir, monkeypatch):
+    calls, indexed = [], []
+    monkeypatch.setattr(build, "build_lecture", fake_build(calls))
+    build.main(["--demo-dir", str(demo_dir)])
+    (
+        demo_dir
+        / "pack"
+        / "lectures"
+        / str(build.demo_id("lecture", "c", "two.pdf"))
+        / "index.json"
+    ).unlink()
+
+    def add_index(source, *, lecture_id, label, source_language, out_dir):
+        indexed.append((source.name, label))
+        if source.name == "two.pdf":
+            raise ConnectionError("embeddings down")
+
+    monkeypatch.setattr(build, "add_index", add_index)
+    calls.clear()
+    assert build.main(["--demo-dir", str(demo_dir)]) == 1  # the failure is reported ...
+    assert calls == [] and indexed == [("two.pdf", "Two")]  # ... no notes/quiz regenerated
+    manifest = read(demo_dir / "pack" / "manifest.json")
+    assert [lec["title"] for lec in manifest["lectures"]] == ["One", "Two"]  # ... both kept
