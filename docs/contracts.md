@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 2**
+**Contract version: 3**
+
+Changes in version 3 (issue #71): chat with lectures, `POST /v1/courses/{course_id}/chat` (§3.3), status `502` (§3.5), `not_ready` also covers lectures not indexed for chat (§3.6).
 
 Changes in version 2 (issue #27): server-side sync cursor `server_updated_at` (§1), column ownership on `lectures` and new `suggested_title` (§2.3), nullable `estimated_minutes` (§2.3), who writes generated content (§1, §3.3), re-processing soft-deletes old cards and questions (§3.3), nullable FSRS `stability` / `difficulty` and the `card_states` key (§2.7), worker token verification with the project's public keys (§3.1).
 
@@ -283,7 +285,7 @@ Generated content (notes, flashcards, quiz questions, the worker-owned lecture c
 #### `GET /health` → `200`
 
 ```json
-{ "status": "ok", "contract_version": 2 }
+{ "status": "ok", "contract_version": 3 }
 ```
 
 #### `POST /v1/lectures` → `202`
@@ -460,6 +462,51 @@ Returns the lecture metadata set by the worker together with the Note.
 
 `image/png`, max 1600 px wide. `404 not_found` if the slide does not exist or the lecture has no slides.
 
+#### `POST /v1/courses/{course_id}/chat` → `200`
+
+Answers a question from the user's own processed lectures of the course, with citations (issue #71). The worker keeps **no chat history**: the app stores the conversation locally (not synced) and sends the recent turns with every request.
+
+Request:
+
+```json
+{
+  "messages": [
+    { "role": "user", "content": "What are the four deadlock conditions?" },
+    { "role": "assistant", "content": "Mutual exclusion, hold and wait, no preemption and circular wait [1]." },
+    { "role": "user", "content": "How does prevention use them?" }
+  ],
+  "lecture_ids": ["0015abfe-2fec-532b-b597-6af72d7fcc92"],
+  "output_language": "en"
+}
+```
+
+| Field | Rules |
+|---|---|
+| `messages` | 1–12 items, oldest first; `role` is `user` or `assistant`; the last one must be `user`; `content` 1–4000 characters. The app sends the last 12 turns and cuts longer messages before sending |
+| `lecture_ids` | The lectures to answer from. **The app always sends them**: the course's live (`deleted_at` null), `ready` lectures from its local database, or one lecture for "ask this lecture". At most 100. `null` means every lecture the worker has for this course and user (fallback only: the worker does not know about lectures deleted in the app) |
+| `output_language` | BCP-47 language of the answer, whatever the language of the lectures or the question. Until there is a user setting, the app sends the course's lecture language or `en` |
+
+Response:
+
+```json
+{
+  "answer": "Prevention makes deadlock impossible by breaking one of the four conditions in advance [1], for example numbering resources so circular wait cannot form [2].",
+  "citations": [
+    { "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92", "slide": null, "start_sec": 31.2, "end_sec": 74.0, "quote": "If you break any one of these four conditions, deadlock becomes impossible." },
+    { "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92", "slide": null, "start_sec": 74.0, "end_sec": 112.5, "quote": "we give every resource a number, and processes must always request resources in increasing order" }
+  ],
+  "grounded": true,
+  "model": "gemini-3.7-flash"
+}
+```
+
+- `answer`: Markdown. A marker `[n]` refers to `citations[n-1]`. The worker only returns markers that have a citation; the app shows any other `[n]` (or one inside a code span) as plain text.
+- `citations`: §2.4 objects, each with `slide` or `start_sec`/`end_sec` set and a `quote` of at most 200 characters, checked against the lecture text. A citation to a lecture the app does not have locally is shown as plain text.
+- `grounded`: `false` when the lectures do not cover the question. The answer then says so instead of guessing, and `citations` is empty.
+- `model`: for display and debugging only.
+
+The worker answers within 50 seconds or returns `502` (the app waits up to 60 s). Errors: `400 invalid_request` (message rules above), `404 not_found` (no ready lectures of this course and user among `lecture_ids`), `409 not_ready` (lectures exist but none is indexed for chat yet, e.g. processed before chat existed: re-process them), `502 generation_failed` (the model was unavailable after retries).
+
 ### 3.4 Generation targets
 
 | Item | Per lecture |
@@ -478,10 +525,11 @@ Returns the lecture metadata set by the worker together with the Note.
 | `400` | Invalid request (bad metadata JSON, missing part) |
 | `401` | Missing or invalid token |
 | `404` | Unknown job, lecture or slide, or belongs to another user |
-| `409` | Results requested before the lecture is `ready` |
+| `409` | Results requested before the lecture is `ready`, or chat asked about lectures not indexed yet |
 | `413` | File too large |
 | `415` | Unsupported file type |
 | `500` | Unexpected worker error |
+| `502` | Chat: the model was unavailable after retries (`generation_failed`) |
 
 ### 3.6 Error format
 
@@ -496,7 +544,7 @@ All non-2xx responses:
 | `invalid_request` | Malformed metadata or missing field |
 | `unauthorized` | Bad or missing token |
 | `not_found` | Unknown or not owned resource |
-| `not_ready` | Lecture still processing |
+| `not_ready` | Lecture still processing, or (chat) not indexed for chat yet |
 | `file_too_large` | Above the limits in §3.2 |
 | `unsupported_file_type` | MIME type not in §3.2 |
 | `extraction_failed` | Could not read the file (corrupt, password-protected) |
