@@ -37,11 +37,15 @@ flutter build windows --release
 ```
 lib/
   main.dart          entry point (ProviderScope)
-  app/               root widget, theme; routing and shell (#6)
+  app/               root widget, theme, router (go_router), sidebar destinations
   core/              shared code: config, database, API clients, services
   features/<name>/   one folder per feature: shell, courses, lectures, notes,
                      flashcards, quiz, study_plan, sources, settings
 test/                unit and widget tests
 ```
 
-Packages: `flutter_riverpod` (state), Material 3 via `material_ui` (UI), `drift` + `drift_flutter` (local SQLite), `supabase_flutter` (auth/sync), `dio` (worker API), `file_picker`, `watcher` (folder watching), `flutter_local_notifications`, `path_provider`. Dev: `drift_dev`, `build_runner` (`dart run build_runner build` for drift code).
+## Navigation
+
+`lib/app/router.dart` has one `StatefulShellRoute` branch per sidebar section (`/courses`, `/plan`, `/sources`, `/settings`), so each section keeps its own stack. Feature screens replace the `PlaceholderScreen` builder for their section and add sub-routes under it, e.g. `/courses/:courseId`. The shell (`lib/features/shell/app_shell.dart`) shows a bottom bar below 640 px, a compact sidebar from 640 px and a sidebar with labels from 1100 px.
+
+Packages: `flutter_riverpod` (state), Material 3 via `material_ui` (UI), `drift` + `drift_flutter` (local SQLite), `supabase_flutter` (auth/sync), `dio` (worker API), `file_picker`, `watcher` (folder watching), `flutter_local_notifications`, `path_provider`, `go_router`. Dev: `drift_dev`, `build_runner` (`dart run build_runner build` for drift code).

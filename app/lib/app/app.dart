@@ -1,47 +1,42 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/config.dart';
+import 'router.dart';
 import 'theme.dart';
+import 'theme_mode.dart';
 
-/// Root widget. The sidebar and routing are added in #6 (app shell).
-class StudyApp extends StatelessWidget {
-  const StudyApp({super.key});
+/// Root widget: theme and router.
+class StudyApp extends ConsumerStatefulWidget {
+  const StudyApp({super.key, this.initialLocation = '/courses'});
+
+  /// Start route; tests use it to open a specific section.
+  final String initialLocation;
+
+  @override
+  ConsumerState<StudyApp> createState() => _StudyAppState();
+}
+
+class _StudyAppState extends ConsumerState<StudyApp> {
+  late final GoRouter _router = createRouter(
+    initialLocation: widget.initialLocation,
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return MaterialApp.router(
       title: 'Study App',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.system,
-      home: const _PlaceholderHome(),
-    );
-  }
-}
-
-class _PlaceholderHome extends StatelessWidget {
-  const _PlaceholderHome();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Study App', style: textTheme.headlineMedium),
-            const SizedBox(height: 8),
-            Text(
-              AppConfig.fromEnvironment().hasSupabase
-                  ? 'Supabase configured'
-                  : 'Supabase not configured (see app/README.md)',
-              style: textTheme.bodyMedium,
-            ),
-          ],
-        ),
-      ),
+      themeMode: ref.watch(themeModeProvider),
+      routerConfig: _router,
     );
   }
 }

@@ -1,12 +1,140 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
+import 'package:study_app/app/routes.dart';
+
+Future<void> pumpApp(
+  WidgetTester tester, {
+  required Size size,
+  String initialLocation = '/courses',
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(child: StudyApp(initialLocation: initialLocation)),
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder appBarTitle(String text) =>
+    find.descendant(of: find.byType(AppBar), matching: find.text(text));
+
+Finder navItem(Type navType, String label) =>
+    find.descendant(of: find.byType(navType), matching: find.text(label));
 
 void main() {
-  testWidgets('app starts and shows the placeholder home', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: StudyApp()));
+  const large = Size(1400, 900);
+  const medium = Size(800, 600);
+  const small = Size(400, 800);
 
-    expect(find.text('Study App'), findsOneWidget);
+  testWidgets('large window: extended sidebar reaches every section', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large);
+
+    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(rail.extended, isTrue);
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(appBarTitle('Courses'), findsOneWidget);
+
+    for (final d in appDestinations) {
+      await tester.tap(navItem(NavigationRail, d.label));
+      await tester.pumpAndSettle();
+      expect(appBarTitle(d.label), findsOneWidget, reason: d.label);
+      expect(
+        tester
+            .widget<NavigationRail>(find.byType(NavigationRail))
+            .selectedIndex,
+        appDestinations.indexOf(d),
+      );
+    }
+  });
+
+  testWidgets('medium window: compact sidebar with labels', (tester) async {
+    await pumpApp(tester, size: medium);
+
+    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(rail.extended, isFalse);
+    expect(rail.labelType, NavigationRailLabelType.all);
+
+    await tester.tap(navItem(NavigationRail, 'Sources'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('small window: bottom navigation reaches every section', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: small);
+
+    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    for (final d in appDestinations.reversed) {
+      await tester.tap(navItem(NavigationBar, d.label));
+      await tester.pumpAndSettle();
+      expect(appBarTitle(d.label), findsOneWidget, reason: d.label);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('resizing switches layout and keeps the section', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/plan');
+    expect(appBarTitle('Study plan'), findsOneWidget);
+
+    tester.view.physicalSize = small;
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(appBarTitle('Study plan'), findsOneWidget);
+  });
+
+  testWidgets('root opens Courses', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/');
+    expect(appBarTitle('Courses'), findsOneWidget);
+  });
+
+  testWidgets('unknown address shows not found with a way back', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/does-not-exist');
+    expect(find.text('Page not found'), findsOneWidget);
+
+    await tester.tap(find.text('Go to Courses'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Courses'), findsOneWidget);
+  });
+
+  testWidgets('short window: sidebar does not overflow', (tester) async {
+    await pumpApp(tester, size: const Size(800, 300));
+    expect(tester.takeException(), isNull);
+
+    // The last destination is below the fold: scroll the sidebar to it.
+    final settings = navItem(NavigationRail, 'Settings');
+    await tester.ensureVisible(settings);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Settings'), findsOneWidget);
+  });
+
+  testWidgets('theme can be switched in Settings', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
+
+    Brightness brightness() =>
+        Theme.of(tester.element(find.byType(SegmentedButton<ThemeMode>)))
+            .brightness;
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.dark);
+
+    await tester.tap(find.text('Light'));
+    await tester.pumpAndSettle();
+    expect(brightness(), Brightness.light);
+
     expect(find.textContaining('Supabase not configured'), findsOneWidget);
   });
 }
