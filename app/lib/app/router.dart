@@ -72,7 +72,9 @@ GoRouter createRouter({String initialLocation = '/today'}) {
                   ),
                   GoRoute(
                     path: 'sources',
-                    builder: (context, state) => const SourcesScreen(),
+                    builder: (context, state) => SourcesScreen(
+                      only: SourceKind.parse(state.uri.queryParameters['show']),
+                    ),
                   ),
                   GoRoute(
                     path: ':courseId',

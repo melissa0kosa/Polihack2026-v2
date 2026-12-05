@@ -272,15 +272,25 @@ void main() {
 
     expect(navItem(NavigationRail, 'Sources'), findsNothing);
 
-    // The source buttons open Sources, inside Courses, with a way back.
+    // Each source opens its own page, inside Courses, with a way back.
     await tester.tap(find.text('Connect').first);
     await tester.pumpAndSettle();
-    expect(appBarTitle('Sources'), findsOneWidget);
+    expect(appBarTitle('Moodle'), findsOneWidget);
     expect(find.text('Moodle address'), findsOneWidget);
+    expect(find.text('Watched folders'), findsNothing);
     expect(
       tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
       appDestinations.indexWhere((d) => d.path == '/courses'),
     );
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Courses'), findsOneWidget);
+
+    await tester.tap(find.text('Add folder'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Teams / OneDrive folders'), findsOneWidget);
+    expect(find.text('Watched folders'), findsOneWidget);
+    expect(find.text('Moodle address'), findsNothing);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(appBarTitle('Courses'), findsOneWidget);
