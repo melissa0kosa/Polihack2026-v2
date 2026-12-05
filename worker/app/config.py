@@ -59,6 +59,8 @@ class Settings(BaseSettings):
 
     verify_notes: bool = False  # extra model pass; code checks quotes anyway (#112)
     review_questions: bool = False  # extra model pass; code checks quotes anyway (#112)
+    # Flashcards and quiz as two calls at the same time instead of one long call (#189).
+    parallel_cards: bool = True
 
     # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
     ffmpeg_path: str = ""

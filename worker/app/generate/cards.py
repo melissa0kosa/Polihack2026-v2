@@ -2,6 +2,7 @@
 
 import logging
 import random
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -82,24 +83,51 @@ class CardsResult:
     rejected: int  # failed the optional model review pass (REVIEW_QUESTIONS)
 
 
-def cards_request(extraction: ExtractionResult, note: Note) -> LLMRequest:
+# Appended to the task when flashcards and quiz are made by two calls at once (#189).
+ONLY_FLASHCARDS = (
+    "For this request write ONLY the flashcards (follow every flashcard rule above) "
+    "and return an empty questions list. The quiz is written separately."
+)
+ONLY_QUESTIONS = (
+    "For this request write ONLY the quiz questions (follow every quiz rule above) "
+    "and return an empty flashcards list. The flashcards are written separately."
+)
+
+
+def cards_request(extraction: ExtractionResult, note: Note, part: str | None = None) -> LLMRequest:
+    """`part` None: flashcards and quiz in one call (also used for batches);
+    "flashcards" / "questions": only that half (#189)."""
     blocks = source_blocks(extraction)
+    task = _cards_task(extraction, note)
+    if part == "flashcards":
+        task += "\n\n" + ONLY_FLASHCARDS
+    elif part == "questions":
+        task += "\n\n" + ONLY_QUESTIONS
     return LLMRequest(
         task=Task.CARDS,
-        content=[*blocks, Text(_cards_task(extraction, note))],
+        content=[*blocks, Text(task)],
         output=DraftCards,
         effort="medium",
         cache_prefix=len(blocks),
     )
 
 
-def cards_gate(extraction: ExtractionResult, note: Note):
-    """Escalate when too few usable flashcards or questions survive validation."""
+def cards_gate(extraction: ExtractionResult, note: Note, part: str | None = None):
+    """Escalate when too few usable flashcards or questions survive validation.
+    With `part`, only that half is checked."""
 
     def gate(draft: DraftCards) -> str | None:
         concept_ids = {k.id for k in note.content.key_concepts}
         cards, _ = _flashcards(draft, extraction, note.lecture_id, uuid4(), concept_ids)
         questions, _ = _questions(draft, extraction, note.lecture_id, uuid4(), concept_ids)
+        if part == "flashcards":
+            return (
+                None if len(cards) >= MIN_CARDS else f"only {len(cards)} flashcards passed checks"
+            )
+        if part == "questions":
+            if len(questions) >= MIN_QUESTIONS:
+                return None
+            return f"only {len(questions)} questions passed checks"
         if len(cards) < MIN_CARDS or len(questions) < MIN_QUESTIONS:
             return f"only {len(cards)} flashcards and {len(questions)} questions passed checks"
         return None
@@ -114,14 +142,32 @@ def generate_cards(
     *,
     premium: bool = False,
 ) -> CardsResult:
-    """Uses the lecture's notes for concept ids and exam topics; same cached source blocks."""
-    result = llm.generate(
-        cards_request(extraction, note),
-        extraction=extraction,
-        gate=cards_gate(extraction, note),
-        premium=premium,
-    )
-    return finish_cards(result.output, extraction, note, course_id)
+    """Uses the lecture's notes for concept ids and exam topics; same cached source blocks.
+
+    With `parallel_cards`, flashcards and quiz are two calls running at the same time, each
+    with its own checks and escalation (#189); otherwise one call makes both."""
+    if not settings.parallel_cards:
+        result = llm.generate(
+            cards_request(extraction, note),
+            extraction=extraction,
+            gate=cards_gate(extraction, note),
+            premium=premium,
+        )
+        return finish_cards(result.output, extraction, note, course_id)
+
+    def run(part: str) -> DraftCards:
+        return llm.generate(
+            cards_request(extraction, note, part),
+            extraction=extraction,
+            gate=cards_gate(extraction, note, part),
+            premium=premium,
+        ).output
+
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="cards") as pool:
+        flash = pool.submit(run, "flashcards")
+        quiz = pool.submit(run, "questions")
+        draft = DraftCards(flashcards=flash.result().flashcards, questions=quiz.result().questions)
+    return finish_cards(draft, extraction, note, course_id)
 
 
 def finish_cards(
