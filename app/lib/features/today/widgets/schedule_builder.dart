@@ -1,6 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
+import '../../../app/theme_mode.dart';
 import 'section_card.dart';
 
 /// One block of a study session.
@@ -12,9 +14,6 @@ class StudyBlock {
   int minutes;
   bool done = false;
 }
-
-/// Session lengths offered as quick pills.
-const sessionLengths = [25, 45, 90];
 
 /// The default plan for a session of [minutes].
 List<StudyBlock> blocksFor(int minutes) => switch (minutes) {
@@ -39,15 +38,16 @@ List<StudyBlock> blocksFor(int minutes) => switch (minutes) {
 
 /// "How much time do you have?": pick a length, adjust blocks by 5 minutes,
 /// tick them off and watch the time left shrink.
-class ScheduleBuilder extends StatefulWidget {
+class ScheduleBuilder extends ConsumerStatefulWidget {
   const ScheduleBuilder({super.key});
 
   @override
-  State<ScheduleBuilder> createState() => _ScheduleBuilderState();
+  ConsumerState<ScheduleBuilder> createState() => _ScheduleBuilderState();
 }
 
-class _ScheduleBuilderState extends State<ScheduleBuilder> {
-  int _length = 45;
+class _ScheduleBuilderState extends ConsumerState<ScheduleBuilder> {
+  // Starts at the default session length from Settings.
+  late int _length = ref.read(userPrefsProvider).sessionMinutes;
   late List<StudyBlock> _blocks = blocksFor(_length);
 
   int get _planned => _blocks.fold(0, (a, b) => a + b.minutes);
@@ -78,7 +78,7 @@ class _ScheduleBuilderState extends State<ScheduleBuilder> {
         Wrap(
           spacing: 8,
           children: [
-            for (final m in sessionLengths)
+            for (final m in UserPrefs.sessionLengths)
               ChoiceChip(
                 label: Text('${m}m'),
                 selected: _length == m,
@@ -115,7 +115,9 @@ class _ScheduleBuilderState extends State<ScheduleBuilder> {
         const SizedBox(height: 10),
         TweenAnimationBuilder<double>(
           tween: Tween(end: _planned == 0 ? 0 : _done / _planned),
-          duration: const Duration(milliseconds: 350),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
           builder: (context, v, _) => LinearProgressIndicator(value: v),
         ),
@@ -156,7 +158,9 @@ class _BlockRow extends StatelessWidget {
     final theme = Theme.of(context);
     final p = palette;
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: block.done ? p.surface : p.background,
         borderRadius: BorderRadius.circular(14),

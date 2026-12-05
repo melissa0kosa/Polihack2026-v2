@@ -30,14 +30,27 @@ class _StudyAppState extends ConsumerState<StudyApp> {
 
   @override
   Widget build(BuildContext context) {
-    final dyslexic = ref.watch(dyslexiaFontProvider);
+    final prefs = ref.watch(userPrefsProvider);
     return MaterialApp.router(
       title: 'Study App',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.build(Brightness.light, dyslexic: dyslexic),
-      darkTheme: AppTheme.build(Brightness.dark, dyslexic: dyslexic),
+      theme: AppTheme.build(Brightness.light, prefs: prefs),
+      darkTheme: AppTheme.build(Brightness.dark, prefs: prefs),
       themeMode: ref.watch(themeModeProvider),
       routerConfig: _router,
+      // Text size and "Reduce motion" from Settings, on top of the system's.
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: TextScaler.linear(
+              media.textScaler.scale(1) * prefs.textSize.scale,
+            ),
+            disableAnimations: media.disableAnimations || prefs.reduceMotion,
+          ),
+          child: child!,
+        );
+      },
     );
   }
 }

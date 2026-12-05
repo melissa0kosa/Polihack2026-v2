@@ -141,7 +141,9 @@ class _FlipCard extends StatelessWidget {
     final pattern = StudyPattern.forId(card.id);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: flipped ? math.pi : 0),
-      duration: const Duration(milliseconds: 420),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 420),
       curve: Curves.easeInOutCubic,
       builder: (context, angle, _) {
         final showBack = angle > math.pi / 2;
@@ -194,19 +196,23 @@ class _Face extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
-          crossAxisAlignment: p.dyslexic
+          crossAxisAlignment: p.leftAlignReading
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
             Text(label, style: theme.textTheme.labelSmall),
             Expanded(
               child: Align(
-                alignment: p.dyslexic ? Alignment.centerLeft : Alignment.center,
+                alignment: p.leftAlignReading
+                    ? Alignment.centerLeft
+                    : Alignment.center,
                 child: SingleChildScrollView(
                   child: Text(
                     text.replaceAll('**', '').replaceAll('`', ''),
                     style: style,
-                    textAlign: p.dyslexic ? TextAlign.left : TextAlign.center,
+                    textAlign: p.leftAlignReading
+                        ? TextAlign.left
+                        : TextAlign.center,
                   ),
                 ),
               ),

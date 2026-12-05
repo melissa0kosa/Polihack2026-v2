@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'theme_mode.dart';
+
 /// The six-step monochrome scale of one theme: warm cream and warm gray with
 /// a subtle blue tint. Never pure black or pure white.
 @immutable
@@ -12,7 +14,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.muted,
     required this.subtle,
     required this.ink,
-    required this.dyslexic,
+    required this.leftAlignReading,
   });
 
   /// "Warm Cream & Cool Pebble".
@@ -24,7 +26,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     muted: Color(0xFF6B727A),
     subtle: Color(0xFF363D45),
     ink: Color(0xFF1B222A),
-    dyslexic: false,
+    leftAlignReading: false,
   );
 
   /// "Deep Slate & Warm Cream".
@@ -36,7 +38,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     muted: Color(0xFF9AA3AE),
     subtle: Color(0xFFD5D0C5),
     ink: Color(0xFFEFE9DC),
-    dyslexic: false,
+    leftAlignReading: false,
   );
 
   /// Main page background.
@@ -60,16 +62,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Primary text and active states.
   final Color ink;
 
-  /// Whether the dyslexia-friendly reading font is on. Reading blocks use it
-  /// to switch from centred to left-aligned text.
-  final bool dyslexic;
+  /// True with a reading font (Atkinson, OpenDyslexic): reading blocks such
+  /// as flashcards switch from centred to left-aligned text.
+  final bool leftAlignReading;
 
   static AppPalette of(BuildContext context) =>
       Theme.of(context).extension<AppPalette>() ??
       (Theme.of(context).brightness == Brightness.dark ? dark : light);
 
   @override
-  AppPalette copyWith({bool? dyslexic}) => AppPalette(
+  AppPalette copyWith({bool? leftAlignReading}) => AppPalette(
     background: background,
     surface: surface,
     raised: raised,
@@ -77,7 +79,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     muted: muted,
     subtle: subtle,
     ink: ink,
-    dyslexic: dyslexic ?? this.dyslexic,
+    leftAlignReading: leftAlignReading ?? this.leftAlignReading,
   );
 
   @override
@@ -91,24 +93,27 @@ class AppPalette extends ThemeExtension<AppPalette> {
       muted: Color.lerp(muted, other.muted, t)!,
       subtle: Color.lerp(subtle, other.subtle, t)!,
       ink: Color.lerp(ink, other.ink, t)!,
-      dyslexic: t < 0.5 ? dyslexic : other.dyslexic,
+      leftAlignReading: t < 0.5 ? leftAlignReading : other.leftAlignReading,
     );
   }
 }
 
 /// Light and dark themes shared by every screen.
 abstract final class AppTheme {
-  /// Bundled in `assets/fonts` (SIL Open Font License).
-  static const dyslexicFont = 'OpenDyslexic';
-  static const dyslexicFallback = ['Atkinson Hyperlegible', 'sans-serif'];
+  /// Fallback when a bundled font (`assets/fonts`, SIL OFL) lacks a glyph.
+  static const _fallback = ['Atkinson Hyperlegible', 'sans-serif'];
 
   static final ThemeData light = build(Brightness.light);
   static final ThemeData dark = build(Brightness.dark);
 
-  static ThemeData build(Brightness brightness, {bool dyslexic = false}) {
+  static ThemeData build(
+    Brightness brightness, {
+    UserPrefs prefs = const UserPrefs(),
+  }) {
+    final family = prefs.font.family;
     final isDark = brightness == Brightness.dark;
     final p = (isDark ? AppPalette.dark : AppPalette.light).copyWith(
-      dyslexic: dyslexic,
+      leftAlignReading: family != null,
     );
     // Muted brick: errors must still read as errors, without a bright accent.
     final error = isDark ? const Color(0xFFD9A59E) : const Color(0xFF8A4B45);
@@ -152,10 +157,18 @@ abstract final class AppTheme {
     final base = ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
-      fontFamily: dyslexic ? dyslexicFont : null,
-      fontFamilyFallback: dyslexic ? dyslexicFallback : null,
+      fontFamily: family,
+      fontFamilyFallback: family != null ? _fallback : null,
+      pageTransitionsTheme: prefs.reduceMotion
+          ? PageTransitionsTheme(
+              builders: {
+                for (final platform in TargetPlatform.values)
+                  platform: const _NoTransitionsBuilder(),
+              },
+            )
+          : null,
     );
-    final text = _textTheme(base.textTheme, p, dyslexic);
+    final text = _textTheme(base.textTheme, p, prefs);
     final radius = BorderRadius.circular(16);
     final pill = const StadiumBorder();
 
@@ -307,27 +320,38 @@ abstract final class AppTheme {
     );
   }
 
-  /// Ink for text, subtle for subheadings. With the dyslexia font on, reading
-  /// text gets a relaxed 1.65 line height and wider letter spacing.
-  static TextTheme _textTheme(TextTheme t, AppPalette p, bool dyslexic) {
+  /// Ink for text, subtle for subheadings. Line height and letter spacing
+  /// follow the reading preferences.
+  static TextTheme _textTheme(TextTheme t, AppPalette p, UserPrefs prefs) {
+    // OpenDyslexic letters are much larger than other fonts at the same size.
+    final factor = prefs.font == ReadingFont.openDyslexic ? 0.86 : 1.0;
+    // ThemeData's text theme has no sizes yet (Theme adds them later), so
+    // start from the Material 3 sizes before scaling.
+    t = Typography.englishLike2021.merge(t).apply(fontSizeFactor: factor);
+    // ~6% of the font size: noticeably airier without breaking words apart.
+    double? spacing(TextStyle? s, double? normal) =>
+        prefs.wideLetterSpacing ? (s?.fontSize ?? 14) * 0.06 : normal;
+
     TextStyle? read(TextStyle? s, Color color) => s?.copyWith(
       color: color,
-      height: dyslexic ? 1.65 : 1.45,
-      letterSpacing: dyslexic ? 0.6 : null,
+      height: prefs.lineSpacing.height,
+      letterSpacing: spacing(s, null),
     );
-    TextStyle? head(TextStyle? s, Color color, FontWeight weight) =>
-        s?.copyWith(
-          color: color,
-          fontWeight: weight,
-          height: dyslexic ? 1.4 : null,
-          letterSpacing: dyslexic ? 0.4 : -0.2,
-        );
+    TextStyle? head(TextStyle? s, Color color) => s?.copyWith(
+      color: color,
+      fontWeight: FontWeight.w600,
+      height: prefs.lineSpacing == LineSpacing.relaxed ? 1.35 : null,
+      letterSpacing: spacing(s, -0.2),
+    );
+    TextStyle? label(TextStyle? s, Color color, double normal) =>
+        s?.copyWith(color: color, letterSpacing: spacing(s, normal));
+
     return t.copyWith(
-      displaySmall: head(t.displaySmall, p.ink, FontWeight.w600),
-      headlineLarge: head(t.headlineLarge, p.ink, FontWeight.w600),
-      headlineMedium: head(t.headlineMedium, p.ink, FontWeight.w600),
-      headlineSmall: head(t.headlineSmall, p.ink, FontWeight.w600),
-      titleLarge: head(t.titleLarge, p.ink, FontWeight.w600),
+      displaySmall: head(t.displaySmall, p.ink),
+      headlineLarge: head(t.headlineLarge, p.ink),
+      headlineMedium: head(t.headlineMedium, p.ink),
+      headlineSmall: head(t.headlineSmall, p.ink),
+      titleLarge: head(t.titleLarge, p.ink),
       titleMedium: read(
         t.titleMedium,
         p.subtle,
@@ -339,18 +363,23 @@ abstract final class AppTheme {
       bodyLarge: read(t.bodyLarge, p.ink),
       bodyMedium: read(t.bodyMedium, p.ink),
       bodySmall: read(t.bodySmall, p.muted),
-      labelLarge: t.labelLarge?.copyWith(
-        color: p.subtle,
-        letterSpacing: dyslexic ? 0.5 : 0.1,
-      ),
-      labelMedium: t.labelMedium?.copyWith(
-        color: p.muted,
-        letterSpacing: dyslexic ? 0.5 : 0.2,
-      ),
-      labelSmall: t.labelSmall?.copyWith(
-        color: p.muted,
-        letterSpacing: dyslexic ? 0.5 : 0.4,
-      ),
+      labelLarge: label(t.labelLarge, p.subtle, 0.1),
+      labelMedium: label(t.labelMedium, p.muted, 0.2),
+      labelSmall: label(t.labelSmall, p.muted, 0.4),
     );
   }
+}
+
+/// Page changes without animation ("Reduce motion").
+class _NoTransitionsBuilder extends PageTransitionsBuilder {
+  const _NoTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
 }

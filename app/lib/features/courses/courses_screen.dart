@@ -7,6 +7,7 @@ import '../../core/models/lecture.dart';
 import 'data/courses_providers.dart';
 import 'widgets/course_color.dart';
 import 'widgets/state_views.dart';
+import 'widgets/sync_sources_bar.dart';
 
 /// List of the user's courses.
 class CoursesScreen extends ConsumerWidget {
@@ -37,32 +38,45 @@ class CoursesScreen extends ConsumerWidget {
           ),
         _ => null,
       },
-      body: switch (courses) {
-        AsyncData(value: final list) when list.isEmpty => MessageView(
-          icon: Icons.school_outlined,
-          title: 'No courses yet',
-          message:
-              'Tell us what you want to learn: we find the course in Moodle '
-              'or your Teams folders and set everything up.',
-          actionLabel: 'Start learning a subject',
-          onAction: () => context.go('/courses/start'),
-        ),
-        AsyncData(value: final list) => MaxWidth(
-          child: ListView.separated(
-            // Room for the floating button below the last course.
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-            itemCount: list.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (context, i) => _CourseCard(course: list[i]),
-          ),
-        ),
-        AsyncError() => ErrorView(
-          what: 'courses',
-          onRetry: () => ref.invalidate(coursesProvider),
-        ),
-        _ => const LoadingView(),
-      },
+      body: Column(
+        children: [
+          const MaxWidth(child: SyncSourcesBar()),
+          Expanded(child: _body(context, ref, courses)),
+        ],
+      ),
     );
+  }
+
+  Widget _body(
+    BuildContext context,
+    WidgetRef ref,
+    AsyncValue<List<Course>> courses,
+  ) {
+    return switch (courses) {
+      AsyncData(value: final list) when list.isEmpty => MessageView(
+        icon: Icons.school_outlined,
+        title: 'No courses yet',
+        message:
+            'Tell us what you want to learn: we find the course in Moodle '
+            'or your Teams folders and set everything up.',
+        actionLabel: 'Start learning a subject',
+        onAction: () => context.go('/courses/start'),
+      ),
+      AsyncData(value: final list) => MaxWidth(
+        child: ListView.separated(
+          // Room for the floating button below the last course.
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+          itemCount: list.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, i) => _CourseCard(course: list[i]),
+        ),
+      ),
+      AsyncError() => ErrorView(
+        what: 'courses',
+        onRetry: () => ref.invalidate(coursesProvider),
+      ),
+      _ => const LoadingView(),
+    };
   }
 }
 

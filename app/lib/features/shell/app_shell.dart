@@ -2,7 +2,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
-import 'top_bar.dart';
 
 /// Window widths where the navigation changes.
 abstract final class ShellBreakpoints {
@@ -34,7 +33,7 @@ class AppShell extends StatelessWidget {
 
     if (width < ShellBreakpoints.rail) {
       return Scaffold(
-        body: _withTopBar(navigationShell),
+        body: navigationShell,
         bottomNavigationBar: NavigationBar(
           selectedIndex: index,
           onDestinationSelected: _select,
@@ -84,19 +83,12 @@ class AppShell extends StatelessWidget {
             ),
           ),
           const VerticalDivider(width: 1, thickness: 1),
-          Expanded(child: _withTopBar(navigationShell)),
+          Expanded(child: navigationShell),
         ],
       ),
     );
   }
 }
-
-Widget _withTopBar(Widget section) => Column(
-  children: [
-    const StudyTopBar(),
-    Expanded(child: section),
-  ],
-);
 
 class _Brand extends StatelessWidget {
   const _Brand({required this.extended});

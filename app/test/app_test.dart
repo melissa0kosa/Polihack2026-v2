@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
 import 'package:study_app/app/theme.dart';
-import 'package:study_app/features/shell/top_bar.dart';
+import 'package:study_app/app/theme_mode.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
 
@@ -44,6 +44,18 @@ Future<void> pumpApp(
 
 Finder appBarTitle(String text) =>
     find.descendant(of: find.byType(AppBar), matching: find.text(text));
+
+/// The Settings list (the sidebar has its own scrollable too).
+Finder settingsList() => find
+    .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
+    .first;
+
+Future<void> tapInSettings(WidgetTester tester, Finder target) async {
+  await tester.scrollUntilVisible(target, 100, scrollable: settingsList());
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
 
 Finder navItem(Type navType, String label) =>
     find.descendant(of: find.byType(navType), matching: find.text(label));
@@ -175,43 +187,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.light);
 
+    await tester.scrollUntilVisible(
+      find.textContaining('Supabase not configured'),
+      200,
+      scrollable: settingsList(),
+    );
     expect(find.textContaining('Supabase not configured'), findsOneWidget);
   });
 
-  testWidgets('top bar switches theme and the dyslexia font', (tester) async {
-    await pumpApp(tester, size: large);
+  testWidgets('Settings: reading font, spacing, size and motion', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
 
-    ThemeData theme() => Theme.of(tester.element(find.byType(StudyTopBar)));
-    Finder topBar(String text) => find.descendant(
-      of: find.byType(StudyTopBar),
-      matching: find.text(text),
-    );
+    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+    MediaQueryData media() =>
+        MediaQuery.of(tester.element(find.text('PREVIEW')));
 
+    expect(theme().scaffoldBackgroundColor, AppPalette.light.background);
+    expect(theme().textTheme.bodyMedium?.height, LineSpacing.normal.height);
+
+    await tapInSettings(tester, find.text('OpenDyslexic'));
+    expect(theme().textTheme.bodyMedium?.fontFamily, 'OpenDyslexic');
+    expect(theme().extension<AppPalette>()?.leftAlignReading, isTrue);
+
+    await tapInSettings(tester, find.text('Atkinson Hyperlegible'));
+    expect(theme().textTheme.bodyMedium?.fontFamily, 'Atkinson Hyperlegible');
+
+    await tapInSettings(tester, find.text('Relaxed'));
+    expect(theme().textTheme.bodyMedium?.height, LineSpacing.relaxed.height);
+
+    await tapInSettings(tester, find.text('Wider letter spacing'));
+    expect(theme().textTheme.bodyMedium?.letterSpacing, greaterThan(0.5));
+
+    await tapInSettings(tester, find.text('XL'));
+    expect(media().textScaler.scale(10), closeTo(13, 0.01));
+
+    await tapInSettings(tester, find.text('Reduce motion'));
+    expect(media().disableAnimations, isTrue);
+
+    await tapInSettings(tester, find.text('Reset reading and study settings'));
+    expect(media().disableAnimations, isFalse);
+    expect(media().textScaler.scale(10), closeTo(10, 0.01));
+  });
+
+  testWidgets('sync sources show on Courses only', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/courses');
+    expect(find.text('Synced from'), findsOneWidget);
     expect(find.text('MS Teams'), findsOneWidget);
     expect(find.text('Moodle'), findsOneWidget);
     expect(find.text('Canvas'), findsOneWidget);
 
-    await tester.tap(topBar('Dark'));
+    await tester.tap(navItem(NavigationRail, 'Today'));
     await tester.pumpAndSettle();
-    expect(theme().brightness, Brightness.dark);
-    expect(theme().scaffoldBackgroundColor, AppPalette.dark.background);
-
-    await tester.tap(topBar('Light'));
-    await tester.pumpAndSettle();
-    expect(theme().scaffoldBackgroundColor, AppPalette.light.background);
-
-    await tester.tap(find.text('Dyslexia Font: Off'));
-    await tester.pumpAndSettle();
-    expect(find.text('Dyslexia Font: On'), findsOneWidget);
-    expect(theme().textTheme.bodyMedium?.fontFamily, AppTheme.dyslexicFont);
-    expect(theme().textTheme.bodyMedium?.height, 1.65);
-    expect(theme().extension<AppPalette>()?.dyslexic, isTrue);
-
-    await tester.tap(find.text('Dyslexia Font: On'));
-    await tester.pumpAndSettle();
-    expect(
-      theme().textTheme.bodyMedium?.fontFamily,
-      isNot(AppTheme.dyslexicFont),
-    );
+    expect(find.text('Synced from', skipOffstage: true), findsNothing);
   });
 }

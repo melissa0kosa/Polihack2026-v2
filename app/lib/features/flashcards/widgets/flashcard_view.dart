@@ -26,7 +26,7 @@ class FlashcardView extends StatelessWidget {
       fontFamily: 'monospace',
       backgroundColor: theme.colorScheme.surfaceContainerHighest,
     );
-    final align = AppPalette.of(context).dyslexic
+    final align = AppPalette.of(context).leftAlignReading
         ? TextAlign.left
         : TextAlign.center;
     return PatternedSurface(
