@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/course_sources.dart';
 import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/watcher/source_remover.dart';
 
 void main() {
   group('firstSourceId (#140)', () {
@@ -279,5 +280,177 @@ void main() {
       await CourseSourcesRepository.linkFiles(db, now: t);
       expect(await links(), {'f1': null, 'f2': null});
     });
+  });
+
+  group('remove from course', () {
+    late AppDatabase db;
+    final t = DateTime.utc(2026, 12, 6);
+
+    setUp(() async {
+      db = AppDatabase(NativeDatabase.memory());
+      for (final (id, kind) in [('teams', 'folder'), ('moodle', 'moodle')]) {
+        await db
+            .into(db.courseSources)
+            .insert(
+              CourseSourcesCompanion.insert(
+                id: id,
+                courseId: 'c1',
+                kind: kind,
+                name: id,
+              ),
+            );
+      }
+    });
+    tearDown(() => db.close());
+
+    Future<void> file(
+      String id,
+      String lecture,
+      String origin, {
+      String? source,
+    }) async {
+      await db
+          .into(db.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: id,
+              courseId: 'c1',
+              courseSourceId: Value(source),
+              lectureId: Value(lecture),
+              origin: origin,
+              fileName: '$id.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 1,
+              sha256: id,
+              fileModifiedAt: t,
+            ),
+          );
+      await db
+          .into(db.lectures)
+          .insertOnConflictUpdate(
+            LecturesCompanion.insert(
+              id: lecture,
+              courseId: 'c1',
+              sourceFileId: id,
+              title: lecture,
+              outputLanguage: 'en',
+            ),
+          );
+    }
+
+    Future<void> cards(String lecture, int n) async {
+      for (var i = 0; i < n; i++) {
+        await db
+            .into(db.flashcards)
+            .insert(
+              FlashcardsCompanion.insert(
+                id: '$lecture-card$i',
+                lectureId: lecture,
+                courseId: 'c1',
+                front: 'Q',
+                back: 'A',
+                bloomLevel: 'remember',
+              ),
+            );
+      }
+    }
+
+    Future<Set<String>> live(TableInfo<Table, dynamic> table) async {
+      final rows = await db
+          .customSelect(
+            'SELECT id FROM ${table.actualTableName} WHERE deleted_at IS NULL',
+          )
+          .get();
+      return {for (final r in rows) r.read<String>('id')};
+    }
+
+    test('removes the source, its files and lectures left without files; counts cards', () async {
+      await file('f1', 'l1', 'folder', source: 'teams');
+      await file('f2', 'l2', 'folder'); // before v6: no course_source_id
+      await file('f3', 'l3', 'folder', source: 'teams');
+      await file('f3m', 'l3', 'moodle', source: 'moodle'); // l3 also on Moodle
+      await file('f4', 'l4', 'moodle', source: 'moodle');
+      await cards('l1', 2);
+      await cards('l2', 1);
+      await cards('l3', 5);
+
+      final preview = await CourseSourcesRepository.previewRemove(db, 'teams');
+      expect((preview.lectures, preview.cards), (2, 3));
+      expect(await live(db.lectures), {
+        'l1',
+        'l2',
+        'l3',
+        'l4',
+      }, reason: 'preview changes nothing');
+
+      final removed = await CourseSourcesRepository.removeSource(
+        db,
+        'teams',
+        now: t,
+      );
+      expect((removed.lectures, removed.cards), (2, 3));
+      expect(await live(db.courseSources), {'moodle'});
+      expect(await live(db.sourceFiles), {'f3m', 'f4'});
+      expect(await live(db.lectures), {
+        'l3',
+        'l4',
+      }, reason: 'l3 keeps its Moodle file');
+      final dirty = await (db.select(
+        db.lectures,
+      )..where((l) => l.id.equals('l1'))).getSingle();
+      expect((dirty.dirty, dirty.deletedAt, dirty.updatedAt), (true, t, t));
+    });
+
+    test(
+      'with two sources of one kind, unlinked files are not guessed',
+      () async {
+        await db
+            .into(db.courseSources)
+            .insert(
+              CourseSourcesCompanion.insert(
+                id: 'teams2',
+                courseId: 'c1',
+                kind: 'folder',
+                name: 'x',
+              ),
+            );
+        await file('f1', 'l1', 'folder');
+        await file('f2', 'l2', 'folder', source: 'teams');
+        await CourseSourcesRepository.removeSource(db, 'teams', now: t);
+        expect(await live(db.sourceFiles), {'f1'});
+      },
+    );
+
+    test('a removed or unknown source removes nothing', () async {
+      await file('f1', 'l1', 'folder', source: 'teams');
+      await CourseSourcesRepository.removeSource(db, 'teams', now: t);
+      final again = await CourseSourcesRepository.removeSource(
+        db,
+        'teams',
+        now: t,
+      );
+      expect((again.lectures, again.cards), (0, 0));
+      final none = await CourseSourcesRepository.previewRemove(db, 'nope');
+      expect((none.lectures, none.cards), (0, 0));
+    });
+
+    test(
+      'SourceRemover stops watching a folder first, not for Moodle',
+      () async {
+        final stopped = <String>[];
+        final remover = SourceRemover(
+          db,
+          stopWatching: (id) async => stopped.add(id),
+        );
+        await file('f1', 'l1', 'folder', source: 'teams');
+        await remover.remove('moodle');
+        expect(stopped, isEmpty);
+        await remover.remove('teams');
+        expect(stopped, ['c1']);
+        expect(await live(db.courseSources), isEmpty);
+        await remover.unlinkOnThisDevice('c1');
+        expect(stopped, ['c1', 'c1']);
+      },
+    );
   });
 }

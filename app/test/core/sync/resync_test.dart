@@ -121,6 +121,52 @@ void main() {
   }
 
   group('resyncCourse', () {
+    Future<void> source(
+      String id,
+      String courseId,
+      String kind, {
+      bool removed = false,
+    }) => db
+        .into(db.courseSources)
+        .insert(
+          CourseSourcesCompanion.insert(
+            id: id,
+            courseId: courseId,
+            kind: kind,
+            name: id,
+            deletedAt: Value(removed ? DateTime.utc(2026, 12, 6) : null),
+          ),
+        );
+
+    test('a merged course resyncs every source: its folder and its Moodle course (#140)', () async {
+      await course('c1', 'folder', folder: dir.path);
+      await source('s-folder', 'c1', 'folder');
+      await source('s-moodle', 'c1', 'moodle');
+      final r = await resync.resyncCourse('c1');
+      expect(r.problem, isNull);
+      expect(calls, containsAllInOrder(['scan c1', 'moodle c1 * true']));
+    });
+
+    test(
+      'a removed Moodle source is not fetched, and is not a problem (#140)',
+      () async {
+        await course('c1', 'moodle');
+        await source('s-moodle', 'c1', 'moodle', removed: true);
+        final r = await resync.resyncCourse('c1');
+        expect(r.problem, isNull);
+        expect(calls.where((c) => c.startsWith('moodle')), isEmpty);
+      },
+    );
+
+    test('a folder problem still lets the Moodle source run', () async {
+      await course('c1', 'folder');
+      await source('s-folder', 'c1', 'folder');
+      await source('s-moodle', 'c1', 'moodle');
+      final r = await resync.resyncCourse('c1');
+      expect(r.problem, ResyncProblem.notOnThisDevice);
+      expect(calls, contains('moodle c1 * true'));
+    });
+
     test('a folder course is rescanned, counted and synced', () async {
       await course('c1', 'folder', folder: dir.path);
       await lecture('a', 'c1');

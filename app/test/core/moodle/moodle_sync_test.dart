@@ -379,6 +379,77 @@ void main() {
     },
   );
 
+  test(
+    'a Moodle course removed from its course is not imported again (#140)',
+    () async {
+      await db
+          .into(db.courses)
+          .insert(
+            CoursesCompanion.insert(
+              id: 'teams',
+              name: 'Algorithms',
+              source: 'folder',
+            ),
+          );
+      await db
+          .into(db.courseSources)
+          .insert(
+            CourseSourcesCompanion.insert(
+              id: 'src-moodle',
+              courseId: 'teams',
+              kind: 'moodle',
+              name: 'Moodle: ALG',
+              moodleSiteUrl: Value(moodle.url),
+              moodleCourseId: const Value(2),
+              deletedAt: Value(DateTime.utc(2026, 12, 6)),
+            ),
+          );
+      await signIn();
+      final r = await sync.syncOnce();
+
+      expect(r.error, isNull);
+      expect(r.courses, 0);
+      expect(r.newLectures, 0);
+      expect((await db.select(db.courses).get()).map((c) => c.id), ['teams']);
+    },
+  );
+
+  test('syncing one course uses its Moodle source; a removed one fetches nothing (#140)', () async {
+    await db
+        .into(db.courses)
+        .insert(
+          CoursesCompanion.insert(
+            id: 'teams',
+            name: 'Algorithms',
+            source: 'folder',
+          ),
+        );
+    await db
+        .into(db.courseSources)
+        .insert(
+          CourseSourcesCompanion.insert(
+            id: 'src-moodle',
+            courseId: 'teams',
+            kind: 'moodle',
+            name: 'Moodle: ALG',
+            moodleSiteUrl: Value(moodle.url),
+            moodleCourseId: const Value(2),
+          ),
+        );
+    await signIn();
+    final r = await sync.syncCourse('teams');
+    expect(r.courses, 1);
+    expect(r.newLectures, 3);
+
+    await (db.update(db.courseSources)).write(
+      CourseSourcesCompanion(deletedAt: Value(DateTime.utc(2026, 12, 6))),
+    );
+    moodle.downloads.clear();
+    final again = await sync.syncCourse('teams', fetchMissing: true);
+    expect(again.courses, 0);
+    expect(moodle.downloads, isEmpty);
+  });
+
   test('the same file twice on Moodle is one lecture', () async {
     final modules = moodle.contents[2]![1]['modules']! as List;
     moodle.files['/webservice/pluginfile.php/15/mod_resource/content/1/Copy.pdf'] =

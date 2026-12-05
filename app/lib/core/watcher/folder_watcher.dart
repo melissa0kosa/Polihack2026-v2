@@ -305,6 +305,10 @@ class FolderWatcherService implements WatchedFoldersService {
     await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
       const CoursesCompanion(folderPath: Value(null)),
     );
+    // The course's folder sources lose their path on this device too (§2.13, local only).
+    await (_db.update(_db.courseSources)
+          ..where((s) => s.courseId.equals(id) & s.kind.equals('folder')))
+        .write(const CourseSourcesCompanion(folderPath: Value(null)));
     await _watchers.remove(id)?.cancel();
     _failed.remove(id);
     _notifyStatus();

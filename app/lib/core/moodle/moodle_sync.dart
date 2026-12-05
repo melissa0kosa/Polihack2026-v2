@@ -110,16 +110,7 @@ class MoodleSyncService {
   }) => _exclusive(() async {
     final account = await _accounts.account();
     if (account == null) return const MoodleSyncResult();
-    final course =
-        await (_db.select(_db.courses)..where(
-              (c) =>
-                  c.id.equals(courseId) &
-                  c.deletedAt.isNull() &
-                  c.source.equals('moodle') &
-                  c.moodleSiteUrl.equals(account.siteUrl),
-            ))
-            .getSingleOrNull();
-    final moodleCourseId = course?.moodleCourseId;
+    final moodleCourseId = await _moodleCourseOf(courseId, account.siteUrl);
     if (moodleCourseId == null) return const MoodleSyncResult();
     final counts = _Counts()..courses = 1;
     try {
@@ -154,6 +145,11 @@ class MoodleSyncService {
       for (final course in remote) {
         counts.courses++;
         final courseId = await _appCourse(account.siteUrl, course);
+        // Removed from its course by the student (#140): not imported again.
+        if (courseId == null) {
+          counts.courses--;
+          continue;
+        }
         final chosen = await _isChosen?.call(courseId) ?? false;
         await _syncCourseFiles(
           client,
@@ -243,8 +239,50 @@ class MoodleSyncService {
     }
   }
 
-  /// The app course for a Moodle course, created on first sight.
-  Future<String> _appCourse(String siteUrl, MoodleCourse course) async {
+  /// The Moodle course id behind app course [courseId] on [siteUrl]: its live Moodle source
+  /// (also after a merge into a folder course, #140), else the course's own Moodle fields
+  /// unless the student removed that Moodle course from it. Null: nothing to fetch.
+  Future<int?> _moodleCourseOf(String courseId, String siteUrl) async {
+    final live =
+        await (_db.select(_db.courseSources)
+              ..where(
+                (s) =>
+                    s.courseId.equals(courseId) &
+                    s.kind.equals('moodle') &
+                    s.moodleSiteUrl.equals(siteUrl) &
+                    s.deletedAt.isNull(),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (live != null) return live.moodleCourseId;
+    final course =
+        await (_db.select(_db.courses)..where(
+              (c) =>
+                  c.id.equals(courseId) &
+                  c.deletedAt.isNull() &
+                  c.source.equals('moodle') &
+                  c.moodleSiteUrl.equals(siteUrl),
+            ))
+            .getSingleOrNull();
+    final id = course?.moodleCourseId;
+    if (id == null) return null;
+    final removed =
+        await (_db.select(_db.courseSources)
+              ..where(
+                (s) =>
+                    s.kind.equals('moodle') &
+                    s.moodleSiteUrl.equals(siteUrl) &
+                    s.moodleCourseId.equals(id) &
+                    s.deletedAt.isNotNull(),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return removed == null ? id : null;
+  }
+
+  /// The app course for a Moodle course, created on first sight. Null when the student
+  /// removed this Moodle course from its course (a deleted Moodle source and no live one).
+  Future<String?> _appCourse(String siteUrl, MoodleCourse course) async {
     // Its live Moodle source first (contracts §2.13): after a merge (#140) the Moodle course
     // belongs to a course that may have been created from a folder.
     final source =
@@ -264,6 +302,18 @@ class MoodleSyncService {
               ..limit(1))
             .getSingleOrNull();
     if (source != null) return source.readTable(_db.courses).id;
+    final removed =
+        await (_db.select(_db.courseSources)
+              ..where(
+                (s) =>
+                    s.kind.equals('moodle') &
+                    s.moodleSiteUrl.equals(siteUrl) &
+                    s.moodleCourseId.equals(course.id) &
+                    s.deletedAt.isNotNull(),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    if (removed != null) return null;
     final existing =
         await (_db.select(_db.courses)
               ..where(

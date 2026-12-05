@@ -32,9 +32,137 @@ String uuidV5(String namespace, String name) {
       '${hex.substring(16, 20)}-${hex.substring(20)}';
 }
 
+/// What removing a source takes away, for the confirmation ("3 lectures and 41 cards").
+class SourceRemoval {
+  const SourceRemoval({required this.lectures, required this.cards});
+
+  /// Lectures left without any live source file.
+  final int lectures;
+
+  /// Their live flashcards (their review history stays in the database, §1).
+  final int cards;
+}
+
 /// Course sources on this device (contracts §2.13).
 class CourseSourcesRepository {
   CourseSourcesRepository._();
+
+  /// The counts [removeSource] would remove; changes nothing.
+  static Future<SourceRemoval> previewRemove(
+    AppDatabase db,
+    String sourceId,
+  ) async {
+    final plan = await _removalPlan(db, sourceId);
+    return plan?.counts ?? const SourceRemoval(lectures: 0, cards: 0);
+  }
+
+  /// **Remove from course** (§2.13): soft-deletes the source and its source files, and the
+  /// lectures left without a live source file, in one write that syncs to every device.
+  /// A removed Moodle source stays as a deleted row, so Moodle sync does not import that
+  /// Moodle course again. Stopping a folder's watcher is up to the caller
+  /// (`SourceRemover`). Returns what was removed.
+  static Future<SourceRemoval> removeSource(
+    AppDatabase db,
+    String sourceId, {
+    DateTime? now,
+  }) => db.transaction(() async {
+    final plan = await _removalPlan(db, sourceId);
+    if (plan == null) return const SourceRemoval(lectures: 0, cards: 0);
+    final stamp = now ?? DateTime.now().toUtc();
+    final gone = CourseSourcesCompanion(
+      deletedAt: Value(stamp),
+      updatedAt: Value(stamp),
+      dirty: const Value(true),
+    );
+    await (db.update(
+      db.courseSources,
+    )..where((s) => s.id.equals(sourceId))).write(gone);
+    await (db.update(
+      db.sourceFiles,
+    )..where((f) => f.id.isIn(plan.files))).write(
+      SourceFilesCompanion(
+        deletedAt: Value(stamp),
+        updatedAt: Value(stamp),
+        dirty: const Value(true),
+      ),
+    );
+    await (db.update(
+      db.lectures,
+    )..where((l) => l.id.isIn(plan.lectures))).write(
+      LecturesCompanion(
+        deletedAt: Value(stamp),
+        updatedAt: Value(stamp),
+        dirty: const Value(true),
+      ),
+    );
+    return plan.counts;
+  });
+
+  static Future<
+    ({List<String> files, List<String> lectures, SourceRemoval counts})?
+  >
+  _removalPlan(AppDatabase db, String sourceId) async {
+    final source =
+        await (db.select(db.courseSources)
+              ..where((s) => s.id.equals(sourceId) & s.deletedAt.isNull()))
+            .getSingleOrNull();
+    if (source == null) return null;
+    // Files made before contract v6 have no course_source_id: they belong to this source when
+    // it is the course's only live source of their origin.
+    final sameKind =
+        await (db.select(db.courseSources)..where(
+              (s) =>
+                  s.courseId.equals(source.courseId) &
+                  s.kind.equals(source.kind) &
+                  s.deletedAt.isNull(),
+            ))
+            .get();
+    final unlinkedToo = sameKind.length == 1;
+    final live =
+        await (db.select(db.sourceFiles)..where(
+              (f) => f.courseId.equals(source.courseId) & f.deletedAt.isNull(),
+            ))
+            .get();
+    bool ofSource(SourceFileRow f) =>
+        f.courseSourceId == source.id ||
+        (unlinkedToo && f.courseSourceId == null && f.origin == source.kind);
+    final files = [
+      for (final f in live)
+        if (ofSource(f)) f,
+    ];
+    final kept = {
+      for (final f in live)
+        if (!ofSource(f) && f.lectureId != null) f.lectureId!,
+    };
+    final candidates = {
+      for (final f in files)
+        if (f.lectureId != null && !kept.contains(f.lectureId)) f.lectureId!,
+    };
+    final lectures =
+        await (db.selectOnly(db.lectures)
+              ..addColumns([db.lectures.id])
+              ..where(
+                db.lectures.id.isIn(candidates) &
+                    db.lectures.deletedAt.isNull(),
+              ))
+            .map((r) => r.read(db.lectures.id)!)
+            .get();
+    final cardCount = db.flashcards.id.count();
+    final cards =
+        await (db.selectOnly(db.flashcards)
+              ..addColumns([cardCount])
+              ..where(
+                db.flashcards.lectureId.isIn(lectures) &
+                    db.flashcards.deletedAt.isNull(),
+              ))
+            .map((r) => r.read(cardCount) ?? 0)
+            .getSingle();
+    return (
+      files: [for (final f in files) f.id],
+      lectures: lectures,
+      counts: SourceRemoval(lectures: lectures.length, cards: cards),
+    );
+  }
 
   /// Sets `course_source_id` on live source files that have none yet (found by the folder
   /// watcher or Moodle sync since contract v6), when their course has exactly one live source
