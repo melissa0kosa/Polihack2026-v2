@@ -838,8 +838,41 @@ void main() {
       final advice = await clientFor(worker)
           .planAdvice({'course_id': courseId, 'goal': 'exam'});
       expect(advice.weights, {lectureId: 1.5});
+      expect(advice.courseWeights, isEmpty);
       expect(advice.text, 'Heaps needs another round.');
       expect(jsonDecode(sent), {'course_id': courseId, 'goal': 'exam'});
+    });
+
+    test('reads course_weights (v10), skips malformed ones', () async {
+      final worker = FakeWorker(
+        (o, _) => json({
+          'weights': <Object?>[],
+          'course_weights': [
+            {'course_id': courseId, 'factor': 1.3},
+            {'course_id': 'other', 'factor': 2},
+            {'course_id': 7, 'factor': 1.0}, // malformed: skipped
+            {'course_id': 'x'}, // no factor: skipped
+          ],
+          'advice_text': 'Algorithms is in 2 days.',
+        }),
+      );
+      final advice = await clientFor(worker).planAdvice({});
+      expect(advice.courseWeights, {courseId: 1.3, 'other': 2.0});
+    });
+
+    test('an answer without course_weights (before v10) has none', () async {
+      for (final courseWeights in [null, 'nope']) {
+        final worker = FakeWorker(
+          (o, _) => json({
+            'weights': <Object?>[],
+            'course_weights': ?courseWeights,
+            'advice_text': 'Fine.',
+          }),
+        );
+        final advice = await clientFor(worker).planAdvice({});
+        expect(advice.courseWeights, isEmpty);
+        expect(advice.text, 'Fine.');
+      }
     });
 
     test('quota_exceeded is not retried and carries retry_at', () async {
