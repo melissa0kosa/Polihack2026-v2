@@ -120,6 +120,14 @@ void main() {
     expect(appBarTitle('Settings'), findsOneWidget);
   });
 
+  for (final location in ['/courses/c/quiz', '/courses/c/lectures/l/quiz']) {
+    testWidgets('quiz route $location opens the quiz', (tester) async {
+      await pumpApp(tester, size: large, initialLocation: location);
+      expect(appBarTitle('Quiz'), findsOneWidget);
+      expect(find.text('Page not found'), findsNothing);
+    });
+  }
+
   testWidgets('theme can be switched in Settings', (tester) async {
     await pumpApp(tester, size: large, initialLocation: '/settings');
 
