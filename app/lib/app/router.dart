@@ -10,6 +10,8 @@ import '../features/quiz/quiz_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/sources/sources_screen.dart';
 import '../features/study_plan/study_plan_screen.dart';
+import '../features/today/today_screen.dart';
+import '../features/today/today_tool_screens.dart';
 import '../features/shell/app_shell.dart';
 import '../features/shell/not_found_screen.dart';
 import '../features/shell/placeholder_screen.dart';
@@ -20,15 +22,41 @@ import 'routes.dart';
 ///
 /// Feature issues replace the placeholder builders and add sub-routes, e.g.
 /// `/courses/:courseId/lectures/:lectureId` (#8, #9).
-GoRouter createRouter({String initialLocation = '/courses'}) {
+GoRouter createRouter({String initialLocation = '/today'}) {
   return GoRouter(
     initialLocation: initialLocation,
     errorBuilder: (context, state) => const NotFoundScreen(),
     routes: [
-      GoRoute(path: '/', redirect: (_, _) => '/courses'),
+      GoRoute(path: '/', redirect: (_, _) => '/today'),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/today',
+                builder: (context, state) => const TodayScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'plan',
+                    builder: (context, state) => const TodayPlanScreen(),
+                  ),
+                  GoRoute(
+                    path: 'summary',
+                    builder: (context, state) => const TodaySummaryScreen(),
+                  ),
+                  GoRoute(
+                    path: 'flashcards',
+                    builder: (context, state) => const TodayFlashcardsScreen(),
+                  ),
+                  GoRoute(
+                    path: 'quiz',
+                    builder: (context, state) => const TodayQuizScreen(),
+                  ),
+                ],
+              ),
+            ],
+          ),
           StatefulShellBranch(
             routes: [
               GoRoute(
@@ -88,7 +116,7 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
               ),
             ],
           ),
-          for (final destination in appDestinations.skip(1))
+          for (final destination in appDestinations.skip(2))
             StatefulShellBranch(
               routes: [
                 GoRoute(

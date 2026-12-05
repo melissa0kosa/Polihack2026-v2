@@ -8,7 +8,7 @@ import 'theme_mode.dart';
 
 /// Root widget: theme and router.
 class StudyApp extends ConsumerStatefulWidget {
-  const StudyApp({super.key, this.initialLocation = '/courses'});
+  const StudyApp({super.key, this.initialLocation = '/today'});
 
   /// Start route; tests use it to open a specific section.
   final String initialLocation;

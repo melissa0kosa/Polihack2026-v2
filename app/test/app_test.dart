@@ -13,7 +13,7 @@ import 'package:study_app/core/moodle/moodle_account.dart';
 Future<void> pumpApp(
   WidgetTester tester, {
   required Size size,
-  String initialLocation = '/courses',
+  String initialLocation = '/today',
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -74,7 +74,7 @@ void main() {
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.extended, isTrue);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(appBarTitle('Courses'), findsOneWidget);
+    expect(appBarTitle('Today'), findsOneWidget);
 
     for (final d in appDestinations) {
       await tester.tap(navItem(NavigationRail, d.label));
@@ -128,9 +128,9 @@ void main() {
     expect(appBarTitle('Study plan'), findsOneWidget);
   });
 
-  testWidgets('root opens Courses', (tester) async {
+  testWidgets('root opens Today', (tester) async {
     await pumpApp(tester, size: large, initialLocation: '/');
-    expect(appBarTitle('Courses'), findsOneWidget);
+    expect(appBarTitle('Today'), findsOneWidget);
   });
 
   testWidgets('unknown address shows not found with a way back', (

@@ -18,6 +18,12 @@ class AppDestination {
 /// Sidebar order. The branch index in the router matches this list.
 const appDestinations = <AppDestination>[
   AppDestination(
+    path: '/today',
+    label: 'Today',
+    icon: Icons.wb_twilight_outlined,
+    selectedIcon: Icons.wb_twilight,
+  ),
+  AppDestination(
     path: '/courses',
     label: 'Courses',
     icon: Icons.school_outlined,
