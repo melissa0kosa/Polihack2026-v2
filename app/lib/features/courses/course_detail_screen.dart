@@ -86,6 +86,18 @@ class CourseDetailScreen extends ConsumerWidget {
                 label: const Text('Course quiz'),
               ),
             ),
+          if (lectures case AsyncData(value: final list)
+              when list.any((l) => l.status == LectureStatus.ready))
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}/chat',
+                ),
+                icon: const Icon(Icons.forum_outlined),
+                label: const Text('Ask'),
+              ),
+            ),
         ],
       ),
       body: body,
