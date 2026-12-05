@@ -1,0 +1,31 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/models/course.dart';
+import '../../../core/models/lecture.dart';
+import 'courses_repository.dart';
+import 'demo_data.dart';
+
+/// The data source for courses and lectures. Demo data for now; the local
+/// database (#13) replaces this provider's body.
+final coursesRepositoryProvider = Provider<CoursesRepository>((ref) {
+  final repository = demoCoursesRepository();
+  final simulation = simulateDemoProcessing(repository);
+  ref.onDispose(() {
+    simulation.cancel();
+    repository.dispose();
+  });
+  return repository;
+});
+
+final coursesProvider = StreamProvider<List<Course>>(
+  (ref) => ref.watch(coursesRepositoryProvider).watchCourses(),
+);
+
+final courseProvider = StreamProvider.family<Course?, String>(
+  (ref, courseId) => ref.watch(coursesRepositoryProvider).watchCourse(courseId),
+);
+
+final lecturesProvider = StreamProvider.family<List<Lecture>, String>(
+  (ref, courseId) =>
+      ref.watch(coursesRepositoryProvider).watchLectures(courseId),
+);
