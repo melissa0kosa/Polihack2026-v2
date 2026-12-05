@@ -351,6 +351,19 @@ def test_chat_endpoint_errors(client, fake_llm, monkeypatch):  # noqa: F811
     fake_llm(chat_answer=GenerationError("overloaded"))
     r = client.post(url, json=body, headers=bearer())
     assert r.status_code == 502 and r.json()["error"]["code"] == "generation_failed"
+    assert "retry_at" not in r.json()["error"]
+
+    # Quota used up (#128): 502 quota_exceeded with retry_at.
+    from datetime import UTC, datetime
+
+    from app.llm import QuotaExceeded
+
+    reset = datetime(2026, 12, 6, 8, 0, tzinfo=UTC)
+    fake_llm(chat_answer=QuotaExceeded("daily quota", retry_at=reset))
+    r = client.post(url, json=body, headers=bearer())
+    assert r.status_code == 502
+    assert r.json()["error"]["code"] == "quota_exceeded"
+    assert r.json()["error"]["retry_at"] == "2026-12-06T08:00:00Z"
 
     # Too slow: 502 instead of hanging past the app's 60 s.
     monkeypatch.setattr(chat_api, "DEADLINE_SEC", 0.05)

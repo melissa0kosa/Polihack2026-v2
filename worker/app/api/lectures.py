@@ -123,7 +123,7 @@ def job_status(job_id: UUID, user_id: CurrentUser):
         "status": job.status.value,
         "stage": job.stage.value,
         "progress": job.progress,
-        "error": job.error.model_dump() if job.error else None,
+        "error": job.error.model_dump(mode="json", exclude_none=True) if job.error else None,
     }
 
 
