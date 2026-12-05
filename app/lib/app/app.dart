@@ -57,9 +57,14 @@ class _StudyAppState extends ConsumerState<StudyApp> {
   void initState() {
     super.initState();
     if (_starting) {
-      _startTimer = Timer(StudyApp.startScreenTime, () {
-        _starting = false;
-        _refresh.value++;
+      // Counted from the first frame on screen, so a slow start still
+      // shows the start screen for the whole time.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _startTimer = Timer(StudyApp.startScreenTime, () {
+          _starting = false;
+          _refresh.value++;
+        });
       });
     }
     // An account is required: signing in or out moves between the app and
