@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -485,14 +486,20 @@ void main() {
         final a = await row('a');
         expect(a.status, 'pending');
         expect(a.errorCode, isNull);
-        expect(queue.pausedUntil.value, now.add(const Duration(hours: 22)));
+        expect(
+          queue.pause.value,
+          QueuePause(
+            until: now.add(const Duration(hours: 22)),
+            reason: QuotaError.daily,
+          ),
+        );
         await tick(250);
         expect(processor.uploads, isEmpty, reason: 'paused');
 
         processor.failWith = null;
         now = now.add(const Duration(hours: 23));
         await tick(250); // retry tick
-        expect(queue.pausedUntil.value, isNull);
+        expect(queue.pause.value, isNull);
         expect(processor.uploads.map((m) => m.lectureId), ['a']);
       },
     );
@@ -508,7 +515,13 @@ void main() {
       processor.finish('a');
       await tick();
       expect((await row('a')).status, 'pending');
-      expect(queue.pausedUntil.value, now.add(const Duration(minutes: 10)));
+      expect(
+        queue.pause.value,
+        QueuePause(
+          until: now.add(const Duration(minutes: 10)),
+          reason: QuotaError.shortTerm,
+        ),
+      );
     });
 
     test('other generation failures still mark the lecture failed', () async {
@@ -522,7 +535,133 @@ void main() {
       processor.finish('a');
       await tick();
       expect((await row('a')).status, 'failed');
-      expect(queue.pausedUntil.value, isNull);
+      expect(queue.pause.value, isNull);
+    });
+  });
+
+  group('the pause is saved and shown (#126)', () {
+    var now = DateTime.utc(2026, 12, 5, 10);
+    final quota = const WorkerException(
+      'generation_failed',
+      'Gemini free-tier daily quota for gemini-2.5-flash is used up; try tomorrow.',
+    );
+
+    LectureUploadQueue saving() => LectureUploadQueue(
+      db: db,
+      processor: (sink) => processor = FakeProcessor(sink),
+      sink: DriftLectureSink(db),
+      canUpload: () => signedIn,
+      retryInterval: const Duration(milliseconds: 150),
+      dailyQuotaReset: (at) => at.add(const Duration(hours: 5)),
+      pauseDirectory: () async => dir,
+      clock: () => now,
+    );
+
+    File pauseFile() =>
+        File('${dir.path}${Platform.pathSeparator}processing_pause.json');
+
+    setUp(() async {
+      now = DateTime.utc(2026, 12, 5, 10);
+      await queue.dispose();
+      queue = saving();
+    });
+
+    test(
+      'a restart keeps the pause and uploads nothing until it ends',
+      () async {
+        await lecture('a', status: 'queued', jobId: 'j1');
+        await lecture('b', order: 1);
+        processor.failWith = quota;
+        queue.start();
+        await tick();
+        expect(pauseFile().existsSync(), isTrue);
+        await queue.dispose();
+
+        processor.failWith = null;
+        queue = saving()..start();
+        await tick();
+        expect(
+          processor.uploads,
+          isEmpty,
+          reason: 'still paused after restart',
+        );
+        expect(queue.pause.value?.reason, QuotaError.daily);
+        expect(
+          queue.pause.value?.until,
+          DateTime.utc(2026, 12, 5, 15).toLocal(),
+        );
+
+        now = now.add(const Duration(hours: 6));
+        await tick(250);
+        expect(queue.pause.value, isNull);
+        expect(processor.uploads.map((m) => m.lectureId), ['a', 'b']);
+        expect(
+          pauseFile().existsSync(),
+          isFalse,
+          reason: 'cleared when it ends',
+        );
+      },
+    );
+
+    test(
+      'a saved pause that already ended, or a corrupt file, is ignored',
+      () async {
+        pauseFile().writeAsStringSync(
+          jsonEncode(
+            QueuePause(
+              until: now.subtract(const Duration(minutes: 1)),
+              reason: QuotaError.daily,
+            ).toJson(),
+          ),
+        );
+        await lecture('a');
+        queue.start();
+        await tick();
+        expect(queue.pause.value, isNull);
+        expect(processor.uploads.single.lectureId, 'a');
+
+        await queue.dispose();
+        pauseFile().writeAsStringSync('nope');
+        queue = saving()..start();
+        await tick();
+        expect(queue.pause.value, isNull);
+      },
+    );
+
+    test('watchPause reports the current pause and its changes', () async {
+      await lecture('a');
+      queue.start();
+      final seen = <QueuePause?>[];
+      final sub = queue.watchPause().listen(seen.add);
+      addTearDown(sub.cancel);
+      await tick();
+      processor.failWith = quota;
+      processor.finish('a');
+      await tick();
+      now = now.add(const Duration(hours: 6));
+      await tick(250);
+      expect(seen, [
+        null,
+        QueuePause(
+          until: DateTime.utc(2026, 12, 5, 15),
+          reason: QuotaError.daily,
+        ),
+        null,
+      ]);
+    });
+
+    test('QueuePause JSON round trip', () {
+      final pause = QueuePause(
+        until: DateTime.utc(2026, 12, 6, 8),
+        reason: QuotaError.shortTerm,
+      );
+      expect(QueuePause.fromJson(pause.toJson()), pause);
+      expect(QueuePause.fromJson({'until': 'x', 'reason': 'daily'}), isNull);
+      expect(
+        QueuePause.fromJson({'until': '2026-12-06', 'reason': 'x'}),
+        isNull,
+      );
+      expect(QueuePause.fromJson(null), isNull);
     });
   });
 
