@@ -545,12 +545,18 @@ class FolderWatcherService implements WatchedFoldersService {
         return false;
       }
 
+      // The SHA-256 check covers the whole course, every source (contracts §2.2).
       final sameHash = files.where((s) => s.sha256 == hash);
       if (sameHash.isNotEmpty) {
-        final existing = sameHash.first;
-        final old = existing.localPath;
-        if (old == null || !File(old).existsSync()) {
-          // Moved or renamed, or found on another device: link it to this file.
+        // A record whose file is gone here (moved, renamed, or found on another device) is
+        // linked to this file; otherwise this is another copy.
+        final gone = sameHash
+            .where(
+              (s) => s.localPath == null || !File(s.localPath!).existsSync(),
+            )
+            .firstOrNull;
+        final existing = gone ?? sameHash.first;
+        if (gone != null) {
           await _updateSourceFile(
             existing.id,
             SourceFilesCompanion(
@@ -560,6 +566,30 @@ class FolderWatcherService implements WatchedFoldersService {
               dirty: const Value(true),
             ),
           );
+        } else if (existing.lectureId != null) {
+          // A second copy (another folder, or the same file from Moodle): its own source
+          // file, attached to the existing lecture. No new lecture.
+          await _db
+              .into(_db.sourceFiles)
+              .insert(
+                SourceFilesCompanion.insert(
+                  id: _uuid(),
+                  courseId: courseId,
+                  lectureId: Value(existing.lectureId),
+                  origin: 'folder',
+                  fileName: fileNameOf(path),
+                  mimeType: mime,
+                  sizeBytes: stat.size,
+                  sha256: hash,
+                  localPath: Value(path),
+                  storagePath: Value(existing.storagePath),
+                  storedAt: Value(existing.storedAt),
+                  fileModifiedAt: stat.modified.toUtc(),
+                  createdAt: Value(now),
+                  updatedAt: Value(now),
+                  dirty: const Value(true),
+                ),
+              );
         }
         return false; // a copy of a file that is already a lecture
       }

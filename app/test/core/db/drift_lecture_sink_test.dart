@@ -215,4 +215,42 @@ void main() {
       expect((await db.select(db.flashcards).get()).map((c) => c.id), ['f1']);
     },
   );
+
+  test('a duplicate moves its files to the original and is soft-deleted in one write (#140)', () async {
+    for (final (id, lecture) in [('s1', 'l1'), ('s2', 'l1'), ('s0', 'l0')]) {
+      await db
+          .into(db.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: id,
+              courseId: 'c1',
+              lectureId: Value(lecture),
+              origin: 'folder',
+              fileName: '$id.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 1,
+              sha256: id,
+              fileModifiedAt: now,
+            ),
+          );
+    }
+    await sink.lectureDuplicate('l1', 'l0');
+
+    final row = await lecture();
+    expect(row.status, 'duplicate');
+    expect(row.duplicateOf, 'l0');
+    expect(row.deletedAt, now);
+    expect(row.dirty, isTrue);
+    final files = await db.select(db.sourceFiles).get();
+    expect(
+      {for (final f in files) f.id: f.lectureId},
+      {'s1': 'l0', 's2': 'l0', 's0': 'l0'},
+    );
+    expect(
+      files
+          .where((f) => f.id != 's0')
+          .every((f) => f.dirty && f.updatedAt == now),
+      isTrue,
+    );
+  });
 }

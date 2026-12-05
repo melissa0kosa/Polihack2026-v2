@@ -36,6 +36,44 @@ String uuidV5(String namespace, String name) {
 class CourseSourcesRepository {
   CourseSourcesRepository._();
 
+  /// Sets `course_source_id` on live source files that have none yet (found by the folder
+  /// watcher or Moodle sync since contract v6), when their course has exactly one live source
+  /// of that origin and that source is **on the server** (pulled or pushed): older servers
+  /// without the column then never receive it. Runs before each push of `source_files`.
+  static Future<void> linkFiles(AppDatabase db, {DateTime? now}) =>
+      db.transaction(() async {
+        final sources =
+            await (db.select(db.courseSources)..where(
+                  (s) => s.deletedAt.isNull() & s.serverUpdatedAt.isNotNull(),
+                ))
+                .get();
+        final byCourseKind = <String, List<CourseSourceRow>>{};
+        for (final s in sources) {
+          (byCourseKind['${s.courseId}|${s.kind}'] ??= []).add(s);
+        }
+        final stamp = now ?? DateTime.now().toUtc();
+        for (final entry in byCourseKind.values) {
+          // Several folders or Moodle courses in one course: which one a file came from is
+          // not known here; those files keep null (merge_courses sets it on the server).
+          if (entry.length != 1) continue;
+          final source = entry.single;
+          await (db.update(db.sourceFiles)..where(
+                (f) =>
+                    f.courseId.equals(source.courseId) &
+                    f.origin.equals(source.kind) &
+                    f.courseSourceId.isNull() &
+                    f.deletedAt.isNull(),
+              ))
+              .write(
+                SourceFilesCompanion(
+                  courseSourceId: Value(source.id),
+                  updatedAt: Value(stamp),
+                  dirty: const Value(true),
+                ),
+              );
+        }
+      });
+
   /// Gives every live folder or Moodle course its first source when it has none yet: courses
   /// made by builds before contract v6, here or on another device. Runs before each push of
   /// `course_sources`, after the pull, so a source the server already has is never written

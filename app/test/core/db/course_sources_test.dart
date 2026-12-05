@@ -176,4 +176,108 @@ void main() {
       },
     );
   });
+
+  group('linkFiles', () {
+    late AppDatabase db;
+    final t = DateTime.utc(2026, 12, 6);
+
+    setUp(() => db = AppDatabase(NativeDatabase.memory()));
+    tearDown(() => db.close());
+
+    Future<void> source(
+      String id,
+      String courseId,
+      String kind, {
+      bool onServer = true,
+    }) => db
+        .into(db.courseSources)
+        .insert(
+          CourseSourcesCompanion.insert(
+            id: id,
+            courseId: courseId,
+            kind: kind,
+            name: id,
+            serverUpdatedAt: Value(onServer ? t : null),
+          ),
+        );
+
+    Future<void> file(
+      String id,
+      String courseId,
+      String origin, {
+      String? sourceId,
+      DateTime? deletedAt,
+    }) => db
+        .into(db.sourceFiles)
+        .insert(
+          SourceFilesCompanion.insert(
+            id: id,
+            courseId: courseId,
+            courseSourceId: Value(sourceId),
+            origin: origin,
+            fileName: '$id.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 1,
+            sha256: id,
+            fileModifiedAt: t,
+            deletedAt: Value(deletedAt),
+          ),
+        );
+
+    Future<Map<String, String?>> links() async => {
+      for (final f in await db.select(db.sourceFiles).get())
+        f.id: f.courseSourceId,
+    };
+
+    test(
+      'files get the only source of their origin, and are marked to push',
+      () async {
+        await source('s-folder', 'c1', 'folder');
+        await source('s-moodle', 'c1', 'moodle');
+        await file('f1', 'c1', 'folder');
+        await file('f2', 'c1', 'moodle');
+        await file('f3', 'c1', 'upload');
+        await file('f4', 'c1', 'folder', sourceId: 'other');
+        await CourseSourcesRepository.linkFiles(db, now: t);
+
+        expect(await links(), {
+          'f1': 's-folder',
+          'f2': 's-moodle',
+          'f3': null,
+          'f4': 'other',
+        });
+        final f1 = await (db.select(
+          db.sourceFiles,
+        )..where((f) => f.id.equals('f1'))).getSingle();
+        expect(f1.dirty, isTrue);
+        expect(f1.updatedAt, t);
+      },
+    );
+
+    test('not while the source is only on this device (server may lack the column)', () async {
+      await source('s1', 'c1', 'folder', onServer: false);
+      await file('f1', 'c1', 'folder');
+      await CourseSourcesRepository.linkFiles(db, now: t);
+      expect((await links())['f1'], isNull);
+    });
+
+    test(
+      'two folder sources: which one is unknown, so files stay unlinked',
+      () async {
+        await source('s1', 'c1', 'folder');
+        await source('s2', 'c1', 'folder');
+        await file('f1', 'c1', 'folder');
+        await CourseSourcesRepository.linkFiles(db, now: t);
+        expect((await links())['f1'], isNull);
+      },
+    );
+
+    test('deleted files and other courses are left alone', () async {
+      await source('s1', 'c1', 'folder');
+      await file('f1', 'c1', 'folder', deletedAt: t);
+      await file('f2', 'c2', 'folder');
+      await CourseSourcesRepository.linkFiles(db, now: t);
+      expect(await links(), {'f1': null, 'f2': null});
+    });
+  });
 }
