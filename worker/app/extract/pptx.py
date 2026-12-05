@@ -32,9 +32,11 @@ def extract_pptx(path: Path, slides_dir: Path | None) -> ExtractionResult:
     try:
         presentation = Presentation(str(path))
     except (PackageNotFoundError, KeyError, ValueError, OSError) as exc:
+        log.info("Could not open PPTX: %s", exc)  # detail (with server paths) stays in the log
         raise ExtractionError(
-            ExtractionErrorCode.EXTRACTION_FAILED, f"Could not open PPTX: {exc}"
-        ) from exc
+            ExtractionErrorCode.EXTRACTION_FAILED,
+            "The file could not be opened as a PowerPoint (.pptx). It may be corrupt.",
+        ) from None
 
     slides = []
     for index, slide in enumerate(presentation.slides, start=1):
