@@ -282,13 +282,14 @@
       //   "sender_name": "Admin"
       // },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Sign-up is confirmed with a 6-digit code typed in the app, never a link (#196):
+      // email link scanners opened confirmation links and confirmed accounts by themselves.
+      "template": {
+        "confirmation": {
+          "subject": "Your Study App code",
+          "content_path": "./supabase/templates/confirmation.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
