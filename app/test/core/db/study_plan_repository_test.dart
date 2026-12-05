@@ -94,22 +94,84 @@ void main() {
   });
 
   test(
-    'saving again keeps the same plan id and replaces unfinished tasks',
+    'saving again keeps the same plan id and reuses unfinished tasks (#138)',
     () async {
       final first = await save();
       final second = await save(hours: 3);
       expect(second.id, first.id);
       expect(await db.select(db.studyPlans).get(), hasLength(1));
       expect(second.hoursPerDay.mon, 3);
-      final ids = {for (final t in second.tasks) t.id};
-      expect(ids.intersection({for (final t in first.tasks) t.id}), isEmpty);
-      // Old tasks are soft-deleted (synced), not removed.
+      // The same lectures are still planned, so their rows (and ids) are kept.
+      final firstIds = {for (final t in first.tasks) t.id};
       expect(
-        (await db.select(db.studyTasks).get()).length,
-        first.tasks.length + second.tasks.length,
+        second.tasks
+            .where((t) => t.type == 'learn_lecture')
+            .every((t) => firstIds.contains(t.id)),
+        isTrue,
       );
+      // Rows no longer planned are soft-deleted (synced), never removed.
+      final rows = await db.select(db.studyTasks).get();
+      final deleted = rows.where((t) => t.deletedAt != null).toList();
+      expect(rows.length, second.tasks.length + deleted.length);
+      expect(deleted.every((t) => t.dirty), isTrue);
     },
   );
+
+  group('ticking tasks (#138)', () {
+    test('ticking one task keeps the ids of the others', () async {
+      final plan = await save();
+      await repo.setTaskDone(plan.tasks.first.id, done: true);
+      final after = (await repo.watchPlan('c1').first)!;
+      final before = {for (final t in plan.tasks) t.id};
+      expect(after.tasks.map((t) => t.id).toSet(), before);
+    });
+
+    test('two quick ticks from the same screen both count', () async {
+      final plan = await save();
+      final a = plan.tasks[0], b = plan.tasks[1];
+      await repo.setTaskDone(a.id, done: true);
+      await repo.setTaskDone(b.id, done: true); // id from the old screen
+      final after = (await repo.watchPlan('c1').first)!;
+      expect(
+        after.tasks.where((t) => t.isDone).map((t) => t.id),
+        unorderedEquals([a.id, b.id]),
+      );
+    });
+
+    test('unticking keeps the task where it was', () async {
+      final plan = await save();
+      final task = plan.tasks.first;
+      await repo.setTaskDone(task.id, done: true);
+      await repo.setTaskDone(task.id, done: false);
+      final after = (await repo.watchPlan('c1').first)!;
+      final again = after.tasks.singleWhere((t) => t.id == task.id);
+      expect(again.isDone, isFalse);
+      expect(again.date, task.date);
+    });
+
+    test('a tick only writes what changed', () async {
+      final plan = await save();
+      await (db.update(db.studyTasks))
+          .write(const StudyTasksCompanion(dirty: Value(false)));
+      await repo.setTaskDone(plan.tasks.first.id, done: true);
+      final dirty = await (db.select(
+        db.studyTasks,
+      )..where((t) => t.dirty.equals(true))).get();
+      expect(dirty.map((t) => t.id), [plan.tasks.first.id]);
+    });
+
+    test('ticking a deleted task does nothing', () async {
+      final plan = await save();
+      final task = plan.tasks.first;
+      await (db.update(db.studyTasks)..where((t) => t.id.equals(task.id)))
+          .write(StudyTasksCompanion(deletedAt: Value(DateTime.utc(2026))));
+      await repo.setTaskDone(task.id, done: true);
+      final row = await (db.select(
+        db.studyTasks,
+      )..where((t) => t.id.equals(task.id))).getSingle();
+      expect(row.doneAt, isNull);
+    });
+  });
 
   test('ticking a task off keeps it and plans the rest around it', () async {
     final plan = await save();
