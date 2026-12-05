@@ -408,6 +408,35 @@ void main() {
     );
   }, skip: !chatEnabled);
 
+  // Every course offers the chat, also before a lecture is ready (#257).
+  testWidgets('course page offers Ask before any lecture is ready', (
+    tester,
+  ) async {
+    await courses.dispose();
+    courses = InMemoryCoursesRepository(
+      courses: const [Course(id: 'c', name: 'Operating Systems')],
+      lectures: [lecture('busy', LectureStatus.processing)],
+    );
+    await pumpAt(tester, '/courses/c');
+    await tester.tap(find.text('Ask about this course'));
+    await settle(tester);
+    expect(find.text('Nothing to ask yet'), findsOneWidget);
+  }, skip: !chatEnabled);
+
+  testWidgets('each course in the list has a chat button', (tester) async {
+    await pumpAt(tester, '/courses');
+    await tester.tap(find.byTooltip('Ask about Operating Systems'));
+    await settle(tester);
+    expect(find.byType(ChatScreen), findsOneWidget);
+    expect(tester.widget<ChatScreen>(find.byType(ChatScreen)).courseId, 'c');
+
+    // Back returns to the list.
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(find.byType(ChatScreen).hitTestable(), findsNothing);
+    expect(find.text('Operating Systems').hitTestable(), findsOneWidget);
+  }, skip: !chatEnabled);
+
   testWidgets('small window has no overflow', (tester) async {
     chat.replies.add(reply('A long answer [1]. ' * 30));
     await pumpAt(tester, '/courses/c/chat', size: const Size(360, 640));

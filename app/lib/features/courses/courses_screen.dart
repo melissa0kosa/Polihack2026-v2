@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/course.dart';
 import '../../core/models/lecture.dart';
+import '../chat/chat_feature.dart';
 import 'data/courses_providers.dart';
 import 'widgets/course_color.dart';
 import 'widgets/processing_pause_banner.dart';
@@ -185,6 +186,16 @@ class _CourseCard extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (chatEnabled)
+                Center(
+                  child: IconButton(
+                    tooltip: 'Ask about ${course.name}',
+                    icon: const Icon(Icons.forum_outlined),
+                    onPressed: () => context.push(
+                      '/courses/${Uri.encodeComponent(course.id)}/chat',
+                    ),
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.only(right: 12),
                 child: Icon(
