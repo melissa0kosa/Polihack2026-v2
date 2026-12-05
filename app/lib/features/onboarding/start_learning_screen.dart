@@ -12,7 +12,6 @@ import '../sources/data/watched_folders.dart';
 import '../study_plan/data/study_plan_providers.dart';
 import '../study_plan/widgets/plan_form.dart';
 import 'data/onboarding_providers.dart';
-import 'widgets/goal_options.dart';
 import 'widgets/match_tile.dart';
 
 enum _Step { subject, matches, goal, processing }
@@ -318,8 +317,6 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           style: theme.textTheme.headlineSmall,
         ),
         const SizedBox(height: 16),
-        const GoalOptions(),
-        const SizedBox(height: 24),
         if (existing.hasValue)
           Card(
             child: Padding(

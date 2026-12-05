@@ -102,3 +102,42 @@ String? taskRoute(String courseId, StudyTaskView task) {
     _ => null,
   };
 }
+
+/// The goal as the student picked it (#79).
+String goalName(PlanGoal goal) => switch (goal) {
+  PlanGoal.exam => 'Exam coming up',
+  PlanGoal.catchUp => 'Catch up',
+  PlanGoal.keepUp => 'Keep up',
+  PlanGoal.revise => 'Revise',
+};
+
+/// Hours in a week of [hours].
+double weeklyTotal(WeeklyHours hours) =>
+    [for (var d = 1; d <= 7; d++) hours.forWeekday(d)].fold(0, (a, b) => a + b);
+
+/// The plan header: 'Exam Mon 21 Dec · in 14 days', 'Catching up · by Fri
+/// 18 Dec', 'Keeping up · 14 h a week', 'Revising'.
+String planHeadline(StudyPlanView plan, CalendarDate today) {
+  String by(CalendarDate? date) =>
+      date == null ? '' : ' · by ${formatDate(date, thisYear: today.year)}';
+  return switch (plan.goal) {
+    PlanGoal.exam => switch (plan.examDateOrNull) {
+      null => 'Exam',
+      final exam =>
+        'Exam ${formatDate(exam, thisYear: today.year)} · '
+            '${switch (today.daysUntil(exam)) {
+              <= 0 => 'passed',
+              1 => 'tomorrow',
+              final n => 'in $n days',
+            }}',
+    },
+    PlanGoal.catchUp => 'Catching up${by(plan.targetDate)}',
+    PlanGoal.keepUp =>
+      'Keeping up · ${formatHours(weeklyTotal(plan.hoursPerDay))} a week',
+    PlanGoal.revise => 'Revising${by(plan.targetDate)}',
+  };
+}
+
+/// The date the plan works towards: the exam, or the target date.
+CalendarDate? planDeadline(StudyPlanView plan) =>
+    plan.goal == PlanGoal.exam ? plan.examDateOrNull : plan.targetDate;
