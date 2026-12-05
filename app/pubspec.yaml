@@ -20,10 +20,12 @@ dependencies:
   fsrs: ^2.0.1
   go_router: ^18.1.5
   material_ui: ^1.1.0
+  package_info_plus: ^10.2.2
   path_provider: ^2.1.6
   shared_preferences: ^2.5.6
   supabase_flutter: ^2.18.3
   timezone: ^0.11.2
+  url_launcher: ^6.3.3
   watcher: ^1.2.1
 
 dev_dependencies:
