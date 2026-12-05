@@ -22,6 +22,7 @@ part 'database.g.dart';
     QuizAttempts,
     StudyPlans,
     StudyTasks,
+    StudyPreferences,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -40,7 +41,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -54,12 +55,26 @@ class AppDatabase extends _$AppDatabase {
       if (from < 2) {
         // Contract v4 (#93): study plan goals. Rebuilds the table so exam_date can be null;
         // existing plans become `exam` plans.
+        // The rebuild uses today's table shape, so it also adds the v7 plan columns.
         await m.alterTable(
           TableMigration(
             studyPlans,
-            newColumns: [studyPlans.goal, studyPlans.targetDate],
+            newColumns: [
+              studyPlans.goal,
+              studyPlans.targetDate,
+              studyPlans.adjustments,
+              studyPlans.adviceText,
+            ],
           ),
         );
+      } else if (from < 3) {
+        await m.addColumn(studyPlans, studyPlans.adjustments);
+        await m.addColumn(studyPlans, studyPlans.adviceText);
+      }
+      if (from < 3) {
+        // Contract v7 (#174): personalised study plan.
+        await m.addColumn(studyTasks, studyTasks.actualMinutes);
+        await m.createTable(studyPreferences);
       }
     },
   );

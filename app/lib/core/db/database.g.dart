@@ -7753,6 +7753,29 @@ class $StudyPlansTable extends StudyPlans
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _adjustmentsMeta = const VerificationMeta(
+    'adjustments',
+  );
+  @override
+  late final GeneratedColumn<String> adjustments = GeneratedColumn<String>(
+    'adjustments',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _adviceTextMeta = const VerificationMeta(
+    'adviceText',
+  );
+  @override
+  late final GeneratedColumn<String> adviceText = GeneratedColumn<String>(
+    'advice_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -7770,6 +7793,8 @@ class $StudyPlansTable extends StudyPlans
     fits,
     requiredHoursPerDay,
     generatedAt,
+    adjustments,
+    adviceText,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -7896,6 +7921,21 @@ class $StudyPlansTable extends StudyPlans
     } else if (isInserting) {
       context.missing(_generatedAtMeta);
     }
+    if (data.containsKey('adjustments')) {
+      context.handle(
+        _adjustmentsMeta,
+        adjustments.isAcceptableOrUnknown(
+          data['adjustments']!,
+          _adjustmentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('advice_text')) {
+      context.handle(
+        _adviceTextMeta,
+        adviceText.isAcceptableOrUnknown(data['advice_text']!, _adviceTextMeta),
+      );
+    }
     return context;
   }
 
@@ -7965,6 +8005,14 @@ class $StudyPlansTable extends StudyPlans
         DriftSqlType.dateTime,
         data['${effectivePrefix}generated_at'],
       )!,
+      adjustments: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}adjustments'],
+      )!,
+      adviceText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}advice_text'],
+      ),
     );
   }
 
@@ -8008,6 +8056,12 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
   final bool fits;
   final double requiredHoursPerDay;
   final DateTime generatedAt;
+
+  /// Reason codes `[{code, …}]` as JSON text (contracts §2.11, v7).
+  final String adjustments;
+
+  /// The AI's suggestion from `POST /v1/plan/advice`, at most 300 characters (v7).
+  final String? adviceText;
   const StudyPlanRow({
     required this.createdAt,
     required this.updatedAt,
@@ -8024,6 +8078,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     required this.fits,
     required this.requiredHoursPerDay,
     required this.generatedAt,
+    required this.adjustments,
+    this.adviceText,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8051,6 +8107,10 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     map['fits'] = Variable<bool>(fits);
     map['required_hours_per_day'] = Variable<double>(requiredHoursPerDay);
     map['generated_at'] = Variable<DateTime>(generatedAt);
+    map['adjustments'] = Variable<String>(adjustments);
+    if (!nullToAbsent || adviceText != null) {
+      map['advice_text'] = Variable<String>(adviceText);
+    }
     return map;
   }
 
@@ -8079,6 +8139,10 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       fits: Value(fits),
       requiredHoursPerDay: Value(requiredHoursPerDay),
       generatedAt: Value(generatedAt),
+      adjustments: Value(adjustments),
+      adviceText: adviceText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(adviceText),
     );
   }
 
@@ -8107,6 +8171,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
         json['required_hours_per_day'],
       ),
       generatedAt: serializer.fromJson<DateTime>(json['generated_at']),
+      adjustments: serializer.fromJson<String>(json['adjustments']),
+      adviceText: serializer.fromJson<String?>(json['advice_text']),
     );
   }
   @override
@@ -8128,6 +8194,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       'fits': serializer.toJson<bool>(fits),
       'required_hours_per_day': serializer.toJson<double>(requiredHoursPerDay),
       'generated_at': serializer.toJson<DateTime>(generatedAt),
+      'adjustments': serializer.toJson<String>(adjustments),
+      'advice_text': serializer.toJson<String?>(adviceText),
     };
   }
 
@@ -8147,6 +8215,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     bool? fits,
     double? requiredHoursPerDay,
     DateTime? generatedAt,
+    String? adjustments,
+    Value<String?> adviceText = const Value.absent(),
   }) => StudyPlanRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -8165,6 +8235,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     fits: fits ?? this.fits,
     requiredHoursPerDay: requiredHoursPerDay ?? this.requiredHoursPerDay,
     generatedAt: generatedAt ?? this.generatedAt,
+    adjustments: adjustments ?? this.adjustments,
+    adviceText: adviceText.present ? adviceText.value : this.adviceText,
   );
   StudyPlanRow copyWithCompanion(StudyPlansCompanion data) {
     return StudyPlanRow(
@@ -8193,6 +8265,12 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       generatedAt: data.generatedAt.present
           ? data.generatedAt.value
           : this.generatedAt,
+      adjustments: data.adjustments.present
+          ? data.adjustments.value
+          : this.adjustments,
+      adviceText: data.adviceText.present
+          ? data.adviceText.value
+          : this.adviceText,
     );
   }
 
@@ -8213,7 +8291,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           ..write('startDate: $startDate, ')
           ..write('fits: $fits, ')
           ..write('requiredHoursPerDay: $requiredHoursPerDay, ')
-          ..write('generatedAt: $generatedAt')
+          ..write('generatedAt: $generatedAt, ')
+          ..write('adjustments: $adjustments, ')
+          ..write('adviceText: $adviceText')
           ..write(')'))
         .toString();
   }
@@ -8235,6 +8315,8 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     fits,
     requiredHoursPerDay,
     generatedAt,
+    adjustments,
+    adviceText,
   );
   @override
   bool operator ==(Object other) =>
@@ -8254,7 +8336,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           other.startDate == this.startDate &&
           other.fits == this.fits &&
           other.requiredHoursPerDay == this.requiredHoursPerDay &&
-          other.generatedAt == this.generatedAt);
+          other.generatedAt == this.generatedAt &&
+          other.adjustments == this.adjustments &&
+          other.adviceText == this.adviceText);
 }
 
 class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
@@ -8273,6 +8357,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
   final Value<bool> fits;
   final Value<double> requiredHoursPerDay;
   final Value<DateTime> generatedAt;
+  final Value<String> adjustments;
+  final Value<String?> adviceText;
   final Value<int> rowid;
   const StudyPlansCompanion({
     this.createdAt = const Value.absent(),
@@ -8290,6 +8376,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     this.fits = const Value.absent(),
     this.requiredHoursPerDay = const Value.absent(),
     this.generatedAt = const Value.absent(),
+    this.adjustments = const Value.absent(),
+    this.adviceText = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StudyPlansCompanion.insert({
@@ -8308,6 +8396,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     required bool fits,
     required double requiredHoursPerDay,
     required DateTime generatedAt,
+    this.adjustments = const Value.absent(),
+    this.adviceText = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        courseId = Value(courseId),
@@ -8332,6 +8422,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Expression<bool>? fits,
     Expression<double>? requiredHoursPerDay,
     Expression<DateTime>? generatedAt,
+    Expression<String>? adjustments,
+    Expression<String>? adviceText,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8351,6 +8443,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       if (requiredHoursPerDay != null)
         'required_hours_per_day': requiredHoursPerDay,
       if (generatedAt != null) 'generated_at': generatedAt,
+      if (adjustments != null) 'adjustments': adjustments,
+      if (adviceText != null) 'advice_text': adviceText,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8371,6 +8465,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Value<bool>? fits,
     Value<double>? requiredHoursPerDay,
     Value<DateTime>? generatedAt,
+    Value<String>? adjustments,
+    Value<String?>? adviceText,
     Value<int>? rowid,
   }) {
     return StudyPlansCompanion(
@@ -8389,6 +8485,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       fits: fits ?? this.fits,
       requiredHoursPerDay: requiredHoursPerDay ?? this.requiredHoursPerDay,
       generatedAt: generatedAt ?? this.generatedAt,
+      adjustments: adjustments ?? this.adjustments,
+      adviceText: adviceText ?? this.adviceText,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -8443,6 +8541,12 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     if (generatedAt.present) {
       map['generated_at'] = Variable<DateTime>(generatedAt.value);
     }
+    if (adjustments.present) {
+      map['adjustments'] = Variable<String>(adjustments.value);
+    }
+    if (adviceText.present) {
+      map['advice_text'] = Variable<String>(adviceText.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -8467,6 +8571,8 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
           ..write('fits: $fits, ')
           ..write('requiredHoursPerDay: $requiredHoursPerDay, ')
           ..write('generatedAt: $generatedAt, ')
+          ..write('adjustments: $adjustments, ')
+          ..write('adviceText: $adviceText, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8626,6 +8732,17 @@ class $StudyTasksTable extends StudyTasks
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _actualMinutesMeta = const VerificationMeta(
+    'actualMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> actualMinutes = GeneratedColumn<int>(
+    'actual_minutes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -8642,6 +8759,7 @@ class $StudyTasksTable extends StudyTasks
     cardCount,
     estimatedMinutes,
     doneAt,
+    actualMinutes,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8754,6 +8872,15 @@ class $StudyTasksTable extends StudyTasks
         doneAt.isAcceptableOrUnknown(data['done_at']!, _doneAtMeta),
       );
     }
+    if (data.containsKey('actual_minutes')) {
+      context.handle(
+        _actualMinutesMeta,
+        actualMinutes.isAcceptableOrUnknown(
+          data['actual_minutes']!,
+          _actualMinutesMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -8819,6 +8946,10 @@ class $StudyTasksTable extends StudyTasks
         DriftSqlType.dateTime,
         data['${effectivePrefix}done_at'],
       ),
+      actualMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}actual_minutes'],
+      ),
     );
   }
 
@@ -8853,6 +8984,9 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
   final int? cardCount;
   final int estimatedMinutes;
   final DateTime? doneAt;
+
+  /// Time actually spent, measured by the app (contracts §2.12, v7). Null = not measured.
+  final int? actualMinutes;
   const StudyTaskRow({
     required this.createdAt,
     required this.updatedAt,
@@ -8868,6 +9002,7 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
     this.cardCount,
     required this.estimatedMinutes,
     this.doneAt,
+    this.actualMinutes,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8895,6 +9030,9 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
     map['estimated_minutes'] = Variable<int>(estimatedMinutes);
     if (!nullToAbsent || doneAt != null) {
       map['done_at'] = Variable<DateTime>(doneAt);
+    }
+    if (!nullToAbsent || actualMinutes != null) {
+      map['actual_minutes'] = Variable<int>(actualMinutes);
     }
     return map;
   }
@@ -8925,6 +9063,9 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
       doneAt: doneAt == null && nullToAbsent
           ? const Value.absent()
           : Value(doneAt),
+      actualMinutes: actualMinutes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(actualMinutes),
     );
   }
 
@@ -8950,6 +9091,7 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
       cardCount: serializer.fromJson<int?>(json['card_count']),
       estimatedMinutes: serializer.fromJson<int>(json['estimated_minutes']),
       doneAt: serializer.fromJson<DateTime?>(json['done_at']),
+      actualMinutes: serializer.fromJson<int?>(json['actual_minutes']),
     );
   }
   @override
@@ -8970,6 +9112,7 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
       'card_count': serializer.toJson<int?>(cardCount),
       'estimated_minutes': serializer.toJson<int>(estimatedMinutes),
       'done_at': serializer.toJson<DateTime?>(doneAt),
+      'actual_minutes': serializer.toJson<int?>(actualMinutes),
     };
   }
 
@@ -8988,6 +9131,7 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
     Value<int?> cardCount = const Value.absent(),
     int? estimatedMinutes,
     Value<DateTime?> doneAt = const Value.absent(),
+    Value<int?> actualMinutes = const Value.absent(),
   }) => StudyTaskRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -9005,6 +9149,9 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
     cardCount: cardCount.present ? cardCount.value : this.cardCount,
     estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
     doneAt: doneAt.present ? doneAt.value : this.doneAt,
+    actualMinutes: actualMinutes.present
+        ? actualMinutes.value
+        : this.actualMinutes,
   );
   StudyTaskRow copyWithCompanion(StudyTasksCompanion data) {
     return StudyTaskRow(
@@ -9026,6 +9173,9 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
           ? data.estimatedMinutes.value
           : this.estimatedMinutes,
       doneAt: data.doneAt.present ? data.doneAt.value : this.doneAt,
+      actualMinutes: data.actualMinutes.present
+          ? data.actualMinutes.value
+          : this.actualMinutes,
     );
   }
 
@@ -9045,7 +9195,8 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
           ..write('lectureId: $lectureId, ')
           ..write('cardCount: $cardCount, ')
           ..write('estimatedMinutes: $estimatedMinutes, ')
-          ..write('doneAt: $doneAt')
+          ..write('doneAt: $doneAt, ')
+          ..write('actualMinutes: $actualMinutes')
           ..write(')'))
         .toString();
   }
@@ -9066,6 +9217,7 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
     cardCount,
     estimatedMinutes,
     doneAt,
+    actualMinutes,
   );
   @override
   bool operator ==(Object other) =>
@@ -9084,7 +9236,8 @@ class StudyTaskRow extends DataClass implements Insertable<StudyTaskRow> {
           other.lectureId == this.lectureId &&
           other.cardCount == this.cardCount &&
           other.estimatedMinutes == this.estimatedMinutes &&
-          other.doneAt == this.doneAt);
+          other.doneAt == this.doneAt &&
+          other.actualMinutes == this.actualMinutes);
 }
 
 class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
@@ -9102,6 +9255,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
   final Value<int?> cardCount;
   final Value<int> estimatedMinutes;
   final Value<DateTime?> doneAt;
+  final Value<int?> actualMinutes;
   final Value<int> rowid;
   const StudyTasksCompanion({
     this.createdAt = const Value.absent(),
@@ -9118,6 +9272,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
     this.cardCount = const Value.absent(),
     this.estimatedMinutes = const Value.absent(),
     this.doneAt = const Value.absent(),
+    this.actualMinutes = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   StudyTasksCompanion.insert({
@@ -9135,6 +9290,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
     this.cardCount = const Value.absent(),
     required int estimatedMinutes,
     this.doneAt = const Value.absent(),
+    this.actualMinutes = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        planId = Value(planId),
@@ -9157,6 +9313,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
     Expression<int>? cardCount,
     Expression<int>? estimatedMinutes,
     Expression<DateTime>? doneAt,
+    Expression<int>? actualMinutes,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -9174,6 +9331,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
       if (cardCount != null) 'card_count': cardCount,
       if (estimatedMinutes != null) 'estimated_minutes': estimatedMinutes,
       if (doneAt != null) 'done_at': doneAt,
+      if (actualMinutes != null) 'actual_minutes': actualMinutes,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -9193,6 +9351,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
     Value<int?>? cardCount,
     Value<int>? estimatedMinutes,
     Value<DateTime?>? doneAt,
+    Value<int?>? actualMinutes,
     Value<int>? rowid,
   }) {
     return StudyTasksCompanion(
@@ -9210,6 +9369,7 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
       cardCount: cardCount ?? this.cardCount,
       estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
       doneAt: doneAt ?? this.doneAt,
+      actualMinutes: actualMinutes ?? this.actualMinutes,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9259,6 +9419,9 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
     if (doneAt.present) {
       map['done_at'] = Variable<DateTime>(doneAt.value);
     }
+    if (actualMinutes.present) {
+      map['actual_minutes'] = Variable<int>(actualMinutes.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9282,6 +9445,844 @@ class StudyTasksCompanion extends UpdateCompanion<StudyTaskRow> {
           ..write('cardCount: $cardCount, ')
           ..write('estimatedMinutes: $estimatedMinutes, ')
           ..write('doneAt: $doneAt, ')
+          ..write('actualMinutes: $actualMinutes, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $StudyPreferencesTable extends StudyPreferences
+    with TableInfo<$StudyPreferencesTable, StudyPreferencesRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $StudyPreferencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverUpdatedAtMeta = const VerificationMeta(
+    'serverUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> serverUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'server_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sessionMinutesMeta = const VerificationMeta(
+    'sessionMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> sessionMinutes = GeneratedColumn<int>(
+    'session_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(45),
+  );
+  static const VerificationMeta _breakMinutesMeta = const VerificationMeta(
+    'breakMinutes',
+  );
+  @override
+  late final GeneratedColumn<int> breakMinutes = GeneratedColumn<int>(
+    'break_minutes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(10),
+  );
+  static const VerificationMeta _restDaysMeta = const VerificationMeta(
+    'restDays',
+  );
+  @override
+  late final GeneratedColumn<String> restDays = GeneratedColumn<String>(
+    'rest_days',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _preferredTimeMeta = const VerificationMeta(
+    'preferredTime',
+  );
+  @override
+  late final GeneratedColumn<String> preferredTime = GeneratedColumn<String>(
+    'preferred_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taskOrderMeta = const VerificationMeta(
+    'taskOrder',
+  );
+  @override
+  late final GeneratedColumn<String> taskOrder = GeneratedColumn<String>(
+    'task_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('course_order'),
+  );
+  static const VerificationMeta _mixMeta = const VerificationMeta('mix');
+  @override
+  late final GeneratedColumn<String> mix = GeneratedColumn<String>(
+    'mix',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('balanced'),
+  );
+  static const VerificationMeta _adaptToActivityMeta = const VerificationMeta(
+    'adaptToActivity',
+  );
+  @override
+  late final GeneratedColumn<bool> adaptToActivity = GeneratedColumn<bool>(
+    'adapt_to_activity',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("adapt_to_activity" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _aiAdviceMeta = const VerificationMeta(
+    'aiAdvice',
+  );
+  @override
+  late final GeneratedColumn<bool> aiAdvice = GeneratedColumn<bool>(
+    'ai_advice',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("ai_advice" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    sessionMinutes,
+    breakMinutes,
+    restDays,
+    preferredTime,
+    taskOrder,
+    mix,
+    adaptToActivity,
+    aiAdvice,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'study_preferences';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<StudyPreferencesRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('server_updated_at')) {
+      context.handle(
+        _serverUpdatedAtMeta,
+        serverUpdatedAt.isAcceptableOrUnknown(
+          data['server_updated_at']!,
+          _serverUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('session_minutes')) {
+      context.handle(
+        _sessionMinutesMeta,
+        sessionMinutes.isAcceptableOrUnknown(
+          data['session_minutes']!,
+          _sessionMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('break_minutes')) {
+      context.handle(
+        _breakMinutesMeta,
+        breakMinutes.isAcceptableOrUnknown(
+          data['break_minutes']!,
+          _breakMinutesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('rest_days')) {
+      context.handle(
+        _restDaysMeta,
+        restDays.isAcceptableOrUnknown(data['rest_days']!, _restDaysMeta),
+      );
+    }
+    if (data.containsKey('preferred_time')) {
+      context.handle(
+        _preferredTimeMeta,
+        preferredTime.isAcceptableOrUnknown(
+          data['preferred_time']!,
+          _preferredTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('task_order')) {
+      context.handle(
+        _taskOrderMeta,
+        taskOrder.isAcceptableOrUnknown(data['task_order']!, _taskOrderMeta),
+      );
+    }
+    if (data.containsKey('mix')) {
+      context.handle(
+        _mixMeta,
+        mix.isAcceptableOrUnknown(data['mix']!, _mixMeta),
+      );
+    }
+    if (data.containsKey('adapt_to_activity')) {
+      context.handle(
+        _adaptToActivityMeta,
+        adaptToActivity.isAcceptableOrUnknown(
+          data['adapt_to_activity']!,
+          _adaptToActivityMeta,
+        ),
+      );
+    }
+    if (data.containsKey('ai_advice')) {
+      context.handle(
+        _aiAdviceMeta,
+        aiAdvice.isAcceptableOrUnknown(data['ai_advice']!, _aiAdviceMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  StudyPreferencesRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return StudyPreferencesRow(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      serverUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}server_updated_at'],
+      ),
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sessionMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}session_minutes'],
+      )!,
+      breakMinutes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}break_minutes'],
+      )!,
+      restDays: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rest_days'],
+      )!,
+      preferredTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}preferred_time'],
+      ),
+      taskOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_order'],
+      )!,
+      mix: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mix'],
+      )!,
+      adaptToActivity: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}adapt_to_activity'],
+      )!,
+      aiAdvice: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}ai_advice'],
+      )!,
+    );
+  }
+
+  @override
+  $StudyPreferencesTable createAlias(String alias) {
+    return $StudyPreferencesTable(attachedDatabase, alias);
+  }
+}
+
+class StudyPreferencesRow extends DataClass
+    implements Insertable<StudyPreferencesRow> {
+  final DateTime createdAt;
+
+  /// Last write on any device. Conflict rule: the newest `updated_at` wins.
+  final DateTime updatedAt;
+
+  /// Soft delete. Rows are never hard-deleted.
+  final DateTime? deletedAt;
+
+  /// Set by Supabase. Null until the row has been pulled from the server.
+  final DateTime? serverUpdatedAt;
+
+  /// Local only: true when the row changed here and has not been pushed yet.
+  final bool dirty;
+  final String id;
+  final int sessionMinutes;
+  final int breakMinutes;
+
+  /// Weekdays `mon` … `sun` as a JSON array.
+  final String restDays;
+
+  /// `"HH:MM"`, local time. Null = `"18:00"`.
+  final String? preferredTime;
+
+  /// `course_order` | `hardest_first`.
+  final String taskOrder;
+
+  /// `balanced` | `more_cards` | `more_quizzes`.
+  final String mix;
+  final bool adaptToActivity;
+  final bool aiAdvice;
+  const StudyPreferencesRow({
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    this.serverUpdatedAt,
+    required this.dirty,
+    required this.id,
+    required this.sessionMinutes,
+    required this.breakMinutes,
+    required this.restDays,
+    this.preferredTime,
+    required this.taskOrder,
+    required this.mix,
+    required this.adaptToActivity,
+    required this.aiAdvice,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || serverUpdatedAt != null) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt);
+    }
+    map['dirty'] = Variable<bool>(dirty);
+    map['id'] = Variable<String>(id);
+    map['session_minutes'] = Variable<int>(sessionMinutes);
+    map['break_minutes'] = Variable<int>(breakMinutes);
+    map['rest_days'] = Variable<String>(restDays);
+    if (!nullToAbsent || preferredTime != null) {
+      map['preferred_time'] = Variable<String>(preferredTime);
+    }
+    map['task_order'] = Variable<String>(taskOrder);
+    map['mix'] = Variable<String>(mix);
+    map['adapt_to_activity'] = Variable<bool>(adaptToActivity);
+    map['ai_advice'] = Variable<bool>(aiAdvice);
+    return map;
+  }
+
+  StudyPreferencesCompanion toCompanion(bool nullToAbsent) {
+    return StudyPreferencesCompanion(
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverUpdatedAt: serverUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverUpdatedAt),
+      dirty: Value(dirty),
+      id: Value(id),
+      sessionMinutes: Value(sessionMinutes),
+      breakMinutes: Value(breakMinutes),
+      restDays: Value(restDays),
+      preferredTime: preferredTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(preferredTime),
+      taskOrder: Value(taskOrder),
+      mix: Value(mix),
+      adaptToActivity: Value(adaptToActivity),
+      aiAdvice: Value(aiAdvice),
+    );
+  }
+
+  factory StudyPreferencesRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return StudyPreferencesRow(
+      createdAt: serializer.fromJson<DateTime>(json['created_at']),
+      updatedAt: serializer.fromJson<DateTime>(json['updated_at']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deleted_at']),
+      serverUpdatedAt: serializer.fromJson<DateTime?>(
+        json['server_updated_at'],
+      ),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+      id: serializer.fromJson<String>(json['id']),
+      sessionMinutes: serializer.fromJson<int>(json['session_minutes']),
+      breakMinutes: serializer.fromJson<int>(json['break_minutes']),
+      restDays: serializer.fromJson<String>(json['rest_days']),
+      preferredTime: serializer.fromJson<String?>(json['preferred_time']),
+      taskOrder: serializer.fromJson<String>(json['task_order']),
+      mix: serializer.fromJson<String>(json['mix']),
+      adaptToActivity: serializer.fromJson<bool>(json['adapt_to_activity']),
+      aiAdvice: serializer.fromJson<bool>(json['ai_advice']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'created_at': serializer.toJson<DateTime>(createdAt),
+      'updated_at': serializer.toJson<DateTime>(updatedAt),
+      'deleted_at': serializer.toJson<DateTime?>(deletedAt),
+      'server_updated_at': serializer.toJson<DateTime?>(serverUpdatedAt),
+      'dirty': serializer.toJson<bool>(dirty),
+      'id': serializer.toJson<String>(id),
+      'session_minutes': serializer.toJson<int>(sessionMinutes),
+      'break_minutes': serializer.toJson<int>(breakMinutes),
+      'rest_days': serializer.toJson<String>(restDays),
+      'preferred_time': serializer.toJson<String?>(preferredTime),
+      'task_order': serializer.toJson<String>(taskOrder),
+      'mix': serializer.toJson<String>(mix),
+      'adapt_to_activity': serializer.toJson<bool>(adaptToActivity),
+      'ai_advice': serializer.toJson<bool>(aiAdvice),
+    };
+  }
+
+  StudyPreferencesRow copyWith({
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<DateTime?> serverUpdatedAt = const Value.absent(),
+    bool? dirty,
+    String? id,
+    int? sessionMinutes,
+    int? breakMinutes,
+    String? restDays,
+    Value<String?> preferredTime = const Value.absent(),
+    String? taskOrder,
+    String? mix,
+    bool? adaptToActivity,
+    bool? aiAdvice,
+  }) => StudyPreferencesRow(
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverUpdatedAt: serverUpdatedAt.present
+        ? serverUpdatedAt.value
+        : this.serverUpdatedAt,
+    dirty: dirty ?? this.dirty,
+    id: id ?? this.id,
+    sessionMinutes: sessionMinutes ?? this.sessionMinutes,
+    breakMinutes: breakMinutes ?? this.breakMinutes,
+    restDays: restDays ?? this.restDays,
+    preferredTime: preferredTime.present
+        ? preferredTime.value
+        : this.preferredTime,
+    taskOrder: taskOrder ?? this.taskOrder,
+    mix: mix ?? this.mix,
+    adaptToActivity: adaptToActivity ?? this.adaptToActivity,
+    aiAdvice: aiAdvice ?? this.aiAdvice,
+  );
+  StudyPreferencesRow copyWithCompanion(StudyPreferencesCompanion data) {
+    return StudyPreferencesRow(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverUpdatedAt: data.serverUpdatedAt.present
+          ? data.serverUpdatedAt.value
+          : this.serverUpdatedAt,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      id: data.id.present ? data.id.value : this.id,
+      sessionMinutes: data.sessionMinutes.present
+          ? data.sessionMinutes.value
+          : this.sessionMinutes,
+      breakMinutes: data.breakMinutes.present
+          ? data.breakMinutes.value
+          : this.breakMinutes,
+      restDays: data.restDays.present ? data.restDays.value : this.restDays,
+      preferredTime: data.preferredTime.present
+          ? data.preferredTime.value
+          : this.preferredTime,
+      taskOrder: data.taskOrder.present ? data.taskOrder.value : this.taskOrder,
+      mix: data.mix.present ? data.mix.value : this.mix,
+      adaptToActivity: data.adaptToActivity.present
+          ? data.adaptToActivity.value
+          : this.adaptToActivity,
+      aiAdvice: data.aiAdvice.present ? data.aiAdvice.value : this.aiAdvice,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StudyPreferencesRow(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('sessionMinutes: $sessionMinutes, ')
+          ..write('breakMinutes: $breakMinutes, ')
+          ..write('restDays: $restDays, ')
+          ..write('preferredTime: $preferredTime, ')
+          ..write('taskOrder: $taskOrder, ')
+          ..write('mix: $mix, ')
+          ..write('adaptToActivity: $adaptToActivity, ')
+          ..write('aiAdvice: $aiAdvice')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    sessionMinutes,
+    breakMinutes,
+    restDays,
+    preferredTime,
+    taskOrder,
+    mix,
+    adaptToActivity,
+    aiAdvice,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is StudyPreferencesRow &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.serverUpdatedAt == this.serverUpdatedAt &&
+          other.dirty == this.dirty &&
+          other.id == this.id &&
+          other.sessionMinutes == this.sessionMinutes &&
+          other.breakMinutes == this.breakMinutes &&
+          other.restDays == this.restDays &&
+          other.preferredTime == this.preferredTime &&
+          other.taskOrder == this.taskOrder &&
+          other.mix == this.mix &&
+          other.adaptToActivity == this.adaptToActivity &&
+          other.aiAdvice == this.aiAdvice);
+}
+
+class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<DateTime?> serverUpdatedAt;
+  final Value<bool> dirty;
+  final Value<String> id;
+  final Value<int> sessionMinutes;
+  final Value<int> breakMinutes;
+  final Value<String> restDays;
+  final Value<String?> preferredTime;
+  final Value<String> taskOrder;
+  final Value<String> mix;
+  final Value<bool> adaptToActivity;
+  final Value<bool> aiAdvice;
+  final Value<int> rowid;
+  const StudyPreferencesCompanion({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.id = const Value.absent(),
+    this.sessionMinutes = const Value.absent(),
+    this.breakMinutes = const Value.absent(),
+    this.restDays = const Value.absent(),
+    this.preferredTime = const Value.absent(),
+    this.taskOrder = const Value.absent(),
+    this.mix = const Value.absent(),
+    this.adaptToActivity = const Value.absent(),
+    this.aiAdvice = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  StudyPreferencesCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    required String id,
+    this.sessionMinutes = const Value.absent(),
+    this.breakMinutes = const Value.absent(),
+    this.restDays = const Value.absent(),
+    this.preferredTime = const Value.absent(),
+    this.taskOrder = const Value.absent(),
+    this.mix = const Value.absent(),
+    this.adaptToActivity = const Value.absent(),
+    this.aiAdvice = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id);
+  static Insertable<StudyPreferencesRow> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<DateTime>? serverUpdatedAt,
+    Expression<bool>? dirty,
+    Expression<String>? id,
+    Expression<int>? sessionMinutes,
+    Expression<int>? breakMinutes,
+    Expression<String>? restDays,
+    Expression<String>? preferredTime,
+    Expression<String>? taskOrder,
+    Expression<String>? mix,
+    Expression<bool>? adaptToActivity,
+    Expression<bool>? aiAdvice,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
+      if (dirty != null) 'dirty': dirty,
+      if (id != null) 'id': id,
+      if (sessionMinutes != null) 'session_minutes': sessionMinutes,
+      if (breakMinutes != null) 'break_minutes': breakMinutes,
+      if (restDays != null) 'rest_days': restDays,
+      if (preferredTime != null) 'preferred_time': preferredTime,
+      if (taskOrder != null) 'task_order': taskOrder,
+      if (mix != null) 'mix': mix,
+      if (adaptToActivity != null) 'adapt_to_activity': adaptToActivity,
+      if (aiAdvice != null) 'ai_advice': aiAdvice,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  StudyPreferencesCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<DateTime?>? serverUpdatedAt,
+    Value<bool>? dirty,
+    Value<String>? id,
+    Value<int>? sessionMinutes,
+    Value<int>? breakMinutes,
+    Value<String>? restDays,
+    Value<String?>? preferredTime,
+    Value<String>? taskOrder,
+    Value<String>? mix,
+    Value<bool>? adaptToActivity,
+    Value<bool>? aiAdvice,
+    Value<int>? rowid,
+  }) {
+    return StudyPreferencesCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      dirty: dirty ?? this.dirty,
+      id: id ?? this.id,
+      sessionMinutes: sessionMinutes ?? this.sessionMinutes,
+      breakMinutes: breakMinutes ?? this.breakMinutes,
+      restDays: restDays ?? this.restDays,
+      preferredTime: preferredTime ?? this.preferredTime,
+      taskOrder: taskOrder ?? this.taskOrder,
+      mix: mix ?? this.mix,
+      adaptToActivity: adaptToActivity ?? this.adaptToActivity,
+      aiAdvice: aiAdvice ?? this.aiAdvice,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (serverUpdatedAt.present) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sessionMinutes.present) {
+      map['session_minutes'] = Variable<int>(sessionMinutes.value);
+    }
+    if (breakMinutes.present) {
+      map['break_minutes'] = Variable<int>(breakMinutes.value);
+    }
+    if (restDays.present) {
+      map['rest_days'] = Variable<String>(restDays.value);
+    }
+    if (preferredTime.present) {
+      map['preferred_time'] = Variable<String>(preferredTime.value);
+    }
+    if (taskOrder.present) {
+      map['task_order'] = Variable<String>(taskOrder.value);
+    }
+    if (mix.present) {
+      map['mix'] = Variable<String>(mix.value);
+    }
+    if (adaptToActivity.present) {
+      map['adapt_to_activity'] = Variable<bool>(adaptToActivity.value);
+    }
+    if (aiAdvice.present) {
+      map['ai_advice'] = Variable<bool>(aiAdvice.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('StudyPreferencesCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('sessionMinutes: $sessionMinutes, ')
+          ..write('breakMinutes: $breakMinutes, ')
+          ..write('restDays: $restDays, ')
+          ..write('preferredTime: $preferredTime, ')
+          ..write('taskOrder: $taskOrder, ')
+          ..write('mix: $mix, ')
+          ..write('adaptToActivity: $adaptToActivity, ')
+          ..write('aiAdvice: $aiAdvice, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -9302,6 +10303,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $QuizAttemptsTable quizAttempts = $QuizAttemptsTable(this);
   late final $StudyPlansTable studyPlans = $StudyPlansTable(this);
   late final $StudyTasksTable studyTasks = $StudyTasksTable(this);
+  late final $StudyPreferencesTable studyPreferences = $StudyPreferencesTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -9318,6 +10322,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     quizAttempts,
     studyPlans,
     studyTasks,
+    studyPreferences,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -12861,6 +13866,8 @@ typedef $$StudyPlansTableCreateCompanionBuilder = StudyPlansCompanion Function({
   required bool fits,
   required double requiredHoursPerDay,
   required DateTime generatedAt,
+  Value<String> adjustments,
+  Value<String?> adviceText,
   Value<int> rowid,
 });
 typedef $$StudyPlansTableUpdateCompanionBuilder = StudyPlansCompanion Function({
@@ -12879,6 +13886,8 @@ typedef $$StudyPlansTableUpdateCompanionBuilder = StudyPlansCompanion Function({
   Value<bool> fits,
   Value<double> requiredHoursPerDay,
   Value<DateTime> generatedAt,
+  Value<String> adjustments,
+  Value<String?> adviceText,
   Value<int> rowid,
 });
 
@@ -12963,6 +13972,16 @@ class $$StudyPlansTableFilterComposer
 
   ColumnFilters<DateTime> get generatedAt => $composableBuilder(
     column: $table.generatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adjustments => $composableBuilder(
+    column: $table.adjustments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get adviceText => $composableBuilder(
+    column: $table.adviceText,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -13050,6 +14069,16 @@ class $$StudyPlansTableOrderingComposer
     column: $table.generatedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get adjustments => $composableBuilder(
+    column: $table.adjustments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get adviceText => $composableBuilder(
+    column: $table.adviceText,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StudyPlansTableAnnotationComposer
@@ -13115,6 +14144,16 @@ class $$StudyPlansTableAnnotationComposer
     column: $table.generatedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get adjustments => $composableBuilder(
+    column: $table.adjustments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get adviceText => $composableBuilder(
+    column: $table.adviceText,
+    builder: (column) => column,
+  );
 }
 
 class $$StudyPlansTableTableManager
@@ -13163,6 +14202,8 @@ class $$StudyPlansTableTableManager
                 Value<bool> fits = const Value.absent(),
                 Value<double> requiredHoursPerDay = const Value.absent(),
                 Value<DateTime> generatedAt = const Value.absent(),
+                Value<String> adjustments = const Value.absent(),
+                Value<String?> adviceText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPlansCompanion(
                 createdAt: createdAt,
@@ -13180,6 +14221,8 @@ class $$StudyPlansTableTableManager
                 fits: fits,
                 requiredHoursPerDay: requiredHoursPerDay,
                 generatedAt: generatedAt,
+                adjustments: adjustments,
+                adviceText: adviceText,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -13199,6 +14242,8 @@ class $$StudyPlansTableTableManager
                 required bool fits,
                 required double requiredHoursPerDay,
                 required DateTime generatedAt,
+                Value<String> adjustments = const Value.absent(),
+                Value<String?> adviceText = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyPlansCompanion.insert(
                 createdAt: createdAt,
@@ -13216,6 +14261,8 @@ class $$StudyPlansTableTableManager
                 fits: fits,
                 requiredHoursPerDay: requiredHoursPerDay,
                 generatedAt: generatedAt,
+                adjustments: adjustments,
+                adviceText: adviceText,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -13267,6 +14314,7 @@ typedef $$StudyTasksTableCreateCompanionBuilder = StudyTasksCompanion Function({
   Value<int?> cardCount,
   required int estimatedMinutes,
   Value<DateTime?> doneAt,
+  Value<int?> actualMinutes,
   Value<int> rowid,
 });
 typedef $$StudyTasksTableUpdateCompanionBuilder = StudyTasksCompanion Function({
@@ -13284,6 +14332,7 @@ typedef $$StudyTasksTableUpdateCompanionBuilder = StudyTasksCompanion Function({
   Value<int?> cardCount,
   Value<int> estimatedMinutes,
   Value<DateTime?> doneAt,
+  Value<int?> actualMinutes,
   Value<int> rowid,
 });
 
@@ -13363,6 +14412,11 @@ class $$StudyTasksTableFilterComposer
 
   ColumnFilters<DateTime> get doneAt => $composableBuilder(
     column: $table.doneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get actualMinutes => $composableBuilder(
+    column: $table.actualMinutes,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -13445,6 +14499,11 @@ class $$StudyTasksTableOrderingComposer
     column: $table.doneAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get actualMinutes => $composableBuilder(
+    column: $table.actualMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$StudyTasksTableAnnotationComposer
@@ -13501,6 +14560,11 @@ class $$StudyTasksTableAnnotationComposer
 
   GeneratedColumn<DateTime> get doneAt =>
       $composableBuilder(column: $table.doneAt, builder: (column) => column);
+
+  GeneratedColumn<int> get actualMinutes => $composableBuilder(
+    column: $table.actualMinutes,
+    builder: (column) => column,
+  );
 }
 
 class $$StudyTasksTableTableManager
@@ -13548,6 +14612,7 @@ class $$StudyTasksTableTableManager
                 Value<int?> cardCount = const Value.absent(),
                 Value<int> estimatedMinutes = const Value.absent(),
                 Value<DateTime?> doneAt = const Value.absent(),
+                Value<int?> actualMinutes = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyTasksCompanion(
                 createdAt: createdAt,
@@ -13564,6 +14629,7 @@ class $$StudyTasksTableTableManager
                 cardCount: cardCount,
                 estimatedMinutes: estimatedMinutes,
                 doneAt: doneAt,
+                actualMinutes: actualMinutes,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -13582,6 +14648,7 @@ class $$StudyTasksTableTableManager
                 Value<int?> cardCount = const Value.absent(),
                 required int estimatedMinutes,
                 Value<DateTime?> doneAt = const Value.absent(),
+                Value<int?> actualMinutes = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => StudyTasksCompanion.insert(
                 createdAt: createdAt,
@@ -13598,6 +14665,7 @@ class $$StudyTasksTableTableManager
                 cardCount: cardCount,
                 estimatedMinutes: estimatedMinutes,
                 doneAt: doneAt,
+                actualMinutes: actualMinutes,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -13634,6 +14702,408 @@ typedef $$StudyTasksTableProcessedTableManager =
       StudyTaskRow,
       PrefetchHooks Function()
     >;
+typedef $$StudyPreferencesTableCreateCompanionBuilder =
+    StudyPreferencesCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      required String id,
+      Value<int> sessionMinutes,
+      Value<int> breakMinutes,
+      Value<String> restDays,
+      Value<String?> preferredTime,
+      Value<String> taskOrder,
+      Value<String> mix,
+      Value<bool> adaptToActivity,
+      Value<bool> aiAdvice,
+      Value<int> rowid,
+    });
+typedef $$StudyPreferencesTableUpdateCompanionBuilder =
+    StudyPreferencesCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      Value<String> id,
+      Value<int> sessionMinutes,
+      Value<int> breakMinutes,
+      Value<String> restDays,
+      Value<String?> preferredTime,
+      Value<String> taskOrder,
+      Value<String> mix,
+      Value<bool> adaptToActivity,
+      Value<bool> aiAdvice,
+      Value<int> rowid,
+    });
+
+class $$StudyPreferencesTableFilterComposer
+    extends Composer<_$AppDatabase, $StudyPreferencesTable> {
+  $$StudyPreferencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sessionMinutes => $composableBuilder(
+    column: $table.sessionMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get breakMinutes => $composableBuilder(
+    column: $table.breakMinutes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get restDays => $composableBuilder(
+    column: $table.restDays,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get preferredTime => $composableBuilder(
+    column: $table.preferredTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskOrder => $composableBuilder(
+    column: $table.taskOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mix => $composableBuilder(
+    column: $table.mix,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get adaptToActivity => $composableBuilder(
+    column: $table.adaptToActivity,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get aiAdvice => $composableBuilder(
+    column: $table.aiAdvice,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$StudyPreferencesTableOrderingComposer
+    extends Composer<_$AppDatabase, $StudyPreferencesTable> {
+  $$StudyPreferencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sessionMinutes => $composableBuilder(
+    column: $table.sessionMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get breakMinutes => $composableBuilder(
+    column: $table.breakMinutes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get restDays => $composableBuilder(
+    column: $table.restDays,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get preferredTime => $composableBuilder(
+    column: $table.preferredTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskOrder => $composableBuilder(
+    column: $table.taskOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mix => $composableBuilder(
+    column: $table.mix,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get adaptToActivity => $composableBuilder(
+    column: $table.adaptToActivity,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get aiAdvice => $composableBuilder(
+    column: $table.aiAdvice,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$StudyPreferencesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $StudyPreferencesTable> {
+  $$StudyPreferencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get sessionMinutes => $composableBuilder(
+    column: $table.sessionMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get breakMinutes => $composableBuilder(
+    column: $table.breakMinutes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get restDays =>
+      $composableBuilder(column: $table.restDays, builder: (column) => column);
+
+  GeneratedColumn<String> get preferredTime => $composableBuilder(
+    column: $table.preferredTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get taskOrder =>
+      $composableBuilder(column: $table.taskOrder, builder: (column) => column);
+
+  GeneratedColumn<String> get mix =>
+      $composableBuilder(column: $table.mix, builder: (column) => column);
+
+  GeneratedColumn<bool> get adaptToActivity => $composableBuilder(
+    column: $table.adaptToActivity,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get aiAdvice =>
+      $composableBuilder(column: $table.aiAdvice, builder: (column) => column);
+}
+
+class $$StudyPreferencesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $StudyPreferencesTable,
+          StudyPreferencesRow,
+          $$StudyPreferencesTableFilterComposer,
+          $$StudyPreferencesTableOrderingComposer,
+          $$StudyPreferencesTableAnnotationComposer,
+          $$StudyPreferencesTableCreateCompanionBuilder,
+          $$StudyPreferencesTableUpdateCompanionBuilder,
+          (
+            StudyPreferencesRow,
+            BaseReferences<
+              _$AppDatabase,
+              $StudyPreferencesTable,
+              StudyPreferencesRow
+            >,
+          ),
+          StudyPreferencesRow,
+          PrefetchHooks Function()
+        > {
+  $$StudyPreferencesTableTableManager(
+    _$AppDatabase db,
+    $StudyPreferencesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$StudyPreferencesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$StudyPreferencesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$StudyPreferencesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<int> sessionMinutes = const Value.absent(),
+                Value<int> breakMinutes = const Value.absent(),
+                Value<String> restDays = const Value.absent(),
+                Value<String?> preferredTime = const Value.absent(),
+                Value<String> taskOrder = const Value.absent(),
+                Value<String> mix = const Value.absent(),
+                Value<bool> adaptToActivity = const Value.absent(),
+                Value<bool> aiAdvice = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StudyPreferencesCompanion(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                sessionMinutes: sessionMinutes,
+                breakMinutes: breakMinutes,
+                restDays: restDays,
+                preferredTime: preferredTime,
+                taskOrder: taskOrder,
+                mix: mix,
+                adaptToActivity: adaptToActivity,
+                aiAdvice: aiAdvice,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                required String id,
+                Value<int> sessionMinutes = const Value.absent(),
+                Value<int> breakMinutes = const Value.absent(),
+                Value<String> restDays = const Value.absent(),
+                Value<String?> preferredTime = const Value.absent(),
+                Value<String> taskOrder = const Value.absent(),
+                Value<String> mix = const Value.absent(),
+                Value<bool> adaptToActivity = const Value.absent(),
+                Value<bool> aiAdvice = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => StudyPreferencesCompanion.insert(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                sessionMinutes: sessionMinutes,
+                breakMinutes: breakMinutes,
+                restDays: restDays,
+                preferredTime: preferredTime,
+                taskOrder: taskOrder,
+                mix: mix,
+                adaptToActivity: adaptToActivity,
+                aiAdvice: aiAdvice,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$StudyPreferencesTable, StudyPreferencesRow>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $StudyPreferencesTable,
+                    StudyPreferencesRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$StudyPreferencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $StudyPreferencesTable,
+      StudyPreferencesRow,
+      $$StudyPreferencesTableFilterComposer,
+      $$StudyPreferencesTableOrderingComposer,
+      $$StudyPreferencesTableAnnotationComposer,
+      $$StudyPreferencesTableCreateCompanionBuilder,
+      $$StudyPreferencesTableUpdateCompanionBuilder,
+      (
+        StudyPreferencesRow,
+        BaseReferences<
+          _$AppDatabase,
+          $StudyPreferencesTable,
+          StudyPreferencesRow
+        >,
+      ),
+      StudyPreferencesRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -13660,4 +15130,6 @@ class $AppDatabaseManager {
       $$StudyPlansTableTableManager(_db, _db.studyPlans);
   $$StudyTasksTableTableManager get studyTasks =>
       $$StudyTasksTableTableManager(_db, _db.studyTasks);
+  $$StudyPreferencesTableTableManager get studyPreferences =>
+      $$StudyPreferencesTableTableManager(_db, _db.studyPreferences);
 }

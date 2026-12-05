@@ -68,6 +68,7 @@ void main() {
         'quiz_attempts',
         'study_plans',
         'study_tasks',
+        'study_preferences',
       });
     });
 

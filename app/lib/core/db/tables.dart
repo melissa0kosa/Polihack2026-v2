@@ -226,6 +226,12 @@ class StudyPlans extends Table with SyncColumns {
   RealColumn get requiredHoursPerDay => real()();
   DateTimeColumn get generatedAt => dateTime()();
 
+  /// Reason codes `[{code, …}]` as JSON text (contracts §2.11, v7).
+  TextColumn get adjustments => text().withDefault(const Constant('[]'))();
+
+  /// The AI's suggestion from `POST /v1/plan/advice`, at most 300 characters (v7).
+  TextColumn get adviceText => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -244,6 +250,36 @@ class StudyTasks extends Table with SyncColumns {
   IntColumn get cardCount => integer().nullable()();
   IntColumn get estimatedMinutes => integer()();
   DateTimeColumn get doneAt => dateTime().nullable()();
+
+  /// Time actually spent, measured by the app (contracts §2.12, v7). Null = not measured.
+  IntColumn get actualMinutes => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// §2.15: how the student likes to study. One row per user; no row means all defaults.
+@DataClassName('StudyPreferencesRow')
+class StudyPreferences extends Table with SyncColumns {
+  TextColumn get id => text()();
+  IntColumn get sessionMinutes => integer().withDefault(const Constant(45))();
+  IntColumn get breakMinutes => integer().withDefault(const Constant(10))();
+
+  /// Weekdays `mon` … `sun` as a JSON array.
+  TextColumn get restDays => text().withDefault(const Constant('[]'))();
+
+  /// `"HH:MM"`, local time. Null = `"18:00"`.
+  TextColumn get preferredTime => text().nullable()();
+
+  /// `course_order` | `hardest_first`.
+  TextColumn get taskOrder =>
+      text().withDefault(const Constant('course_order'))();
+
+  /// `balanced` | `more_cards` | `more_quizzes`.
+  TextColumn get mix => text().withDefault(const Constant('balanced'))();
+  BoolColumn get adaptToActivity =>
+      boolean().withDefault(const Constant(true))();
+  BoolColumn get aiAdvice => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
