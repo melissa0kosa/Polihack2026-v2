@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/models/flashcard.dart';
+import '../../shell/study_pattern.dart';
 import '../../notes/widgets/citation_chips.dart';
 import 'inline_markdown.dart';
 
@@ -24,8 +26,11 @@ class FlashcardView extends StatelessWidget {
       fontFamily: 'monospace',
       backgroundColor: theme.colorScheme.surfaceContainerHighest,
     );
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    final align = AppPalette.of(context).dyslexic
+        ? TextAlign.left
+        : TextAlign.center;
+    return PatternedSurface(
+      pattern: StudyPattern.forId(card.id),
       child: InkWell(
         onTap: flipped ? null : onFlip,
         child: SingleChildScrollView(
@@ -36,7 +41,7 @@ class FlashcardView extends StatelessWidget {
               Text.rich(
                 inlineMarkdown(card.front, codeStyle: code),
                 style: theme.textTheme.headlineSmall,
-                textAlign: TextAlign.center,
+                textAlign: align,
               ),
               if (flipped) ...[
                 const Padding(
@@ -46,11 +51,16 @@ class FlashcardView extends StatelessWidget {
                 Text.rich(
                   inlineMarkdown(card.back, codeStyle: code),
                   style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
+                  textAlign: align,
                 ),
                 if (card.citations.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  Center(child: CitationChips(citations: card.citations)),
+                  Align(
+                    alignment: align == TextAlign.left
+                        ? Alignment.centerLeft
+                        : Alignment.center,
+                    child: CitationChips(citations: card.citations),
+                  ),
                 ],
               ],
             ],

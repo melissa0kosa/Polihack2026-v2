@@ -5,13 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
+import 'package:study_app/app/theme.dart';
+import 'package:study_app/features/shell/top_bar.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
   required Size size,
-  String initialLocation = '/courses',
+  String initialLocation = '/today',
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -59,7 +61,7 @@ void main() {
     final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
     expect(rail.extended, isTrue);
     expect(find.byType(NavigationBar), findsNothing);
-    expect(appBarTitle('Courses'), findsOneWidget);
+    expect(appBarTitle('Today'), findsOneWidget);
 
     for (final d in appDestinations) {
       await tester.tap(navItem(NavigationRail, d.label));
@@ -113,9 +115,9 @@ void main() {
     expect(appBarTitle('Study plan'), findsOneWidget);
   });
 
-  testWidgets('root opens Courses', (tester) async {
+  testWidgets('root opens Today', (tester) async {
     await pumpApp(tester, size: large, initialLocation: '/');
-    expect(appBarTitle('Courses'), findsOneWidget);
+    expect(appBarTitle('Today'), findsOneWidget);
   });
 
   testWidgets('unknown address shows not found with a way back', (
@@ -160,14 +162,56 @@ void main() {
         Theme.of(tester.element(find.byType(SegmentedButton<ThemeMode>)))
             .brightness;
 
-    await tester.tap(find.text('Dark'));
+    Finder segment(String label) => find.descendant(
+      of: find.byType(SegmentedButton<ThemeMode>),
+      matching: find.text(label),
+    );
+
+    await tester.tap(segment('Dark'));
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.dark);
 
-    await tester.tap(find.text('Light'));
+    await tester.tap(segment('Light'));
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.light);
 
     expect(find.textContaining('Supabase not configured'), findsOneWidget);
+  });
+
+  testWidgets('top bar switches theme and the dyslexia font', (tester) async {
+    await pumpApp(tester, size: large);
+
+    ThemeData theme() => Theme.of(tester.element(find.byType(StudyTopBar)));
+    Finder topBar(String text) => find.descendant(
+      of: find.byType(StudyTopBar),
+      matching: find.text(text),
+    );
+
+    expect(find.text('MS Teams'), findsOneWidget);
+    expect(find.text('Moodle'), findsOneWidget);
+    expect(find.text('Canvas'), findsOneWidget);
+
+    await tester.tap(topBar('Dark'));
+    await tester.pumpAndSettle();
+    expect(theme().brightness, Brightness.dark);
+    expect(theme().scaffoldBackgroundColor, AppPalette.dark.background);
+
+    await tester.tap(topBar('Light'));
+    await tester.pumpAndSettle();
+    expect(theme().scaffoldBackgroundColor, AppPalette.light.background);
+
+    await tester.tap(find.text('Dyslexia Font: Off'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dyslexia Font: On'), findsOneWidget);
+    expect(theme().textTheme.bodyMedium?.fontFamily, AppTheme.dyslexicFont);
+    expect(theme().textTheme.bodyMedium?.height, 1.65);
+    expect(theme().extension<AppPalette>()?.dyslexic, isTrue);
+
+    await tester.tap(find.text('Dyslexia Font: On'));
+    await tester.pumpAndSettle();
+    expect(
+      theme().textTheme.bodyMedium?.fontFamily,
+      isNot(AppTheme.dyslexicFont),
+    );
   });
 }
