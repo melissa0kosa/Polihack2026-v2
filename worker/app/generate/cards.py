@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from app import llm
 from app.config import settings
 from app.extract import ExtractionResult
-from app.generate.citations import DraftCitation, clean_citations
+from app.generate.citations import DraftCitation, clean_citations, unsupported
 from app.generate.source import describe_source, source_blocks
 from app.llm import GenerationError, LLMRequest, Task, Text
 from app.models import (
@@ -78,8 +78,8 @@ class QuestionReview(BaseModel):
 class CardsResult:
     flashcards: list[Flashcard]
     questions: list[QuizQuestion]
-    dropped: int  # failed code checks (no valid citation, bad options, duplicates)
-    rejected: int  # failed the review pass
+    dropped: int  # failed code checks (no valid citation or quote, bad options, duplicates)
+    rejected: int  # failed the optional model review pass (REVIEW_QUESTIONS)
 
 
 def cards_request(extraction: ExtractionResult, note: Note) -> LLMRequest:
@@ -191,7 +191,13 @@ def _flashcards(
     for card in draft.flashcards:
         front, back = card.front.strip(), card.back.strip()
         citations = clean_citations(card.citations, extraction, lecture_id)
-        if not front or not back or not citations or _norm(front) in seen:
+        if (
+            not front
+            or not back
+            or not citations
+            or _norm(front) in seen
+            or unsupported(citations, extraction)
+        ):
             dropped += 1
             continue
         seen.add(_norm(front))
@@ -231,6 +237,7 @@ def _questions(
             and all(options)
             and len({_norm(o) for o in options}) == 4
             and citations
+            and not unsupported(citations, extraction)
         )
         if not valid:
             dropped += 1

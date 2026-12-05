@@ -23,4 +23,6 @@ Quiz questions (8-12):
 - Mix difficulty (easy/medium/hard). At least a third of the questions must be at bloom_level apply or higher (apply, analyze, evaluate, create): applying a rule to a new example, predicting an outcome, comparing approaches.
 - Only ask about what the lecture covers; a student who studied the lecture must be able to answer.
 
-Every flashcard and question needs at least one citation pointing to where its answer is in the source.
+Before you keep a question, check it against the lecture: the marked answer must be correct according to the lecture, no wrong answer may be defensible as correct, the question must not depend on information the lecture doesn't give, and its wording must not give the answer away. Rewrite or leave out any question that fails.
+
+Every flashcard and question needs at least one citation pointing to where its answer is in the source, with a quote: a short excerpt copied character for character from that slide or transcript passage, in the lecture's own language (not translated). Items whose quote can't be found in the source are discarded.

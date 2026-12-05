@@ -14,6 +14,7 @@ from app.extract import ExtractionResult
 from app.generate.citations import (
     DraftCitation,
     clean_citations,
+    grounded,
     start_citation,
 )
 from app.generate.source import describe_source, source_blocks
@@ -157,6 +158,11 @@ def finish_notes(
     if dropped:
         log.warning("Dropped %d note items without a valid citation", dropped)
 
+    # A bullet is verified when one of its quotes really is in the place it cites (#112).
+    # The optional model pass (VERIFY_NOTES) can still overrule that, at one extra call.
+    for section in content.sections:
+        for bullet in section.bullets:
+            bullet.verified = grounded(bullet.citations, extraction)
     if settings.verify_notes:
         _verify(source_blocks(extraction), content)
 

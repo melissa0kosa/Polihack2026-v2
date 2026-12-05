@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.extract import ExtractionResult, SourceKind
 from app.models import Citation
+from app.textmatch import quote_in
 
 
 class DraftCitation(BaseModel):
@@ -65,3 +66,38 @@ def clean_citations(
     drafts: list[DraftCitation], extraction: ExtractionResult, lecture_id: UUID
 ) -> list[Citation]:
     return [c for d in drafts if (c := clean_citation(d, extraction, lecture_id))]
+
+
+def cited_text(citation: Citation, extraction: ExtractionResult) -> str:
+    """The source text a citation points at: the slide (with speaker notes), or the
+    transcript lines it spans plus one either side (quotes often run across a line break)."""
+    if citation.slide is not None:
+        slide = next((s for s in extraction.slides if s.slide == citation.slide), None)
+        return f"{slide.text}\n{slide.speaker_notes}" if slide else ""
+    if citation.start_sec is None:
+        return ""
+    end = citation.end_sec if citation.end_sec is not None else citation.start_sec
+    segments = extraction.segments
+    hits = [
+        i for i, s in enumerate(segments) if s.end_sec >= citation.start_sec and s.start_sec <= end
+    ]
+    if not hits:
+        return ""
+    first, last = max(hits[0] - 1, 0), min(hits[-1] + 1, len(segments) - 1)
+    return " ".join(s.text for s in segments[first : last + 1])
+
+
+def quote_found(citation: Citation, extraction: ExtractionResult) -> bool:
+    """True when the citation's quote is really in the place it cites (#112)."""
+    return bool(citation.quote) and quote_in(citation.quote, cited_text(citation, extraction))
+
+
+def grounded(citations: list[Citation], extraction: ExtractionResult) -> bool:
+    return any(quote_found(c, extraction) for c in citations)
+
+
+def unsupported(citations: list[Citation], extraction: ExtractionResult) -> bool:
+    """No quote is in the source although the cited places have text to check. Places
+    without text (scanned slides) can't be checked, so they never count as unsupported."""
+    checkable = any(cited_text(c, extraction).strip() for c in citations)
+    return checkable and not grounded(citations, extraction)

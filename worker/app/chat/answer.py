@@ -17,7 +17,6 @@
 
 import logging
 import re
-import unicodedata
 from typing import Literal
 from uuid import UUID
 
@@ -29,6 +28,7 @@ from app.chat.embed import Embedder
 from app.chat.index import RRF_K, LectureIndex, search
 from app.llm import GenerationError, LLMRequest, Task, Text
 from app.models import Citation
+from app.textmatch import quote_in
 
 log = logging.getLogger(__name__)
 
@@ -231,18 +231,8 @@ def _answer_gate(sources: dict[int, Chunk]):
 # --- citation checking -------------------------------------------------------------------
 
 
-def _fold(text: str) -> str:
-    text = unicodedata.normalize("NFKD", text.lower())
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
-
-
 def _quote_in(quote: str, chunk: Chunk) -> bool:
-    quote = quote.strip().strip("\"'“”„…").removesuffix("...").strip()
-    folded = _fold(quote)
-    if len(folded) < 3:
-        return False
-    return folded in _fold(chunk.text)
+    return quote_in(quote, chunk.text)
 
 
 def _valid_citations(draft: DraftAnswer, sources: dict[int, Chunk]) -> dict[int, DraftCitation]:

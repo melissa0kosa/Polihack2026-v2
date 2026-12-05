@@ -13,6 +13,6 @@ Produce:
 - exam_topics: 1-6 topics most likely to be examined. Use what the lecturer emphasised, repeated or explicitly called important; say why in "why".
 
 Rules:
-- Every summary, bullet, concept, glossary entry and exam topic needs at least one citation pointing to where it is in the source. Add a short quote from the source when it helps.
+- Every summary, bullet, concept, glossary entry and exam topic needs at least one citation pointing to where it is in the source. Give each citation a short quote copied character for character from that slide or transcript passage, in the lecture's own language (not translated): it is how the notes are checked against the lecture.
 - Use only what the source says. If something is unclear in the source, leave it out rather than guess.
 - Use plain text. Inline `code` and **bold** are allowed; no headings or tables inside bullets.
