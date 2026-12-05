@@ -46,7 +46,8 @@ class PatternedSurface extends StatelessWidget {
         child: CustomPaint(
           painter: _PatternPainter(
             pattern,
-            p.border.withValues(alpha: opacity),
+            // Pattern lines lean towards the accent for a hint of colour.
+            Color.lerp(p.border, p.accent, 0.35)!.withValues(alpha: opacity),
           ),
           child: child,
         ),

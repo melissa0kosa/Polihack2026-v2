@@ -161,14 +161,14 @@ class _OptionTile extends StatelessWidget {
     final p = AppPalette.of(context);
     final error = theme.colorScheme.error;
     final (border, width, icon) = switch (state) {
-      _OptionState.correct => (p.ink, 2.0, Icons.check_circle),
+      _OptionState.correct => (p.accent, 2.0, Icons.check_circle),
       _OptionState.wrong => (error, 2.0, Icons.cancel_outlined),
       _ => (p.border, 1.0, null),
     };
     return Opacity(
       opacity: state == _OptionState.dimmed ? 0.55 : 1,
       child: Material(
-        color: state == _OptionState.correct ? p.surface : p.background,
+        color: state == _OptionState.correct ? p.accentSoft : p.background,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: border, width: width),
@@ -193,7 +193,7 @@ class _OptionTile extends StatelessWidget {
                   Icon(
                     icon,
                     size: 20,
-                    color: state == _OptionState.wrong ? error : p.ink,
+                    color: state == _OptionState.wrong ? error : p.accent,
                   ),
               ],
             ),

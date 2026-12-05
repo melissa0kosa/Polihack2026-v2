@@ -15,7 +15,82 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.subtle,
     required this.ink,
     required this.leftAlignReading,
-  });
+    Color? accent,
+    Color? accentSoft,
+    Color? onAccent,
+  }) : accent = accent ?? ink,
+       accentSoft = accentSoft ?? surface,
+       onAccent = onAccent ?? background;
+
+  /// The palette for a Settings colour choice.
+  static AppPalette forChoice(ColorPalette choice, Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return switch (choice) {
+      ColorPalette.neutral => dark ? AppPalette.dark : AppPalette.light,
+      ColorPalette.coastal => dark ? coastalDark : coastalLight,
+      ColorPalette.rose => dark ? roseDark : roseLight,
+    };
+  }
+
+  /// "Coastal": sea-mist blue with a deeper sea accent.
+  static const coastalLight = AppPalette(
+    background: Color(0xFFEAF3F6),
+    surface: Color(0xFFD6E8EF),
+    raised: Color(0xFFF6FAFB),
+    border: Color(0xFFB3CCD6),
+    muted: Color(0xFF4F6E7C),
+    subtle: Color(0xFF24434F),
+    ink: Color(0xFF132E39),
+    accent: Color(0xFF2A7393),
+    accentSoft: Color(0xFFCBE4EE),
+    onAccent: Color(0xFFF6FAFB),
+    leftAlignReading: false,
+  );
+
+  /// "Coastal" at night: deep harbour blue with a light sea accent.
+  static const coastalDark = AppPalette(
+    background: Color(0xFF0F1B21),
+    surface: Color(0xFF15252D),
+    raised: Color(0xFF1C2F38),
+    border: Color(0xFF2D4652),
+    muted: Color(0xFF8FAAB6),
+    subtle: Color(0xFFCDE0E7),
+    ink: Color(0xFFEAF4F7),
+    accent: Color(0xFF7CC7E0),
+    accentSoft: Color(0xFF1E3D4A),
+    onAccent: Color(0xFF0F1B21),
+    leftAlignReading: false,
+  );
+
+  /// "Rose": blush paper with a dusty-rose accent.
+  static const roseLight = AppPalette(
+    background: Color(0xFFF8EEED),
+    surface: Color(0xFFF0DDDB),
+    raised: Color(0xFFFCF7F6),
+    border: Color(0xFFDCC2C0),
+    muted: Color(0xFF80636A),
+    subtle: Color(0xFF4A3036),
+    ink: Color(0xFF2C1A1F),
+    accent: Color(0xFFA54B60),
+    accentSoft: Color(0xFFF2D3D9),
+    onAccent: Color(0xFFFCF7F6),
+    leftAlignReading: false,
+  );
+
+  /// "Rose" at night: deep plum with a soft pink accent.
+  static const roseDark = AppPalette(
+    background: Color(0xFF1C1417),
+    surface: Color(0xFF261B1F),
+    raised: Color(0xFF312428),
+    border: Color(0xFF4C363D),
+    muted: Color(0xFFB79CA3),
+    subtle: Color(0xFFEBD7DA),
+    ink: Color(0xFFF8ECEC),
+    accent: Color(0xFFEBA1B2),
+    accentSoft: Color(0xFF4A2933),
+    onAccent: Color(0xFF1C1417),
+    leftAlignReading: false,
+  );
 
   /// "Warm Cream & Cool Pebble".
   static const light = AppPalette(
@@ -40,6 +115,16 @@ class AppPalette extends ThemeExtension<AppPalette> {
     ink: Color(0xFFEFE9DC),
     leftAlignReading: false,
   );
+
+  /// Active states: buttons, progress, selection. Equals [ink] in the
+  /// neutral palette.
+  final Color accent;
+
+  /// Soft tint of [accent] for highlighted surfaces and icon chips.
+  final Color accentSoft;
+
+  /// Text and icons on [accent].
+  final Color onAccent;
 
   /// Main page background.
   final Color background;
@@ -79,6 +164,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
     muted: muted,
     subtle: subtle,
     ink: ink,
+    accent: accent,
+    accentSoft: accentSoft,
+    onAccent: onAccent,
     leftAlignReading: leftAlignReading ?? this.leftAlignReading,
   );
 
@@ -93,6 +181,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
       muted: Color.lerp(muted, other.muted, t)!,
       subtle: Color.lerp(subtle, other.subtle, t)!,
       ink: Color.lerp(ink, other.ink, t)!,
+      accent: Color.lerp(accent, other.accent, t),
+      accentSoft: Color.lerp(accentSoft, other.accentSoft, t),
+      onAccent: Color.lerp(onAccent, other.onAccent, t),
       leftAlignReading: t < 0.5 ? leftAlignReading : other.leftAlignReading,
     );
   }
@@ -112,17 +203,18 @@ abstract final class AppTheme {
   }) {
     final family = prefs.font.family;
     final isDark = brightness == Brightness.dark;
-    final p = (isDark ? AppPalette.dark : AppPalette.light).copyWith(
-      leftAlignReading: family != null,
-    );
+    final p = AppPalette.forChoice(
+      prefs.palette,
+      brightness,
+    ).copyWith(leftAlignReading: family != null);
     // Muted brick: errors must still read as errors, without a bright accent.
     final error = isDark ? const Color(0xFFD9A59E) : const Color(0xFF8A4B45);
 
     final scheme = ColorScheme(
       brightness: brightness,
-      primary: p.ink,
-      onPrimary: p.background,
-      primaryContainer: p.surface,
+      primary: p.accent,
+      onPrimary: p.onAccent,
+      primaryContainer: p.accentSoft,
       onPrimaryContainer: p.ink,
       secondary: p.subtle,
       onSecondary: p.background,
@@ -200,22 +292,22 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: p.surface,
-        selectedColor: p.ink,
-        secondarySelectedColor: p.ink,
+        selectedColor: p.accent,
+        secondarySelectedColor: p.accent,
         labelStyle: text.labelLarge?.copyWith(color: p.subtle),
-        secondaryLabelStyle: text.labelLarge?.copyWith(color: p.background),
+        secondaryLabelStyle: text.labelLarge?.copyWith(color: p.onAccent),
         side: BorderSide(color: p.border),
         shape: pill,
-        checkmarkColor: p.background,
+        checkmarkColor: p.onAccent,
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: p.surface,
-        indicatorColor: p.raised,
+        indicatorColor: p.accentSoft,
         indicatorShape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: BorderSide(color: p.border),
         ),
-        selectedIconTheme: IconThemeData(color: p.ink),
+        selectedIconTheme: IconThemeData(color: p.accent),
         unselectedIconTheme: IconThemeData(color: p.muted),
         selectedLabelTextStyle: text.labelLarge?.copyWith(
           color: p.ink,
@@ -225,13 +317,13 @@ abstract final class AppTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: p.surface,
-        indicatorColor: p.raised,
+        indicatorColor: p.accentSoft,
         surfaceTintColor: Colors.transparent,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: p.ink,
-          foregroundColor: p.background,
+          backgroundColor: p.accent,
+          foregroundColor: p.onAccent,
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         ),
@@ -250,35 +342,36 @@ abstract final class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
           backgroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? p.ink : p.raised,
+            (s) => s.contains(WidgetState.selected) ? p.accent : p.raised,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
-            (s) => s.contains(WidgetState.selected) ? p.background : p.subtle,
+            (s) => s.contains(WidgetState.selected) ? p.onAccent : p.subtle,
           ),
           side: WidgetStatePropertyAll(BorderSide(color: p.border)),
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: p.ink,
-        linearTrackColor: p.surface,
-        circularTrackColor: p.surface,
+        color: p.accent,
+        linearTrackColor: p.accentSoft,
+        circularTrackColor: p.accentSoft,
         linearMinHeight: 6,
         borderRadius: BorderRadius.circular(3),
       ),
       checkboxTheme: CheckboxThemeData(
         fillColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? p.ink : Colors.transparent,
+          (s) =>
+              s.contains(WidgetState.selected) ? p.accent : Colors.transparent,
         ),
-        checkColor: WidgetStatePropertyAll(p.background),
+        checkColor: WidgetStatePropertyAll(p.onAccent),
         side: BorderSide(color: p.muted, width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? p.background : p.muted,
+          (s) => s.contains(WidgetState.selected) ? p.onAccent : p.muted,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? p.ink : p.surface,
+          (s) => s.contains(WidgetState.selected) ? p.accent : p.surface,
         ),
         trackOutlineColor: WidgetStatePropertyAll(p.border),
       ),
@@ -295,7 +388,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: p.ink, width: 1.5),
+          borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
       ),
       listTileTheme: ListTileThemeData(iconColor: p.muted, textColor: p.ink),

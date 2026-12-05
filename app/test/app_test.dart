@@ -51,6 +51,7 @@ Finder settingsList() => find
     .first;
 
 Future<void> tapInSettings(WidgetTester tester, Finder target) async {
+  target = target.first;
   await tester.scrollUntilVisible(target, 100, scrollable: settingsList());
   await tester.pumpAndSettle();
   await tester.tap(target);
@@ -229,6 +230,32 @@ void main() {
     await tapInSettings(tester, find.text('Reset reading and study settings'));
     expect(media().disableAnimations, isFalse);
     expect(media().textScaler.scale(10), closeTo(10, 0.01));
+  });
+
+  testWidgets('Settings: colour palette changes light and dark', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
+    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+
+    expect(theme().colorScheme.primary, AppPalette.light.ink);
+
+    await tapInSettings(tester, find.text('Coastal blue'));
+    expect(theme().scaffoldBackgroundColor, AppPalette.coastalLight.background);
+    expect(theme().colorScheme.primary, AppPalette.coastalLight.accent);
+
+    await tapInSettings(tester, find.text('Rose'));
+    expect(theme().colorScheme.primary, AppPalette.roseLight.accent);
+
+    await tapInSettings(
+      tester,
+      find.descendant(
+        of: find.byType(SegmentedButton<ThemeMode>),
+        matching: find.text('Dark'),
+      ),
+    );
+    expect(theme().scaffoldBackgroundColor, AppPalette.roseDark.background);
+    expect(theme().colorScheme.primary, AppPalette.roseDark.accent);
   });
 
   testWidgets('sync sources show on Courses only', (tester) async {

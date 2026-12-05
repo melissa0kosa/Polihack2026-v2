@@ -31,6 +31,17 @@ enum ReadingFont {
   final String? family;
 }
 
+/// Colour palette for the whole app, light and dark.
+enum ColorPalette {
+  neutral('Cream & slate'),
+  coastal('Coastal blue'),
+  rose('Rose');
+
+  const ColorPalette(this.label);
+
+  final String label;
+}
+
 enum TextSize {
   small('S', 0.9),
   normal('M', 1.0),
@@ -60,6 +71,7 @@ enum LineSpacing {
 @immutable
 class UserPrefs {
   const UserPrefs({
+    this.palette = ColorPalette.neutral,
     this.font = ReadingFont.standard,
     this.textSize = TextSize.normal,
     this.lineSpacing = LineSpacing.normal,
@@ -74,6 +86,7 @@ class UserPrefs {
     const d = UserPrefs();
     final minutes = json['session_minutes'];
     return UserPrefs(
+      palette: pick(ColorPalette.values, json['palette'], d.palette),
       font: pick(ReadingFont.values, json['font'], d.font),
       textSize: pick(TextSize.values, json['text_size'], d.textSize),
       lineSpacing: pick(
@@ -92,6 +105,7 @@ class UserPrefs {
   /// Quick session lengths offered in Settings and on Today.
   static const sessionLengths = [25, 45, 90];
 
+  final ColorPalette palette;
   final ReadingFont font;
   final TextSize textSize;
   final LineSpacing lineSpacing;
@@ -106,6 +120,7 @@ class UserPrefs {
   final int sessionMinutes;
 
   UserPrefs copyWith({
+    ColorPalette? palette,
     ReadingFont? font,
     TextSize? textSize,
     LineSpacing? lineSpacing,
@@ -113,6 +128,7 @@ class UserPrefs {
     bool? reduceMotion,
     int? sessionMinutes,
   }) => UserPrefs(
+    palette: palette ?? this.palette,
     font: font ?? this.font,
     textSize: textSize ?? this.textSize,
     lineSpacing: lineSpacing ?? this.lineSpacing,
@@ -122,6 +138,7 @@ class UserPrefs {
   );
 
   Map<String, Object?> toJson() => {
+    'palette': palette.name,
     'font': font.name,
     'text_size': textSize.name,
     'line_spacing': lineSpacing.name,
@@ -133,6 +150,7 @@ class UserPrefs {
   @override
   bool operator ==(Object other) =>
       other is UserPrefs &&
+      other.palette == palette &&
       other.font == font &&
       other.textSize == textSize &&
       other.lineSpacing == lineSpacing &&
@@ -142,6 +160,7 @@ class UserPrefs {
 
   @override
   int get hashCode => Object.hash(
+    palette,
     font,
     textSize,
     lineSpacing,

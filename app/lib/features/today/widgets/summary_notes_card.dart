@@ -45,14 +45,13 @@ class SummaryNotesCard extends StatelessWidget {
                     height: 24,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: p.surface,
+                      color: p.accentSoft,
                       shape: BoxShape.circle,
-                      border: Border.all(color: p.border),
                     ),
                     child: Text(
                       '${i + 1}',
                       style: theme.textTheme.labelSmall?.copyWith(
-                        color: p.subtle,
+                        color: p.accent,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -76,7 +75,7 @@ class SummaryNotesCard extends StatelessWidget {
               decoration: BoxDecoration(
                 color: p.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border(left: BorderSide(color: p.subtle, width: 3)),
+                border: Border(left: BorderSide(color: p.accent, width: 3)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

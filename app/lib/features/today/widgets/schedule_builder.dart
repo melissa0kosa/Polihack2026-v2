@@ -162,7 +162,7 @@ class _BlockRow extends StatelessWidget {
           ? Duration.zero
           : const Duration(milliseconds: 200),
       decoration: BoxDecoration(
-        color: block.done ? p.surface : p.background,
+        color: block.done ? p.accentSoft : p.background,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: p.border),
       ),

@@ -68,8 +68,8 @@ class _SyncPill extends StatelessWidget {
                   height: 8,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: connected ? p.ink : Colors.transparent,
-                    border: Border.all(color: connected ? p.ink : p.muted),
+                    color: connected ? p.accent : Colors.transparent,
+                    border: Border.all(color: connected ? p.accent : p.muted),
                   ),
                 ),
                 const SizedBox(width: 8),

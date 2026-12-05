@@ -36,11 +36,10 @@ class SectionCard extends StatelessWidget {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: p.surface,
+                    color: p.accentSoft,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: p.border),
                   ),
-                  child: Icon(icon, size: 20, color: p.subtle),
+                  child: Icon(icon, size: 20, color: p.accent),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
