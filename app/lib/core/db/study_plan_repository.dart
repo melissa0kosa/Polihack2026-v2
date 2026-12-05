@@ -282,6 +282,20 @@ class StudyPlanRepository {
     final skipped = adapt
         ? await _skippedWeekdays(planId, hoursPerDay, prefs.restDays, today)
         : const <int>{};
+    final effective = effectiveHours(
+      hoursPerDay,
+      restDays: prefs.restDays,
+      skippedWeekdays: skipped,
+    );
+    final mismatch = adapt
+        // The hours the student set (without their rest days), not the ones lowered for
+        // skipped weekdays.
+        ? await _hoursMismatch(
+            planId,
+            effectiveHours(hoursPerDay, restDays: prefs.restDays),
+            today,
+          )
+        : null;
     final lectures = await _plannerLectures(
       courseId,
       done,
@@ -295,11 +309,7 @@ class StudyPlanRepository {
         goal: goal,
         examDate: examDate,
         targetDate: targetDate,
-        hoursPerDay: effectiveHours(
-          hoursPerDay,
-          restDays: prefs.restDays,
-          skippedWeekdays: skipped,
-        ),
+        hoursPerDay: effective,
         lectures: lectures,
         dueCardCount: await _dueCardCount(courseId, today),
         minutesUsedToday: done
@@ -324,6 +334,7 @@ class StudyPlanRepository {
           (pace - 1).abs() > paceTolerance &&
           lectures.any((l) => l.remainingMinutes > 0))
         PlanAdjustment.pace(pace),
+      ?mismatch,
       ..._behind(liveTasks, today),
       if (reviews)
         for (final l in inOrder)
@@ -501,6 +512,31 @@ class StudyPlanRepository {
     return paceFactor([
       for (final t in rows) (t.estimatedMinutes, t.actualMinutes!),
     ]);
+  }
+
+  /// The plan's weekly hours against the time measured on its tasks (`hours_mismatch`).
+  Future<PlanAdjustment?> _hoursMismatch(
+    String planId,
+    WeeklyHours hours,
+    CalendarDate today,
+  ) async {
+    final all = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.planId.equals(planId))).get();
+    if (all.isEmpty) return null;
+    final since = all
+        .map((t) => CalendarDate.parse(t.date))
+        .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+    return hoursMismatch(
+      hours: hours,
+      measured: [
+        for (final t in all)
+          if (t.deletedAt == null && t.actualMinutes != null)
+            (CalendarDate.parse(t.date), t.actualMinutes!),
+      ],
+      since: since,
+      today: today,
+    );
   }
 
   /// Weekdays this plan's tasks usually don't get done on, over the last 4 weeks. A day counts
