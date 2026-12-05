@@ -1,4 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/db/task_time_tracker.dart';
+import '../study_plan/widgets/study_time_scope.dart';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -125,11 +129,16 @@ class _QuizScreenState extends ConsumerState<QuizScreen> {
     } else {
       body = switch (questions) {
         AsyncData(value: final list) => switch (_sessionFor(list)) {
-          final session? => QuestionView(
-            key: ValueKey('q-${session.index}'),
-            session: session,
-            onAnswer: _answer,
-            onNext: _next,
+          final session? => StudyTimeScope(
+            activity: StudyActivity.quiz,
+            courseId: widget.courseId,
+            lectureId: widget.lectureId,
+            child: QuestionView(
+              key: ValueKey('q-${session.index}'),
+              session: session,
+              onAnswer: _answer,
+              onNext: _next,
+            ),
           ),
           null => MessageView(
             icon: Icons.quiz_outlined,
