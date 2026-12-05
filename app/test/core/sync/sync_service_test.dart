@@ -82,6 +82,14 @@ class FakeRemote implements RemoteStore {
       throw Exception('relation does not exist');
     }
     onUpsert?.call(table);
+    // A bulk upsert sends the union of the keys and fills a missing one with NULL, so mixed
+    // key sets break `not null` columns such as `lectures.status` (#293).
+    final keySets = {for (final r in rows) (r.keys.toList()..sort()).join(',')};
+    if (keySets.length > 1) {
+      throw Exception(
+        'null value in column violates not-null constraint (code: 23502)',
+      );
+    }
     final key = onConflict == 'id' ? 'id' : 'card_id';
     if (rows.any((r) => rejectIds.contains(r[key]))) {
       throw Exception('row rejected');
@@ -226,6 +234,96 @@ void main() {
         });
       },
     );
+
+    test(
+      'lectures with and without status go in one batch per key set (#293)',
+      () async {
+        final calls = <String>[];
+        remote.onUpsert = calls.add;
+        for (final (id, status) in [
+          ('l1', 'ready'),
+          ('l2', 'pending'),
+          ('l3', 'failed'),
+          ('l4', 'queued'),
+        ]) {
+          await db
+              .into(db.lectures)
+              .insert(
+                LecturesCompanion.insert(
+                  id: id,
+                  courseId: 'c1',
+                  sourceFileId: 's1',
+                  title: 'Lecture $id',
+                  outputLanguage: 'en',
+                  status: Value(status),
+                  dirty: const Value(true),
+                ),
+              );
+        }
+        final result = await sync.syncOnce();
+
+        expect(result.pushed, 4);
+        expect(result.failed, 0);
+        // Two upserts (one per key set), no row-by-row retry.
+        expect(calls.where((t) => t == 'lectures'), hasLength(2));
+        final batches = remote.upserts['lectures']!;
+        expect(
+          [
+            for (final b in batches) [for (final r in b) r['id']],
+          ],
+          [
+            ['l1', 'l3'],
+            ['l2', 'l4'],
+          ],
+        );
+        expect(batches[0].every((r) => !r.containsKey('status')), isTrue);
+        expect(
+          [for (final r in batches[1]) r['status']],
+          ['pending', 'queued'],
+        );
+        expect(
+          await (db.select(
+            db.lectures,
+          )..where((l) => l.dirty.equals(true))).get(),
+          isEmpty,
+        );
+      },
+    );
+
+    test('a rejected row only retries its own key set row by row', () async {
+      final calls = <String>[];
+      remote.onUpsert = calls.add;
+      remote.rejectIds = {'l2'};
+      for (final (id, status) in [
+        ('l1', 'ready'),
+        ('l2', 'pending'),
+        ('l3', 'queued'),
+      ]) {
+        await db
+            .into(db.lectures)
+            .insert(
+              LecturesCompanion.insert(
+                id: id,
+                courseId: 'c1',
+                sourceFileId: 's1',
+                title: 'Lecture $id',
+                outputLanguage: 'en',
+                status: Value(status),
+                dirty: const Value(true),
+              ),
+            );
+      }
+      final result = await sync.syncOnce();
+
+      expect(result.pushed, 2);
+      expect(result.failed, 1);
+      // l1 alone; l2 + l3 fail together, then l2 and l3 one by one.
+      expect(calls.where((t) => t == 'lectures'), hasLength(4));
+      final dirty = await (db.select(
+        db.lectures,
+      )..where((l) => l.dirty.equals(true))).get();
+      expect([for (final l in dirty) l.id], ['l2']);
+    });
 
     test('a queued lecture pushes its status', () async {
       await db
@@ -931,8 +1029,11 @@ void main() {
             );
         await sync.syncOnce();
 
+        // One batch per key set (#293): with and without course_source_id.
+        expect(remote.upserts['source_files'], hasLength(2));
         final sent = {
-          for (final r in remote.upserts['source_files']!.single) r['id']: r,
+          for (final b in remote.upserts['source_files']!)
+            for (final r in b) r['id']: r,
         };
         expect(sent['sf1']!.containsKey('course_source_id'), isFalse);
         expect(sent['sf2']!['course_source_id'], 's1');

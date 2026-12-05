@@ -186,33 +186,55 @@ class SyncService {
     var ok = 0;
     var bad = 0;
     for (var i = 0; i < rows.length; i += pageSize) {
-      final batch = rows.skip(i).take(pageSize).toList();
-      try {
-        await _remote.upsert(spec.name, [
-          for (final row in batch) spec.toRemote(row),
-        ], onConflict: spec.onConflict);
-        for (final row in batch) {
-          await _markClean(spec, table, row);
-        }
-        ok += batch.length;
-      } catch (e) {
-        // One bad row fails the whole batch: retry row by row so the others still go through.
-        debugPrint('Sync push of ${spec.name} failed, retrying row by row: $e');
-        for (final row in batch) {
-          try {
-            await _remote.upsert(spec.name, [
-              spec.toRemote(row),
-            ], onConflict: spec.onConflict);
+      for (final batch in _byKeySet(spec, rows.skip(i).take(pageSize))) {
+        try {
+          await _remote.upsert(spec.name, [
+            for (final (_, json) in batch) json,
+          ], onConflict: spec.onConflict);
+          for (final (row, _) in batch) {
             await _markClean(spec, table, row);
-            ok++;
-          } catch (e) {
-            debugPrint('Sync push of ${spec.name} row rejected: $e');
-            bad++;
+          }
+          ok += batch.length;
+        } catch (e) {
+          // One bad row fails the whole batch: retry row by row so the others still go through.
+          debugPrint(
+            'Sync push of ${spec.name} failed, retrying row by row: $e',
+          );
+          for (final (row, json) in batch) {
+            try {
+              await _remote.upsert(spec.name, [
+                json,
+              ], onConflict: spec.onConflict);
+              await _markClean(spec, table, row);
+              ok++;
+            } catch (e) {
+              debugPrint('Sync push of ${spec.name} row rejected: $e');
+              bad++;
+            }
           }
         }
       }
     }
     return (ok, bad);
+  }
+
+  /// Splits [rows] into batches whose pushed JSON has the same keys, in first-seen order (#293).
+  ///
+  /// [SyncTable.toRemote] leaves some keys out per row (a lecture's worker-owned `status`,
+  /// `omitWhenNull` columns). A bulk upsert sends the union of the keys and PostgREST fills a
+  /// missing one with NULL, which breaks a `not null` column or would overwrite the server's
+  /// value. Each key set is therefore upserted on its own.
+  static List<List<(DataClass, Map<String, Object?>)>> _byKeySet(
+    SyncTable spec,
+    Iterable<DataClass> rows,
+  ) {
+    final groups = <String, List<(DataClass, Map<String, Object?>)>>{};
+    for (final row in rows) {
+      final json = spec.toRemote(row);
+      final keys = (json.keys.toList()..sort()).join(',');
+      groups.putIfAbsent(keys, () => []).add((row, json));
+    }
+    return groups.values.toList();
   }
 
   /// Clears `dirty` unless the row was edited again after it was read for the push.
