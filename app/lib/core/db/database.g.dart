@@ -964,6 +964,28 @@ class $SourceFilesTable extends SourceFiles
         type: DriftSqlType.dateTime,
         requiredDuringInsert: true,
       );
+  static const VerificationMeta _storagePathMeta = const VerificationMeta(
+    'storagePath',
+  );
+  @override
+  late final GeneratedColumn<String> storagePath = GeneratedColumn<String>(
+    'storage_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _storedAtMeta = const VerificationMeta(
+    'storedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> storedAt = GeneratedColumn<DateTime>(
+    'stored_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -982,6 +1004,8 @@ class $SourceFilesTable extends SourceFiles
     localPath,
     moodleFileUrl,
     fileModifiedAt,
+    storagePath,
+    storedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1113,6 +1137,21 @@ class $SourceFilesTable extends SourceFiles
     } else if (isInserting) {
       context.missing(_fileModifiedAtMeta);
     }
+    if (data.containsKey('storage_path')) {
+      context.handle(
+        _storagePathMeta,
+        storagePath.isAcceptableOrUnknown(
+          data['storage_path']!,
+          _storagePathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('stored_at')) {
+      context.handle(
+        _storedAtMeta,
+        storedAt.isAcceptableOrUnknown(data['stored_at']!, _storedAtMeta),
+      );
+    }
     return context;
   }
 
@@ -1186,6 +1225,14 @@ class $SourceFilesTable extends SourceFiles
         DriftSqlType.dateTime,
         data['${effectivePrefix}file_modified_at'],
       )!,
+      storagePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}storage_path'],
+      ),
+      storedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}stored_at'],
+      ),
     );
   }
 
@@ -1222,6 +1269,13 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
   final String? localPath;
   final String? moodleFileUrl;
   final DateTime fileModifiedAt;
+
+  /// Cloud copy in the `lecture-files` bucket, `{user_id}/{sha256}`; null = not in the cloud
+  /// (contract v9 §2.17, #188).
+  final String? storagePath;
+
+  /// When the cloud copy was confirmed; set together with [storagePath].
+  final DateTime? storedAt;
   const SourceFileRow({
     required this.createdAt,
     required this.updatedAt,
@@ -1239,6 +1293,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     this.localPath,
     this.moodleFileUrl,
     required this.fileModifiedAt,
+    this.storagePath,
+    this.storedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1269,6 +1325,12 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       map['moodle_file_url'] = Variable<String>(moodleFileUrl);
     }
     map['file_modified_at'] = Variable<DateTime>(fileModifiedAt);
+    if (!nullToAbsent || storagePath != null) {
+      map['storage_path'] = Variable<String>(storagePath);
+    }
+    if (!nullToAbsent || storedAt != null) {
+      map['stored_at'] = Variable<DateTime>(storedAt);
+    }
     return map;
   }
 
@@ -1300,6 +1362,12 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
           ? const Value.absent()
           : Value(moodleFileUrl),
       fileModifiedAt: Value(fileModifiedAt),
+      storagePath: storagePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(storagePath),
+      storedAt: storedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(storedAt),
     );
   }
 
@@ -1327,6 +1395,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       localPath: serializer.fromJson<String?>(json['local_path']),
       moodleFileUrl: serializer.fromJson<String?>(json['moodle_file_url']),
       fileModifiedAt: serializer.fromJson<DateTime>(json['file_modified_at']),
+      storagePath: serializer.fromJson<String?>(json['storage_path']),
+      storedAt: serializer.fromJson<DateTime?>(json['stored_at']),
     );
   }
   @override
@@ -1349,6 +1419,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       'local_path': serializer.toJson<String?>(localPath),
       'moodle_file_url': serializer.toJson<String?>(moodleFileUrl),
       'file_modified_at': serializer.toJson<DateTime>(fileModifiedAt),
+      'storage_path': serializer.toJson<String?>(storagePath),
+      'stored_at': serializer.toJson<DateTime?>(storedAt),
     };
   }
 
@@ -1369,6 +1441,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     Value<String?> localPath = const Value.absent(),
     Value<String?> moodleFileUrl = const Value.absent(),
     DateTime? fileModifiedAt,
+    Value<String?> storagePath = const Value.absent(),
+    Value<DateTime?> storedAt = const Value.absent(),
   }) => SourceFileRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -1390,6 +1464,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
         ? moodleFileUrl.value
         : this.moodleFileUrl,
     fileModifiedAt: fileModifiedAt ?? this.fileModifiedAt,
+    storagePath: storagePath.present ? storagePath.value : this.storagePath,
+    storedAt: storedAt.present ? storedAt.value : this.storedAt,
   );
   SourceFileRow copyWithCompanion(SourceFilesCompanion data) {
     return SourceFileRow(
@@ -1415,6 +1491,10 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       fileModifiedAt: data.fileModifiedAt.present
           ? data.fileModifiedAt.value
           : this.fileModifiedAt,
+      storagePath: data.storagePath.present
+          ? data.storagePath.value
+          : this.storagePath,
+      storedAt: data.storedAt.present ? data.storedAt.value : this.storedAt,
     );
   }
 
@@ -1436,7 +1516,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
           ..write('sha256: $sha256, ')
           ..write('localPath: $localPath, ')
           ..write('moodleFileUrl: $moodleFileUrl, ')
-          ..write('fileModifiedAt: $fileModifiedAt')
+          ..write('fileModifiedAt: $fileModifiedAt, ')
+          ..write('storagePath: $storagePath, ')
+          ..write('storedAt: $storedAt')
           ..write(')'))
         .toString();
   }
@@ -1459,6 +1541,8 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     localPath,
     moodleFileUrl,
     fileModifiedAt,
+    storagePath,
+    storedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1479,7 +1563,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
           other.sha256 == this.sha256 &&
           other.localPath == this.localPath &&
           other.moodleFileUrl == this.moodleFileUrl &&
-          other.fileModifiedAt == this.fileModifiedAt);
+          other.fileModifiedAt == this.fileModifiedAt &&
+          other.storagePath == this.storagePath &&
+          other.storedAt == this.storedAt);
 }
 
 class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
@@ -1499,6 +1585,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
   final Value<String?> localPath;
   final Value<String?> moodleFileUrl;
   final Value<DateTime> fileModifiedAt;
+  final Value<String?> storagePath;
+  final Value<DateTime?> storedAt;
   final Value<int> rowid;
   const SourceFilesCompanion({
     this.createdAt = const Value.absent(),
@@ -1517,6 +1605,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     this.localPath = const Value.absent(),
     this.moodleFileUrl = const Value.absent(),
     this.fileModifiedAt = const Value.absent(),
+    this.storagePath = const Value.absent(),
+    this.storedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SourceFilesCompanion.insert({
@@ -1536,6 +1626,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     this.localPath = const Value.absent(),
     this.moodleFileUrl = const Value.absent(),
     required DateTime fileModifiedAt,
+    this.storagePath = const Value.absent(),
+    this.storedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        courseId = Value(courseId),
@@ -1562,6 +1654,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     Expression<String>? localPath,
     Expression<String>? moodleFileUrl,
     Expression<DateTime>? fileModifiedAt,
+    Expression<String>? storagePath,
+    Expression<DateTime>? storedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1581,6 +1675,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
       if (localPath != null) 'local_path': localPath,
       if (moodleFileUrl != null) 'moodle_file_url': moodleFileUrl,
       if (fileModifiedAt != null) 'file_modified_at': fileModifiedAt,
+      if (storagePath != null) 'storage_path': storagePath,
+      if (storedAt != null) 'stored_at': storedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1602,6 +1698,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     Value<String?>? localPath,
     Value<String?>? moodleFileUrl,
     Value<DateTime>? fileModifiedAt,
+    Value<String?>? storagePath,
+    Value<DateTime?>? storedAt,
     Value<int>? rowid,
   }) {
     return SourceFilesCompanion(
@@ -1621,6 +1719,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
       localPath: localPath ?? this.localPath,
       moodleFileUrl: moodleFileUrl ?? this.moodleFileUrl,
       fileModifiedAt: fileModifiedAt ?? this.fileModifiedAt,
+      storagePath: storagePath ?? this.storagePath,
+      storedAt: storedAt ?? this.storedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1676,6 +1776,12 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     if (fileModifiedAt.present) {
       map['file_modified_at'] = Variable<DateTime>(fileModifiedAt.value);
     }
+    if (storagePath.present) {
+      map['storage_path'] = Variable<String>(storagePath.value);
+    }
+    if (storedAt.present) {
+      map['stored_at'] = Variable<DateTime>(storedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1701,6 +1807,8 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
           ..write('localPath: $localPath, ')
           ..write('moodleFileUrl: $moodleFileUrl, ')
           ..write('fileModifiedAt: $fileModifiedAt, ')
+          ..write('storagePath: $storagePath, ')
+          ..write('storedAt: $storedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10708,6 +10816,8 @@ typedef $$SourceFilesTableCreateCompanionBuilder =
       Value<String?> localPath,
       Value<String?> moodleFileUrl,
       required DateTime fileModifiedAt,
+      Value<String?> storagePath,
+      Value<DateTime?> storedAt,
       Value<int> rowid,
     });
 typedef $$SourceFilesTableUpdateCompanionBuilder =
@@ -10728,6 +10838,8 @@ typedef $$SourceFilesTableUpdateCompanionBuilder =
       Value<String?> localPath,
       Value<String?> moodleFileUrl,
       Value<DateTime> fileModifiedAt,
+      Value<String?> storagePath,
+      Value<DateTime?> storedAt,
       Value<int> rowid,
     });
 
@@ -10817,6 +10929,16 @@ class $$SourceFilesTableFilterComposer
 
   ColumnFilters<DateTime> get fileModifiedAt => $composableBuilder(
     column: $table.fileModifiedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get storagePath => $composableBuilder(
+    column: $table.storagePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get storedAt => $composableBuilder(
+    column: $table.storedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -10909,6 +11031,16 @@ class $$SourceFilesTableOrderingComposer
     column: $table.fileModifiedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get storagePath => $composableBuilder(
+    column: $table.storagePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get storedAt => $composableBuilder(
+    column: $table.storedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SourceFilesTableAnnotationComposer
@@ -10973,6 +11105,14 @@ class $$SourceFilesTableAnnotationComposer
     column: $table.fileModifiedAt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get storagePath => $composableBuilder(
+    column: $table.storagePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get storedAt =>
+      $composableBuilder(column: $table.storedAt, builder: (column) => column);
 }
 
 class $$SourceFilesTableTableManager
@@ -11022,6 +11162,8 @@ class $$SourceFilesTableTableManager
                 Value<String?> localPath = const Value.absent(),
                 Value<String?> moodleFileUrl = const Value.absent(),
                 Value<DateTime> fileModifiedAt = const Value.absent(),
+                Value<String?> storagePath = const Value.absent(),
+                Value<DateTime?> storedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SourceFilesCompanion(
                 createdAt: createdAt,
@@ -11040,6 +11182,8 @@ class $$SourceFilesTableTableManager
                 localPath: localPath,
                 moodleFileUrl: moodleFileUrl,
                 fileModifiedAt: fileModifiedAt,
+                storagePath: storagePath,
+                storedAt: storedAt,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11060,6 +11204,8 @@ class $$SourceFilesTableTableManager
                 Value<String?> localPath = const Value.absent(),
                 Value<String?> moodleFileUrl = const Value.absent(),
                 required DateTime fileModifiedAt,
+                Value<String?> storagePath = const Value.absent(),
+                Value<DateTime?> storedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SourceFilesCompanion.insert(
                 createdAt: createdAt,
@@ -11078,6 +11224,8 @@ class $$SourceFilesTableTableManager
                 localPath: localPath,
                 moodleFileUrl: moodleFileUrl,
                 fileModifiedAt: fileModifiedAt,
+                storagePath: storagePath,
+                storedAt: storedAt,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

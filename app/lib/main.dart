@@ -10,6 +10,7 @@ import 'core/db/database.dart';
 import 'core/db/plan_refresher.dart';
 import 'core/moodle/moodle_sync.dart';
 import 'core/notifications/reminders.dart';
+import 'core/storage/lecture_file_uploader.dart';
 import 'core/sync/sync_providers.dart';
 import 'core/watcher/folder_watcher.dart';
 import 'core/watcher/upload_queue.dart';
@@ -54,6 +55,8 @@ Future<void> main() async {
     container.read(reminderSchedulerProvider);
     // Regenerates study plans when lectures change and every new day (#119).
     container.read(planRefresherProvider);
+    // Uploads lecture files to the cloud, so they open on every device (#188).
+    container.read(lectureFileUploaderProvider);
   }
   runApp(
     UncontrolledProviderScope(

@@ -173,7 +173,8 @@ void main() {
 
     expect(find.text('Exam Mon 21 Dec · in 14 days'), findsOneWidget);
     expect(find.text('1 h every day'), findsOneWidget);
-    expect(find.text('Learn Heaps.pdf'), findsOneWidget);
+    // Learned in study blocks (45 min by default, #174), so today may hold more than one.
+    expect(find.text('Learn Heaps.pdf'), findsWidgets);
     expect(find.textContaining('Not enough time'), findsNothing);
     expect(find.text('Calendar'), findsOneWidget);
   });

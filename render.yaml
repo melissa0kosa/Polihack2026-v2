@@ -1,0 +1,42 @@
+# Render blueprint for the Sparq worker (issue #218): free plan, built from worker/Dockerfile.
+# Render → New → Blueprint → pick this repo. Secrets (sync: false) are typed in Render's
+# dashboard once and never stored in the repo. See worker/README.md → "Deploy on Render".
+services:
+  - type: web
+    name: sparq-worker
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./worker/Dockerfile
+    dockerContext: ./worker
+    healthCheckPath: /health
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - worker/**
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: LLM_PROFILE
+        value: claude
+      - key: CLAUDE_FAST_MODEL
+        value: claude-haiku-5-5
+      - key: CLAUDE_STANDARD_MODEL
+        value: claude-haiku-5-5
+      - key: CLAUDE_PREMIUM_MODEL
+        value: claude-haiku-5-5
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TRANSCRIPTION_API_KEY
+        sync: false
+      # The free plan's disk is wiped on restart and sleep: keep a copy in Supabase Storage
+      # (private bucket worker-files, migration 20261209090000).
+      - key: STORAGE_MIRROR
+        value: "true"
+      # 512 MB of memory: one lecture at a time.
+      - key: JOB_WORKERS
+        value: "1"

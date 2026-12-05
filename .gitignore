@@ -8,3 +8,6 @@ __pycache__/
 
 # Worker LLM response cache (dedup)
 worker/data/
+
+# Installer output
+installer/Output/

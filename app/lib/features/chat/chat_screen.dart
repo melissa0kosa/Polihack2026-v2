@@ -40,6 +40,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Error code of the last failed request, shown with a retry button.
   String? _errorCode;
 
+  /// When `quota_exceeded` ends, if the worker said (contracts §3.6).
+  DateTime? _retryAt;
+
   ChatThread get _thread =>
       (courseId: widget.courseId, lectureId: widget.lectureId);
 
@@ -72,6 +75,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       createdAt: ref.read(chatClockProvider)(),
     );
     _input.clear();
+    _inputFocus.requestFocus();
     try {
       await ref.read(chatHistoryRepositoryProvider).add(message);
     } catch (_) {
@@ -89,6 +93,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     setState(() {
       _waiting = true;
       _errorCode = null;
+      _retryAt = null;
     });
     try {
       final reply = await ref
@@ -116,6 +121,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           );
     } on WorkerException catch (e) {
       _errorCode = e.code;
+      _retryAt = e.retryAt;
     } on TimeoutException {
       _errorCode = 'timeout';
     } catch (_) {
@@ -234,7 +240,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       if (_waiting) const _Thinking(),
       if (unanswered)
         _ErrorBubble(
-          message: chatErrorMessage(_errorCode),
+          message: chatErrorMessage(
+            _errorCode,
+            retryTime: chatRetryTime(
+              _retryAt,
+              now: ref.read(chatClockProvider)(),
+              formatTime: (t) =>
+                  MaterialLocalizations.of(context).formatTimeOfDay(
+                    TimeOfDay.fromDateTime(t),
+                    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                      context,
+                    ),
+                  ),
+            ),
+          ),
           onRetry: canAsk ? () => _ask(thread) : null,
         ),
       for (final m in thread.reversed)

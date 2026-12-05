@@ -126,6 +126,19 @@ void main() {
     },
   );
 
+  test('lecture files downloaded from the cloud are deleted (#188)', () async {
+    final lectureFiles = Directory.systemTemp.createTempSync('lecture_files');
+    addTearDown(() {
+      if (lectureFiles.existsSync()) lectureFiles.deleteSync(recursive: true);
+    });
+    File('${lectureFiles.path}/${'a' * 64}.pdf').writeAsStringSync('pdf');
+    await LocalDataCleaner(
+      db,
+      lectureFileDownloads: () async => lectureFiles,
+    ).clear();
+    expect(lectureFiles.existsSync(), isFalse);
+  });
+
   test('works without Moodle or downloads, and twice in a row', () async {
     final plain = LocalDataCleaner(db);
     await plain.clear();

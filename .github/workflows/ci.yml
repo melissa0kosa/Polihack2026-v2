@@ -92,7 +92,7 @@ jobs:
 
       - name: Start database and apply migrations
         if: steps.check.outputs.run == 'true'
-        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,mailpit,supavisor,postgres-meta
+        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,mailpit,supavisor,postgres-meta
 
       - name: Test
         if: steps.check.outputs.run == 'true'
@@ -135,3 +135,14 @@ jobs:
         working-directory: worker
         # exit code 5 = no tests collected yet; treat as success
         run: pytest -q || [ $? -eq 5 ]
+
+      - name: Docker image builds and starts (#218)
+        if: steps.check.outputs.run == 'true'
+        working-directory: worker
+        run: |
+          docker build -t sparq-worker .
+          docker run -d --name sparq-worker-test -p 8000:8000 -e PORT=8000 sparq-worker
+          for i in $(seq 1 30); do curl -fs localhost:8000/health && break; sleep 1; done
+          curl -fs localhost:8000/health || { docker logs sparq-worker-test; exit 1; }
+          docker exec sparq-worker-test sh -c 'test "$(id -u)" != 0 && touch /data/ok'
+          docker rm -f sparq-worker-test

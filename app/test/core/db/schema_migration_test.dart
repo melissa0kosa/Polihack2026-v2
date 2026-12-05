@@ -52,6 +52,7 @@ void main() {
             raw.execute(_v1StudyPlans);
             raw.execute(_v1Plan);
             _dropV7(raw);
+            _dropV9(raw);
             raw.execute('PRAGMA user_version = 1');
           },
         ),
@@ -86,7 +87,7 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 3);
+      expect(version.data.values.single, 4);
     },
   );
 
@@ -132,6 +133,7 @@ void main() {
             raw.execute('ALTER TABLE study_plans DROP COLUMN adjustments');
             raw.execute('ALTER TABLE study_plans DROP COLUMN advice_text');
             _dropV7(raw);
+            _dropV9(raw);
             raw.execute('PRAGMA user_version = 2');
           },
         ),
@@ -154,9 +156,63 @@ void main() {
       expect(prefs.aiAdvice, isFalse);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 3);
+      expect(version.data.values.single, 4);
     },
   );
+
+  test(
+    'v3 -> v4 adds the cloud storage columns to source files (#188)',
+    () async {
+      final fresh = AppDatabase(NativeDatabase(file));
+      await fresh
+          .into(fresh.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: 'sf1',
+              courseId: 'c1',
+              origin: 'folder',
+              fileName: 'Curs 1.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 10,
+              sha256: 'ab' * 32,
+              localPath: const Value('C:/Teams/Curs 1.pdf'),
+              fileModifiedAt: DateTime.utc(2026, 12, 1),
+            ),
+          );
+      await fresh.close();
+
+      var downgraded = false;
+      final db = AppDatabase(
+        NativeDatabase(
+          file,
+          setup: (raw) {
+            if (downgraded) return;
+            downgraded = true;
+            _dropV9(raw);
+            raw.execute('PRAGMA user_version = 3');
+          },
+        ),
+      );
+      addTearDown(db.close);
+
+      final row = await db.select(db.sourceFiles).getSingle();
+      expect(
+        row.localPath,
+        'C:/Teams/Curs 1.pdf',
+        reason: 'existing rows are kept',
+      );
+      expect(row.storagePath, isNull);
+      expect(row.storedAt, isNull);
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data.values.single, 4);
+    },
+  );
+}
+
+/// Removes what schema version 4 (contract v9) added to source files.
+void _dropV9(dynamic raw) {
+  raw.execute('ALTER TABLE source_files DROP COLUMN storage_path');
+  raw.execute('ALTER TABLE source_files DROP COLUMN stored_at');
 }
 
 /// Removes what schema version 3 (contract v7) added to tasks and preferences.

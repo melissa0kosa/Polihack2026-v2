@@ -102,3 +102,21 @@ The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, 
 
 - **`pip install -r requirements.txt` fails with an SSL or certificate error:** check `echo %CURL_CA_BUNDLE%` (or `$env:CURL_CA_BUNDLE`). A leftover value pointing to a file that no longer exists (for example from a PostgreSQL install) breaks pip. Remove the variable and open a new terminal.
 - **The worker crashes at startup with `ZoneInfoNotFoundError`:** Windows has no time-zone database; `tzdata` provides it. It is in `requirements.txt`, so re-run `pip install -r requirements.txt`.
+
+## Deploy on Render (free)
+
+The worker runs online from `worker/Dockerfile`, so installed Sparq apps don't need a worker on the student's PC (issue #218). `render.yaml` in the repo root sets it up on Render's **free** plan.
+
+1. On [render.com](https://render.com), sign in with GitHub, then **New → Blueprint** and pick this repo. Render reads `render.yaml`.
+2. Fill in the secret values when Render asks (they are stored only in Render, never in the repo):
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (Supabase → Project Settings → API Keys, the **secret** key).
+   - `ANTHROPIC_API_KEY`: create one at platform.claude.com → API Keys (the server can't use `ant auth login`). Or set `LLM_PROFILE=free` and only `GEMINI_API_KEY`.
+   - `GEMINI_API_KEY` (chat search embeddings) and `TRANSCRIPTION_API_KEY` (Groq, for recordings).
+3. When the deploy is green, open `https://<service>.onrender.com/health`: it shows `{"status":"ok",...}`. That address is the app's `WORKER_URL` (GitHub repository variable for the installer, see `installer/README.md`).
+
+**Free plan limits:**
+- 512 MB of memory: one lecture at a time (`JOB_WORKERS=1`), and no LibreOffice, so PowerPoint citations have no slide picture.
+- It sleeps after 15 minutes without requests; the next request waits about a minute. Before a demo, open `/health` to wake it.
+- Its disk is wiped on every restart and sleep. With `STORAGE_MIRROR=true` (set in `render.yaml`) the worker keeps a copy of its files (chat index, concept graph, slide images, lecture and job records) in the private Supabase Storage bucket `worker-files` and fetches them back when needed, so chat keeps working after a restart. A lecture that was *being processed* when the worker restarted shows as failed (`internal_error`): upload it again.
+
+Run the same image locally with Docker: `docker build -t sparq-worker worker && docker run -p 8000:8000 --env-file worker/.env sparq-worker`.
