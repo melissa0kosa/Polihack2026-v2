@@ -191,6 +191,71 @@ void main() {
       },
     );
 
+    test('the regular sync fetches missing files only in chosen courses, '
+        'and only those still waiting with no cloud copy (#266)', () async {
+      final chosen = <String>{};
+      final auto = MoodleSyncService(
+        db,
+        accounts,
+        downloadDirectory: () async => dir,
+        random: Random(6),
+        isChosen: (id) async => chosen.contains(id),
+      );
+      await signIn();
+      await auto.syncOnce();
+      final course = await appCourse(2);
+
+      // As on a new device: the rows came through sync, the files are not here.
+      Future<void> notHere(
+        String name, {
+        String? status,
+        bool cloud = false,
+      }) async {
+        final f = await fileNamed(name);
+        File(f.localPath!).deleteSync();
+        if (cloud) {
+          await (db.update(
+            db.sourceFiles,
+          )..where((x) => x.id.equals(f.id))).write(
+            SourceFilesCompanion(
+              storagePath: Value('u/${f.sha256}'),
+              storedAt: Value(DateTime.utc(2026, 12, 5)),
+            ),
+          );
+        }
+        if (status != null) {
+          await (db.update(db.lectures)
+                ..where((l) => l.sourceFileId.equals(f.id)))
+              .write(LecturesCompanion(status: Value(status)));
+        }
+      }
+
+      await notHere('Syllabus.pdf', status: 'ready'); // processed already
+      await notHere('Lecture 1.pdf'); // waiting, nowhere to process from
+      await notHere(
+        'Lecture 1 recording.mp3',
+        cloud: true,
+      ); // the cloud copy will do
+      moodle.downloads.clear();
+
+      await auto.syncOnce();
+      expect(moodle.downloads, isEmpty, reason: 'course not chosen');
+
+      chosen.add(course);
+      final r = await auto.syncOnce();
+      expect(r.error, isNull);
+      expect(moodle.downloads, hasLength(1));
+      expect(
+        File((await fileNamed('Lecture 1.pdf')).localPath!).existsSync(),
+        isTrue,
+      );
+      expect(await lectures(), hasLength(4), reason: 'no new lecture');
+
+      moodle.downloads.clear();
+      await auto.syncOnce();
+      expect(moodle.downloads, isEmpty, reason: 'it is here now');
+    });
+
     test('signed out, or not a Moodle course: courses 0', () async {
       expect((await sync.syncCourse('nope')).courses, 0);
       await signIn();

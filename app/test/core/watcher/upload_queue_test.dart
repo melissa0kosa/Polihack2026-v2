@@ -535,6 +535,137 @@ void main() {
       expect(await b.isChosen('c2'), isTrue);
     });
 
+    test('nothing saved on this device: the inferred courses, not cached; '
+        'the first choice starts from them (#266)', () async {
+      var inUse = {'c1'};
+      final s = ProcessingSelection(
+        directory: () async => dir,
+        inferred: () async => inUse,
+      );
+      addTearDown(s.dispose);
+      expect(await s.load(), {'c1'});
+      inUse = {'c1', 'c2'}; // e.g. another device processed c2's lectures
+      expect(await s.isChosen('c2'), isTrue);
+
+      await s.setChosen('c3', chosen: true);
+      expect(await s.load(), {'c1', 'c2', 'c3'});
+      inUse = {};
+      expect(await s.load(), {'c1', 'c2', 'c3'}, reason: 'saved now');
+
+      final again = ProcessingSelection(
+        directory: () async => dir,
+        inferred: () async => {'c9'},
+      );
+      addTearDown(again.dispose);
+      expect(await again.load(), {'c1', 'c2', 'c3'});
+    });
+
+    test(
+      'a saved empty choice is not overridden by the inferred one',
+      () async {
+        final a = ProcessingSelection(directory: () async => dir);
+        addTearDown(a.dispose);
+        await a.setChosen('c1', chosen: true);
+        await a.setChosen('c1', chosen: false);
+        final b = ProcessingSelection(
+          directory: () async => dir,
+          inferred: () async => {'c1'},
+        );
+        addTearDown(b.dispose);
+        expect(await b.load(), isEmpty);
+      },
+    );
+
+    test('inferring fails: nothing chosen, no crash', () async {
+      final s = ProcessingSelection(
+        directory: () async => dir,
+        inferred: () async => throw StateError('db closed'),
+      );
+      addTearDown(s.dispose);
+      expect(await s.load(), isEmpty);
+    });
+
+    test(
+      'coursesInUse: Moodle courses with a processed lecture or a plan',
+      () async {
+        Future<void> course(
+          String id, {
+          String source = 'moodle',
+          bool deleted = false,
+        }) => db
+            .into(db.courses)
+            .insert(
+              CoursesCompanion.insert(
+                id: id,
+                name: id,
+                source: source,
+                deletedAt: Value(deleted ? DateTime.utc(2026) : null),
+              ),
+            );
+        Future<void> lectureIn(
+          String id,
+          String courseId,
+          String status,
+        ) async {
+          await db
+              .into(db.sourceFiles)
+              .insert(
+                SourceFilesCompanion.insert(
+                  id: 'sf-$id',
+                  courseId: courseId,
+                  origin: 'moodle',
+                  fileName: '$id.pdf',
+                  mimeType: 'application/pdf',
+                  sizeBytes: 1,
+                  sha256: id,
+                  fileModifiedAt: DateTime.utc(2026),
+                ),
+              );
+          await db
+              .into(db.lectures)
+              .insert(
+                LecturesCompanion.insert(
+                  id: id,
+                  courseId: courseId,
+                  sourceFileId: 'sf-$id',
+                  title: id,
+                  outputLanguage: 'en',
+                  status: Value(status),
+                ),
+              );
+        }
+
+        await course('processed');
+        await lectureIn('p1', 'processed', 'pending');
+        await lectureIn('p2', 'processed', 'ready');
+        await course('failed');
+        await lectureIn('f1', 'failed', 'failed');
+        await course('waiting');
+        await lectureIn('w1', 'waiting', 'pending');
+        await course('planned');
+        await lectureIn('x1', 'planned', 'pending');
+        await db
+            .into(db.studyPlans)
+            .insert(
+              StudyPlansCompanion.insert(
+                id: 'plan',
+                courseId: 'planned',
+                hoursPerDay: '{}',
+                startDate: '2026-12-01',
+                fits: true,
+                requiredHoursPerDay: 1,
+                generatedAt: DateTime.utc(2026),
+              ),
+            );
+        await course('folder', source: 'folder');
+        await lectureIn('d1', 'folder', 'ready');
+        await course('gone', deleted: true);
+        await lectureIn('g1', 'gone', 'ready');
+
+        expect(await coursesInUse(db), {'processed', 'failed', 'planned'});
+      },
+    );
+
     test('a corrupt file means nothing chosen', () async {
       File('${dir.path}${Platform.pathSeparator}processing_courses.json')
           .writeAsStringSync('nope');
