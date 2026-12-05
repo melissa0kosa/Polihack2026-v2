@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../planner/activity.dart';
 import '../planner/planner.dart';
+import '../planner/shared_days.dart';
 import 'database.dart';
 import 'study_preferences_repository.dart';
 import 'repositories/drift_notes_repository.dart' show decodeJsonObject;
@@ -351,6 +352,12 @@ class StudyPlanRepository {
             ..limit(1))
           .getSingleOrNull();
 
+  /// Generates and stores a plan together with the live plans it overlaps (contracts §2.11
+  /// "Plans that overlap", v10): every plan is first generated alone to know its work, then
+  /// [shareDays] splits the dates two or more plans share, and the plan is stored with its
+  /// share. Other plans are stored again when they share a date with it now, or had an
+  /// `exam_clash` with its course before (they may get their time back). The same synced data
+  /// gives the same plans on every device.
   Future<void> _generateAndStore({
     required String courseId,
     required String planId,
@@ -360,6 +367,136 @@ class StudyPlanRepository {
     required WeeklyHours hoursPerDay,
     required CalendarDate today,
     ({Map<String, double> weights, String text})? advice,
+  }) async {
+    final target = _PlanArgs(
+      courseId: courseId,
+      planId: planId,
+      goal: goal == PlanGoal.exam && examDate == null ? PlanGoal.keepUp : goal,
+      examDate: examDate,
+      targetDate: targetDate,
+      hoursPerDay: hoursPerDay,
+      advice: advice,
+    );
+    final rows = await (_db.select(
+      _db.studyPlans,
+    )..where((p) => p.deletedAt.isNull() & p.id.equals(planId).not())).get();
+    final others = [
+      for (final row in rows)
+        if (_argsOf(row, today) case final args?) (row: row, args: args),
+    ];
+    if (others.isEmpty) {
+      await _storeArgs(target, today);
+      return;
+    }
+
+    final all = [target, for (final o in others) o.args];
+    final names = {
+      for (final c in await (_db.select(
+        _db.courses,
+      )..where((c) => c.id.isIn([for (final a in all) a.courseId]))).get())
+        c.id: c.name,
+    };
+    final shared = <SharedPlan>[];
+    for (final a in all) {
+      final alone = await _storeArgs(a, today, dryRun: true);
+      shared.add(
+        SharedPlan(
+          planId: a.planId,
+          courseId: a.courseId,
+          courseName: names[a.courseId] ?? '',
+          windowEnd: a.windowEnd(today),
+          hasEndDate: a.hasEndDate,
+          examDate: a.goal == PlanGoal.exam ? a.examDate : null,
+          hours: alone.hours,
+          neededMinutes: alone.generated.neededMinutes,
+        ),
+      );
+    }
+    final prefs = await _preferences.load();
+    final split = shareDays(
+      today: today,
+      plans: shared,
+      breakDates: prefs.breakDates,
+      sessionMinutes: prefs.sessionMinutes,
+    );
+
+    await _storeArgs(
+      target,
+      today,
+      dayMinutes: split.minutes[planId] ?? const {},
+      clashes: split.clashes[planId] ?? const [],
+    );
+    final targetDates = (split.minutes[planId] ?? const {}).keys.toSet();
+    for (final o in others) {
+      final mine = split.minutes[o.row.id] ?? const {};
+      final sharesNow = mine.keys.any(targetDates.contains);
+      final clashedBefore = _adjustments(
+        o.row.adjustments,
+      ).any((a) => a.code == 'exam_clash' && a.fields['course_id'] == courseId);
+      if (!sharesNow && !clashedBefore) continue;
+      await _storeArgs(
+        o.args,
+        today,
+        dayMinutes: mine,
+        clashes: split.clashes[o.row.id] ?? const [],
+      );
+    }
+  }
+
+  /// What [regenerate] would regenerate for [row]; null when its exam or target date has
+  /// passed (such plans are left as they are).
+  _PlanArgs? _argsOf(StudyPlanRow row, CalendarDate today) {
+    final goal = _goalOf(row);
+    final exam = _dateOrNull(row.examDate);
+    final target = _dateOrNull(row.targetDate);
+    if (goal == PlanGoal.exam && exam != null && exam.compareTo(today) <= 0) {
+      return null;
+    }
+    if (target != null && target.compareTo(today) < 0) return null;
+    return _PlanArgs(
+      courseId: row.courseId,
+      planId: row.id,
+      goal: goal == PlanGoal.exam && exam == null ? PlanGoal.keepUp : goal,
+      examDate: goal == PlanGoal.exam ? exam : null,
+      targetDate: target,
+      hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(row.hoursPerDay)),
+    );
+  }
+
+  Future<({GeneratedPlan generated, WeeklyHours hours})> _storeArgs(
+    _PlanArgs a,
+    CalendarDate today, {
+    Map<CalendarDate, int> dayMinutes = const {},
+    List<PlanAdjustment> clashes = const [],
+    bool dryRun = false,
+  }) => _store(
+    courseId: a.courseId,
+    planId: a.planId,
+    goal: a.goal,
+    examDate: a.examDate,
+    targetDate: a.targetDate,
+    hoursPerDay: a.hoursPerDay,
+    today: today,
+    advice: a.advice,
+    dayMinutes: dayMinutes,
+    clashes: clashes,
+    dryRun: dryRun,
+  );
+
+  /// Generates one plan and stores it with its tasks. With [dryRun] nothing is written: the
+  /// result says how much work the plan has and its hours, for sharing days (§2.11).
+  Future<({GeneratedPlan generated, WeeklyHours hours})> _store({
+    required String courseId,
+    required String planId,
+    required PlanGoal goal,
+    required CalendarDate? examDate,
+    required CalendarDate? targetDate,
+    required WeeklyHours hoursPerDay,
+    required CalendarDate today,
+    ({Map<String, double> weights, String text})? advice,
+    Map<CalendarDate, int> dayMinutes = const {},
+    List<PlanAdjustment> clashes = const [],
+    bool dryRun = false,
   }) async {
     // An exam plan without a date is planned (and stored) as keep_up, like the planner does.
     if (goal == PlanGoal.exam && examDate == null) goal = PlanGoal.keepUp;
@@ -445,14 +582,17 @@ class StudyPlanRepository {
         taskOrder: prefs.taskOrder,
         mix: prefs.mix,
         breakDates: prefs.breakDates,
+        dayMinutes: dayMinutes,
       ),
     );
+    if (dryRun) return (generated: generated, hours: effective);
 
     final inOrder = _byOrder(lectures);
     final adjustments = [
       for (var w = DateTime.monday; w <= DateTime.sunday; w++)
         if (prefs.isRestDay(w) && hoursPerDay.forWeekday(w) > 0)
           PlanAdjustment.restDay(w),
+      ...clashes,
       for (final MapEntry(key: date, value: minutes)
           in (generated.breakDateMinutes.entries.toList()
             ..sort((a, b) => a.key.compareTo(b.key))))
@@ -561,6 +701,7 @@ class StudyPlanRepository {
         ),
       );
     }
+    return (generated: generated, hours: effective);
   }
 
   /// Pairs each new task (by index in [planned]) with an existing unfinished row it can reuse:
@@ -1013,3 +1154,38 @@ final studyPlanRepositoryProvider = Provider<StudyPlanRepository>(
     preferences: ref.watch(studyPreferencesRepositoryProvider),
   ),
 );
+
+/// One plan to (re)generate: its stored settings, or new ones from [StudyPlanRepository.savePlan].
+class _PlanArgs {
+  const _PlanArgs({
+    required this.courseId,
+    required this.planId,
+    required this.goal,
+    required this.examDate,
+    required this.targetDate,
+    required this.hoursPerDay,
+    this.advice,
+  });
+
+  final String courseId;
+  final String planId;
+  final PlanGoal goal;
+  final CalendarDate? examDate;
+  final CalendarDate? targetDate;
+  final WeeklyHours hoursPerDay;
+  final ({Map<String, double> weights, String text})? advice;
+
+  bool get hasEndDate =>
+      (goal == PlanGoal.exam && examDate != null) || targetDate != null;
+
+  /// The last date the plan is active (§2.11): the day before the exam, the target date, or
+  /// the end of the planner's window.
+  CalendarDate windowEnd(CalendarDate today) => switch (goal) {
+    PlanGoal.exam when examDate != null => examDate!.addDays(-1),
+    PlanGoal.catchUp when targetDate != null => targetDate!,
+    PlanGoal.revise when targetDate != null => targetDate!,
+    PlanGoal.catchUp => today.addDays(openCatchUpDays - 1),
+    PlanGoal.revise => today.addDays(openReviseDays - 1),
+    _ => today.addDays(keepUpDays - 1),
+  };
+}
