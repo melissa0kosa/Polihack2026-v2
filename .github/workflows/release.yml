@@ -39,9 +39,20 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
           WORKER_URL: ${{ vars.WORKER_URL }}
+        # Values pasted into GitHub often carry a space or line break; the app cannot parse
+        # " https://..." and closes before showing its window. Trim them here and pass the
+        # cleaned values to the build through GITHUB_ENV.
         run: |
           for v in SUPABASE_URL SUPABASE_ANON_KEY WORKER_URL; do
-            [ -n "${!v}" ] || { echo "Repository variable $v is not set (see installer/README.md)" >&2; exit 1; }
+            value="$(printf '%s' "${!v}" | tr -d '[:space:]')"
+            [ -n "$value" ] || { echo "Repository variable $v is not set (see installer/README.md)" >&2; exit 1; }
+            case "$v" in
+              *_URL)
+                value="${value%/}"
+                [[ "$value" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]                   || { echo "Repository variable $v must be an address like https://example.com, nothing else" >&2; exit 1; }
+                ;;
+            esac
+            echo "$v=$value" >> "$GITHUB_ENV"
           done
 
       - uses: subosito/flutter-action@v2
@@ -51,10 +62,7 @@ jobs:
 
       - name: Build the app
         working-directory: app
-        env:
-          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-          WORKER_URL: ${{ vars.WORKER_URL }}
+        # SUPABASE_URL, SUPABASE_ANON_KEY and WORKER_URL come trimmed from the check above.
         run: |
           flutter pub get
           flutter build windows --release \
