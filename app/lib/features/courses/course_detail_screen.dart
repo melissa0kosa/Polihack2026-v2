@@ -173,7 +173,8 @@ class CourseDetailScreen extends ConsumerWidget {
               const Icon(Icons.quiz_outlined),
               '$coursePath/quiz',
             ),
-          if (anyReady && chatEnabled)
+          // Always offered: the chat says when there is nothing to ask yet.
+          if (chatEnabled)
             action(
               'Ask about this course',
               const Icon(Icons.forum_outlined),
