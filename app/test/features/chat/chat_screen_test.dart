@@ -10,6 +10,7 @@ import 'package:study_app/core/models/chat.dart';
 import 'package:study_app/core/models/course.dart';
 import 'package:study_app/core/models/lecture.dart';
 import 'package:study_app/core/worker_client/worker_models.dart';
+import 'package:study_app/features/chat/chat_feature.dart';
 import 'package:study_app/features/chat/chat_screen.dart';
 import 'package:study_app/features/chat/data/chat_history.dart';
 import 'package:study_app/features/chat/data/chat_providers.dart';
@@ -298,6 +299,7 @@ void main() {
     );
   });
 
+  // The buttons only exist in builds with --dart-define=CHAT=true (#134).
   testWidgets('Ask buttons on the course and lecture pages', (tester) async {
     await pumpAt(tester, '/courses/c');
     await tester.tap(find.text('Ask'));
@@ -307,7 +309,7 @@ void main() {
       tester.widget<ChatScreen>(find.byType(ChatScreen)).lectureId,
       isNull,
     );
-  });
+  }, skip: !chatEnabled);
 
   testWidgets('small window has no overflow', (tester) async {
     chat.replies.add(reply('A long answer [1]. ' * 30));
