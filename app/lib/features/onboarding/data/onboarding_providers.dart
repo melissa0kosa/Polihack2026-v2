@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config.dart';
 import '../../../core/onboarding/course_finder.dart';
 import '../../../core/onboarding/subject_matcher.dart';
+import '../../../core/watcher/processing_selection.dart';
 import '../../courses/data/courses_providers.dart';
 import '../../sources/data/sources_providers.dart';
 import 'course_setup.dart';
@@ -34,6 +35,7 @@ final courseSetupProvider = Provider<CourseSetup>((ref) {
     finder: (subject) => ref.read(courseFinderProvider).find(subject),
     folders: ref.watch(watchedFoldersServiceProvider),
     // Moodle courses are processed only once chosen (#90).
-    processMoodleCourse: (_) async {},
+    processMoodleCourse: (id) =>
+        ref.read(processingSelectionProvider).setChosen(id, chosen: true),
   );
 });
