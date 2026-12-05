@@ -54,8 +54,12 @@ void main() {
             ..orderBy([(l) => OrderingTerm(expression: l.orderIndex)]))
           .get();
 
-  Future<void> settle() =>
-      Future<void>.delayed(const Duration(milliseconds: 250));
+  /// Lets the system deliver file events, then waits until the watcher has imported
+  /// everything (#123: a fixed sleep was too short on a busy machine).
+  Future<void> settle() async {
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    await watcher.idle;
+  }
 
   group('adding folders', () {
     test(
