@@ -40,12 +40,20 @@ String? workerMimeTypeFor(String fileName) {
 /// How long the app waits for plan advice (contracts §3.3: the worker answers within 20 s).
 const planAdviceTimeout = Duration(seconds: 30);
 
-/// The worker's answer to `POST /v1/plan/advice`: review weights by lecture id and 1–2
-/// sentences of advice.
+/// The worker's answer to `POST /v1/plan/advice`: review weights by lecture id, course
+/// weights by course id (v10, only when other exams overlap) and 1–2 sentences of advice.
 class PlanAdvice {
-  const PlanAdvice({required this.weights, required this.text});
+  const PlanAdvice({
+    required this.weights,
+    required this.text,
+    this.courseWeights = const {},
+  });
 
   final Map<String, double> weights;
+
+  /// `course_weights` (contracts §3.3, v10): multiplies that plan's required rate when
+  /// overlapping plans share a day (§2.11). Empty when the answer has none.
+  final Map<String, double> courseWeights;
   final String text;
 }
 
@@ -315,6 +323,12 @@ class WorkerClient {
           for (final w in weights)
             if (w case {'lecture_id': String id, 'factor': num factor})
               id: factor.toDouble(),
+        },
+        courseWeights: {
+          if (json['course_weights'] case final List<Object?> courseWeights)
+            for (final w in courseWeights)
+              if (w case {'course_id': String id, 'factor': num factor})
+                id: factor.toDouble(),
         },
         text: text,
       );
