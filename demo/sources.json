@@ -1,0 +1,50 @@
+{
+  "output_language": "en",
+  "courses": [
+    {
+      "key": "ads",
+      "name": "Algorithms and Data Structures",
+      "code": "ADS-101",
+      "source": "folder",
+      "color": "#3B82F6",
+      "lectures": [
+        {
+          "file": "sources/ads-lecture-07-heaps.pdf",
+          "title": "Lecture 7 - Heaps.pdf",
+          "order_index": 6,
+          "source_language": "en"
+        }
+      ]
+    },
+    {
+      "key": "la",
+      "name": "Linear Algebra",
+      "code": "MATH-120",
+      "source": "moodle",
+      "color": "#10B981",
+      "lectures": [
+        {
+          "file": "sources/la-curs-09-valori-proprii.pptx",
+          "title": "Curs 9 - Valori proprii.pptx",
+          "order_index": 8,
+          "source_language": "ro"
+        }
+      ]
+    },
+    {
+      "key": "os",
+      "name": "Operating Systems",
+      "code": "OS-210",
+      "source": "folder",
+      "color": "#F59E0B",
+      "lectures": [
+        {
+          "file": "sources/os-lecture-05-deadlocks.mp3",
+          "title": "Lecture 5 - Deadlocks (recording).mp3",
+          "order_index": 4,
+          "source_language": "en"
+        }
+      ]
+    }
+  ]
+}

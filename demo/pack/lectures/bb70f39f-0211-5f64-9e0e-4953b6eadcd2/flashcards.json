@@ -1,0 +1,239 @@
+{
+  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+  "flashcards": [
+    {
+      "id": "11be7420-a48a-42fe-8db2-988046dbbffa",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "What is the definition of an eigenvalue of a square matrix A?",
+      "back": "An eigenvalue is a scalar λ such that A·v = λ·v for some non-zero vector v.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "λ este valoare proprie dacă există v ≠ 0 cu A·v = λ·v"
+        }
+      ]
+    },
+    {
+      "id": "a5486fa2-076c-4e0e-a9d6-3311d9bac5a1",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "Can the zero vector be an eigenvector of a matrix? Why or why not?",
+      "back": "No, by definition an eigenvector must be non-zero (v ≠ 0); the zero vector is never an eigenvector.",
+      "concept_id": "k2",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Atenție: vectorul zero nu este niciodată vector propriu. Asta apare des în grilele de examen."
+        }
+      ]
+    },
+    {
+      "id": "0a19bc44-df6e-4e10-92a8-29ab8fb963e7",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "Geometrically, what effect does an eigenvalue λ < 0 have on an eigenvector v?",
+      "back": "When λ < 0, the transformed vector A·v reverses its direction relative to v.",
+      "concept_id": "k1",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 3,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "λ < 0: își schimbă sensul"
+        }
+      ]
+    },
+    {
+      "id": "6ed4cd33-411e-4153-9d3b-1a7445e85fb0",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "How do eigenvalues in the ranges λ > 1 and 0 < λ < 1 affect an eigenvector geometrically?",
+      "back": "If λ > 1, the eigenvector elongates (stretches), while if 0 < λ < 1, the eigenvector shortens (compresses).",
+      "concept_id": "k1",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 3,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "λ > 1: vectorul se alungește\n0 < λ < 1: se scurtează"
+        }
+      ]
+    },
+    {
+      "id": "ea24bf6a-69e4-41c8-bc0b-d615defdf641",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "What is the general characteristic polynomial equation used to find eigenvalues of a matrix A?",
+      "back": "The characteristic equation is det(A − λ·I) = 0, whose roots are the eigenvalues.",
+      "concept_id": "k3",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 4,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "det(A − λ·I) = 0\nRădăcinile sunt valorile proprii"
+        }
+      ]
+    },
+    {
+      "id": "52e1d6fb-1081-459c-8bda-578ba1127129",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "What shortcut formula yields the characteristic polynomial for any 2×2 matrix A?",
+      "back": "The equation is λ² − tr(A)·λ + det(A) = 0, where tr(A) is the trace and det(A) is the determinant.",
+      "concept_id": "k3",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 4,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Pentru 2×2: λ² − tr(A)·λ + det(A) = 0"
+        }
+      ]
+    },
+    {
+      "id": "990e44af-f390-46fa-af29-fa07862c28d9",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "How is the sum of the eigenvalues of a matrix related to the matrix itself?",
+      "back": "The sum of all eigenvalues equals the trace of the matrix: Σ λᵢ = tr(A).",
+      "concept_id": null,
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Σ λᵢ = tr(A)"
+        }
+      ]
+    },
+    {
+      "id": "342a2abe-2a57-4ea4-9d83-6083b69c9b80",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "How is the product of the eigenvalues of a matrix related to the matrix itself?",
+      "back": "The product of all eigenvalues equals the determinant of the matrix: Π λᵢ = det(A).",
+      "concept_id": null,
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Π λᵢ = det(A)"
+        }
+      ]
+    },
+    {
+      "id": "f8ecb559-934e-41b6-b4a1-2f5860e114c2",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "How does the invertibility of a matrix relate to its eigenvalues?",
+      "back": "Matrix A is invertible if and only if 0 is not an eigenvalue of A.",
+      "concept_id": null,
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A inversabilă ⇔ 0 nu este valoare proprie"
+        }
+      ]
+    },
+    {
+      "id": "4d02e001-dcc2-4d35-91b1-0b72c93c3f99",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "What special property do symmetric matrices possess regarding their eigenvalues?",
+      "back": "Symmetric matrices always have real eigenvalues.",
+      "concept_id": null,
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Matricele simetrice au valori proprii reale"
+        }
+      ]
+    },
+    {
+      "id": "61cc12d2-2527-433c-b175-af4e92f592fb",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "Under what condition can an n×n matrix A be diagonalized into A = P·D·P⁻¹?",
+      "back": "Matrix A is diagonalizable if and only if there exist n linearly independent eigenvectors.",
+      "concept_id": "k4",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Posibilă dacă există n vectori proprii liniar independenți"
+        }
+      ]
+    },
+    {
+      "id": "0c5d9c35-6553-4e4d-a9fe-8414e9a505a9",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "How does diagonalization simplify computing the matrix power A^k?",
+      "back": "If A = P·D·P⁻¹, then A^k = P·D^k·P⁻¹, where D^k is computed simply by raising each diagonal eigenvalue to the power k.",
+      "concept_id": "k4",
+      "bloom_level": "apply",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Diagonalizarea face calculul puterilor A la k foarte simplu: A^k = P·D^k·P⁻¹."
+        }
+      ]
+    },
+    {
+      "id": "c381bae9-689c-42e1-b81f-ac1c1bfd737a",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "front": "Calculate the eigenvalues of the matrix A = [[2, 1], [1, 2]].",
+      "back": "The trace is 4 and determinant is 3, leading to λ² − 4λ + 3 = 0, which factors to give eigenvalues λ₁ = 1 and λ₂ = 3.",
+      "concept_id": "k3",
+      "bloom_level": "apply",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "tr(A) = 4, det(A) = 3\nλ² − 4λ + 3 = 0 ⇒ λ₁ = 1, λ₂ = 3"
+        }
+      ]
+    }
+  ]
+}

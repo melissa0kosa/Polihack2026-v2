@@ -1,0 +1,470 @@
+{
+  "lecture": {
+    "id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+    "suggested_title": "Heaps and Priority Queues",
+    "source_language": null,
+    "output_language": "en",
+    "slide_count": 8,
+    "duration_sec": null,
+    "estimated_minutes": 16
+  },
+  "note": {
+    "id": "3e2289de-ccab-45b7-bd06-52a11e684e99",
+    "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+    "language": "en",
+    "content": {
+      "summary": {
+        "text": "This lecture introduces the priority queue abstract data type and its efficient implementation using a binary heap. It covers the structural and ordering properties of binary heaps, along with their pointer-free array representation. Step-by-step algorithms and runtime complexities are presented for insertion, extraction of the minimum, heap construction, and heapsort.",
+        "citations": [
+          {
+            "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+            "slide": 2,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "Priority queue (ADT)"
+          },
+          {
+            "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+            "slide": 4,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "Binary heap - A complete binary tree"
+          },
+          {
+            "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+            "slide": 8,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "Building a heap and heapsort"
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "s1",
+          "heading": "Priority Queue ADT",
+          "bullets": [
+            {
+              "id": "s1b1",
+              "text": "A priority queue supports three primary operations: `insert(x)` to add an element, `extract_min()` to remove and return the smallest element, and `peek()` to inspect the smallest element without removing it.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 2,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "- insert(x): add an element\n- extract_min(): remove and return the smallest element\n- peek(): look at the smallest element without removing it"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s1b2",
+              "text": "Priority queues are used in real-world applications including Dijkstra's algorithm, event simulation, and task schedulers.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 2,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Used in: Dijkstra's algorithm, event simulation, task schedulers"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "heading": "Binary Heap Properties and Array Representation",
+          "bullets": [
+            {
+              "id": "s2b1",
+              "text": "A binary heap is a complete binary tree where every level is full except possibly the last level, which must be filled from left to right.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 4,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "A complete binary tree: every level is full except possibly the last, which is filled from left to right"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s2b2",
+              "text": "Under the min-heap property, every parent is less than or equal to its children, ensuring the minimum element is always at the root.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 4,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Min-heap property: every parent is <= its children\n- So the minimum is always at the root"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s2b3",
+              "text": "The tree can be stored level by level in a 0-based array where index `i` has children at `2i+1` and `2i+2`, and its parent at `(i-1) // 2`.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 5,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Store the tree level by level in an array (0-based):\n- children of i: 2i+1 and 2i+2\n- parent of i: (i-1) // 2"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s2b4",
+              "text": "Using an array avoids pointers entirely and provides very cache-friendly performance.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 5,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "No pointers needed; very cache-friendly."
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "heading": "Heap Operations: Insert and Extract-Min",
+          "bullets": [
+            {
+              "id": "s3b1",
+              "text": "To insert an element `x`, append it to the end of the array at the next free leaf and sift it up by swapping with its parent while `x < parent`.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "1. Put x at the end of the array (next free leaf)\n2. Sift up: while x < parent, swap x with its parent"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b2",
+              "text": "Insertion costs O(log n) time because the height of the tree is `floor(log2 n)`.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Cost: O(log n), because the tree height is floor(log2 n)"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b3",
+              "text": "To extract the minimum, save the root element, move the last element to the root, and sift down by swapping with the smaller child as long as it is larger than that child.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 7,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "1. Save the root (the minimum)\n2. Move the last element to the root\n3. Sift down: swap with the smaller child while larger than it"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b4",
+              "text": "`extract_min()` runs in O(log n) time.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 7,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Cost: O(log n)"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "heading": "Heap Construction and Heapsort",
+          "bullets": [
+            {
+              "id": "s4b1",
+              "text": "`build_heap` constructs a heap by sifting down every non-leaf node from the bottom up in O(n) time, rather than O(n log n).",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 8,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "build_heap: sift down every non-leaf from the bottom up: O(n), not O(n log n)"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s4b2",
+              "text": "Heapsort works by building a heap and then performing `extract_min` n times, achieving an O(n log n) running time.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 8,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Heapsort: build a heap, then extract_min n times: O(n log n)"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s4b3",
+              "text": "Heapsort operates in place, but it is not a stable sorting algorithm.",
+              "citations": [
+                {
+                  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+                  "slide": 8,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "in place, not stable"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        }
+      ],
+      "key_concepts": [
+        {
+          "id": "k1",
+          "term": "Priority Queue",
+          "explanation": "An abstract data type supporting insertion, extraction of the minimum element, and peeking at the minimum element.",
+          "example": "Used in Dijkstra's algorithm, event simulation, and task schedulers.",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Priority queue (ADT)\n- insert(x): add an element\n- extract_min(): remove and return the smallest element\n- peek(): look at the smallest element without removing it"
+            }
+          ]
+        },
+        {
+          "id": "k2",
+          "term": "Complete Binary Tree",
+          "explanation": "A binary tree where all levels are fully populated except possibly the last level, which fills consecutively from left to right.",
+          "example": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "A complete binary tree: every level is full except possibly the last, which is filled from left to right"
+            }
+          ]
+        },
+        {
+          "id": "k3",
+          "term": "Min-Heap Property",
+          "explanation": "The structural ordering condition where every parent node has a value less than or equal to the values of its child nodes, placing the smallest element at the root.",
+          "example": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Min-heap property: every parent is <= its children\n- So the minimum is always at the root"
+            }
+          ]
+        },
+        {
+          "id": "k4",
+          "term": "Sift Up",
+          "explanation": "The restoration procedure used during insertion where a newly added leaf element is repeatedly swapped with its parent as long as its key is smaller than the parent's key.",
+          "example": "while x < parent, swap x with its parent",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 6,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "2. Sift up: while x < parent, swap x with its parent"
+            }
+          ]
+        },
+        {
+          "id": "k5",
+          "term": "Sift Down",
+          "explanation": "The restoration procedure used during `extract_min` and `build_heap` where an element placed at a node is swapped with its smaller child as long as it is larger than that child.",
+          "example": "swap with the smaller child while larger than it",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 7,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "3. Sift down: swap with the smaller child while larger than it"
+            }
+          ]
+        },
+        {
+          "id": "k6",
+          "term": "Heapsort",
+          "explanation": "A comparison-based sorting algorithm that constructs a heap and then repeatedly calls `extract_min` n times to produce sorted output.",
+          "example": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Heapsort: build a heap, then extract_min n times: O(n log n), in place, not stable"
+            }
+          ]
+        }
+      ],
+      "glossary": [
+        {
+          "term": "Priority Queue",
+          "definition": "An abstract data type (ADT) providing operations to insert elements and access or remove the minimum element.",
+          "original_term": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Priority queue (ADT)"
+            }
+          ]
+        },
+        {
+          "term": "Binary Heap",
+          "definition": "A complete binary tree satisfying the heap property, commonly represented as an array without pointers.",
+          "original_term": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Binary heap\n- A complete binary tree: every level is full except possibly the last, which is filled from left to right"
+            }
+          ]
+        },
+        {
+          "term": "build_heap",
+          "definition": "An algorithm that converts an arbitrary array into a valid heap in O(n) time by sifting down every non-leaf node from the bottom up.",
+          "original_term": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "build_heap: sift down every non-leaf from the bottom up: O(n), not O(n log n)"
+            }
+          ]
+        },
+        {
+          "term": "In place",
+          "definition": "An algorithm property indicating that sorting is performed using the existing storage of the array without requiring significant extra memory.",
+          "original_term": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "in place, not stable"
+            }
+          ]
+        },
+        {
+          "term": "Stable",
+          "definition": "A sorting property that preserves the relative order of records with equal keys; heapsort is noted as not stable.",
+          "original_term": null,
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "in place, not stable"
+            }
+          ]
+        }
+      ],
+      "exam_topics": [
+        {
+          "id": "e1",
+          "topic": "Complexity and Explanation of build_heap Running in O(n)",
+          "why": "The slides explicitly give an 'Exam tip' instructing students to be able to explain why `build_heap` runs in O(n) rather than O(n log n).",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Exam tip: be able to explain why build_heap is O(n)."
+            }
+          ]
+        },
+        {
+          "id": "e2",
+          "topic": "Array Index Arithmetic for Binary Trees",
+          "why": "The formulas for finding child nodes (`2i+1`, `2i+2`) and parent nodes (`(i-1) // 2`) in a 0-based array are fundamental for implementing binary heaps without pointers.",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 5,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Store the tree level by level in an array (0-based):\n- children of i: 2i+1 and 2i+2\n- parent of i: (i-1) // 2"
+            }
+          ]
+        },
+        {
+          "id": "e3",
+          "topic": "Step-by-Step Mechanics of insert(x) and extract_min()",
+          "why": "The algorithms detail precise multi-step procedures (sift up and sift down) along with their logarithmic runtime costs derived from tree height.",
+          "citations": [
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 6,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "insert(x)\n1. Put x at the end of the array (next free leaf)\n2. Sift up: while x < parent, swap x with its parent\nCost: O(log n)"
+            },
+            {
+              "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+              "slide": 7,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "extract_min()\n1. Save the root (the minimum)\n2. Move the last element to the root\n3. Sift down: swap with the smaller child while larger than it\nCost: O(log n)"
+            }
+          ]
+        }
+      ]
+    },
+    "verified": true,
+    "model": "gemini-3.8-flash",
+    "generated_at": "2026-12-05T03:53:02.097130Z"
+  }
+}

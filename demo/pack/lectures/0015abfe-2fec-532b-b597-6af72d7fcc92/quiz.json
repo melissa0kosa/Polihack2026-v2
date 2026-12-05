@@ -1,0 +1,363 @@
+{
+  "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+  "questions": [
+    {
+      "id": "0def85c6-4f80-4dba-9569-cb44c9b68741",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "Which of the following scenarios precisely describes a deadlock?",
+      "options": [
+        {
+          "id": "a",
+          "text": "All processes in a set are blocked because each is waiting for a resource held by another process in the set."
+        },
+        {
+          "id": "b",
+          "text": "A single high-priority process monopolizes CPU execution and prevents lower-priority tasks from progressing."
+        },
+        {
+          "id": "c",
+          "text": "A process enters an infinite loop while waiting for an external input/output operation to complete."
+        },
+        {
+          "id": "d",
+          "text": "The operating system forcefully terminates all running processes due to an unexpected memory exhaustion error."
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "According to the lecture, a deadlock is a situation where a set of processes are all blocked, with each one waiting for a resource held by another process in that set, meaning none can ever continue. Starvation, infinite loops, and memory aborts do not match this definition.",
+      "topic": "Deadlock Basics",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 0.0,
+          "end_sec": 18.3,
+          "quote": "A deadlock is a situation where a set of processes are all blocked, and each one is waiting for a resource held by another process in the set. None of them can ever continue."
+        }
+      ]
+    },
+    {
+      "id": "8a9f8ca3-99ae-4460-a3fc-6d62831f9018",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "Which set contains the four necessary conditions required for a deadlock to occur simultaneously?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mutual exclusion, hold and wait, no preemption, and circular wait."
+        },
+        {
+          "id": "b",
+          "text": "Mutual exclusion, hold and wait, dynamic preemption, and safe states."
+        },
+        {
+          "id": "c",
+          "text": "Hold and wait, process starvation, no preemption, and safe execution."
+        },
+        {
+          "id": "d",
+          "text": "Mutual exclusion, preemption, resource ranking, and circular wait."
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "The four necessary conditions named in the lecture are mutual exclusion, hold and wait, no preemption, and circular wait. Preemption or safe states are not conditions that cause deadlock; rather, lack of preemption is required.",
+      "topic": "Necessary Conditions",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 19.24,
+          "end_sec": 50.6,
+          "quote": "There are four necessary conditions that must all hold at the same time for a deadlock to happen. First, mutual exclusion... Second, hold and wait... Third, no preemption... Fourth, circular wait"
+        }
+      ]
+    },
+    {
+      "id": "0f14db1d-e6fd-4c5a-920c-661dcadc8a7a",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "If an operating system numbers every resource from 1 to N and requires all processes to request resources in strictly increasing numerical order, which deadlock condition is being eliminated?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Circular wait"
+        },
+        {
+          "id": "b",
+          "text": "Mutual exclusion"
+        },
+        {
+          "id": "c",
+          "text": "Hold and wait"
+        },
+        {
+          "id": "d",
+          "text": "No preemption"
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "The lecture explains that to break circular wait, resources can be given numbers and processes must request them in increasing order; this ordering ensures a cycle can never form. It does not remove mutual exclusion, allow preemption, or stop processes from holding while waiting.",
+      "topic": "Deadlock Prevention",
+      "concept_id": "k2",
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 58.559998,
+          "end_sec": 71.0,
+          "quote": "For example to break circular weight we give every resource a number and processes must always request resources in increasing order Then a cycle can never form"
+        }
+      ]
+    },
+    {
+      "id": "4569ca72-f90f-45e2-883a-c6a2d5b010cd",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "What is the primary conceptual difference between deadlock prevention and deadlock avoidance?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Prevention dynamically tracks resource allocations using algorithms, while avoidance eliminates conditions by force at compile time."
+        },
+        {
+          "id": "b",
+          "text": "Prevention requires continuous tracking with a wait-for-graph, while avoidance assigns strict numerical ordering to every resource."
+        },
+        {
+          "id": "c",
+          "text": "Prevention permits deadlocks and resolves them via rollbacks, while avoidance completely ignores deadlocks in user-space programs."
+        },
+        {
+          "id": "d",
+          "text": "Prevention structurally breaks one of the four necessary conditions, while avoidance dynamically evaluates requests to keep the system in a safe state."
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "Prevention works by making deadlock impossible through breaking at least one of the four necessary conditions. Avoidance, in contrast, checks every request dynamically before granting it to ensure the system remains in a safe state. Tracking via a wait-for-graph is detection, not avoidance or prevention.",
+      "topic": "Prevention vs Avoidance",
+      "concept_id": "k3",
+      "bloom_level": "analyze",
+      "difficulty": "hard",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 50.559998,
+          "end_sec": 58.6,
+          "quote": "If you break any one of these four conditions, deadlock becomes impossible. That is the idea behind deadlock prevention."
+        },
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 74.443535,
+          "end_sec": 81.8,
+          "quote": "Here the operating system checks every request before granting it, and only grants it if the system stays in a safe state."
+        }
+      ]
+    },
+    {
+      "id": "10e111c0-6526-45e3-a140-b7bb38195eb5",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "Under a deadlock avoidance scheme using the Banker's Algorithm, when will the operating system grant a process's resource request?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only after killing or rolling back another active process in the wait-for-graph."
+        },
+        {
+          "id": "b",
+          "text": "Whenever the requested resource is free, regardless of resulting system states."
+        },
+        {
+          "id": "c",
+          "text": "Only if granting the request guarantees the system remains in a safe state."
+        },
+        {
+          "id": "d",
+          "text": "Only if the requested resource currently has no numerical identifier assigned to it."
+        }
+      ],
+      "correct_option_id": "c",
+      "explanation": "In deadlock avoidance, the OS checks every request before granting it and only grants it if the system stays in a safe state. Granting resources whenever they are free is unconstrained allocation, and killing processes belongs to detection and recovery.",
+      "topic": "Deadlock Avoidance",
+      "concept_id": "k3",
+      "bloom_level": "understand",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 74.443535,
+          "end_sec": 86.3,
+          "quote": "Here the operating system checks every request before granting it, and only grants it if the system stays in a safe state. The classic algorithm for this is the Banker's Algorithm by Dijkstra."
+        }
+      ]
+    },
+    {
+      "id": "9a6f72a3-dcbf-49fc-ac98-c23cf2e5bb4a",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "A resource allocation analysis indicates that an operating system is currently in an 'unsafe state.' What does this state signify?",
+      "options": [
+        {
+          "id": "a",
+          "text": "At least one process has violated the strict increasing order of resource requests."
+        },
+        {
+          "id": "b",
+          "text": "A deadlock has not necessarily occurred yet, but there is a possibility that one could happen."
+        },
+        {
+          "id": "c",
+          "text": "The system has successfully guaranteed an order in which all processes can finish."
+        },
+        {
+          "id": "d",
+          "text": "A deadlock is actively present and has halted all running processes in the system."
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "As stated in the lecture, an unsafe state does not mean a deadlock has already happened; it only means that a deadlock could happen. If all processes can finish in some order, the state is safe, not unsafe.",
+      "topic": "Safe and Unsafe States",
+      "concept_id": "k5",
+      "bloom_level": "analyze",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 92.483536,
+          "end_sec": 97.0,
+          "quote": "An unsafe state does not mean a deadlock has happened, only that one could happen."
+        }
+      ]
+    },
+    {
+      "id": "a810fdf5-f47b-43a0-864d-b05bfa6c15c0",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "How does a system implementing 'detection and recovery' handle deadlocks when they occur?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It detects cycles using a wait-for-graph and recovers by killing or rolling back a process."
+        },
+        {
+          "id": "b",
+          "text": "It evaluates every request beforehand using the Banker's Algorithm to reject unsafe states."
+        },
+        {
+          "id": "c",
+          "text": "It relies on the ostrich approach to ignore deadlocked threads within user-space programs."
+        },
+        {
+          "id": "d",
+          "text": "It prevents deadlocks by requiring resources to be requested in increasing numerical order."
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "Detection and recovery lets deadlocks happen, detects them with a wait-for-graph, and then recovers by killing a process or rolling it back. Increasing numerical order is prevention, while the Banker's Algorithm is avoidance.",
+      "topic": "Detection and Recovery",
+      "concept_id": null,
+      "bloom_level": "understand",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 97.94353,
+          "end_sec": 107.7,
+          "quote": "Finally, some systems use detection and recovery, they let deadlocks happen, detect them with a wait-for-graph, and then kill a process or roll it back."
+        }
+      ]
+    },
+    {
+      "id": "d361b7a5-3a10-493d-a894-599ae17cf02a",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "How do widely used consumer operating systems like Linux and Windows typically handle deadlocks arising in user programs?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They mostly ignore them, relying on what is often called the ostrich algorithm."
+        },
+        {
+          "id": "b",
+          "text": "They enforce strict numerical ordering across all user-space application memory allocations."
+        },
+        {
+          "id": "c",
+          "text": "They maintain real-time wait-for-graphs to immediately roll back any blocked thread."
+        },
+        {
+          "id": "d",
+          "text": "They run Dijkstra's Banker's Algorithm continuously on all incoming thread requests."
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "The lecture points out that many real operating systems, including Linux and Windows, mostly ignore deadlocks in user programs, a strategy referred to as the ostrich algorithm.",
+      "topic": "Ostrich Algorithm",
+      "concept_id": "k6",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 108.123535,
+          "end_sec": 119.9,
+          "quote": "And many real operating systems, including Linux and Windows, mostly ignore deadlocks in user programs. This is sometimes called the ostrich algorithm."
+        }
+      ]
+    },
+    {
+      "id": "a411b719-9294-4fc3-92d1-07883915d947",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "question": "Suppose Process P1 holds Resource R1 and is waiting for Resource R2, while Process P2 holds Resource R2 and is waiting for Resource R1. If an administrator forcefully revokes R2 from P2 and assigns it to P1, which deadlock condition has been violated to resolve the stall?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Circular wait"
+        },
+        {
+          "id": "b",
+          "text": "Mutual exclusion"
+        },
+        {
+          "id": "c",
+          "text": "Hold and wait"
+        },
+        {
+          "id": "d",
+          "text": "No preemption"
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "The condition 'no preemption' requires that resources cannot be taken away by force. Forcibly revoking a held resource directly violates the no-preemption condition. Although the cycle is broken as a consequence, the direct condition violated by taking a resource away by force is preemption.",
+      "topic": "Necessary Conditions",
+      "concept_id": "k1",
+      "bloom_level": "apply",
+      "difficulty": "hard",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 38.6,
+          "end_sec": 44.0,
+          "quote": "Third, no preemption, resources cannot be taken away from a process by force."
+        }
+      ]
+    }
+  ]
+}

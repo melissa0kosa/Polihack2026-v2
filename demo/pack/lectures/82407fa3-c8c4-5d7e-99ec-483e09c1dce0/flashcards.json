@@ -1,0 +1,239 @@
+{
+  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+  "flashcards": [
+    {
+      "id": "9bb1e0b9-3462-4058-8ea6-60d2b85a9c3d",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "Which three main operations define the Priority Queue abstract data type (ADT)?",
+      "back": "The Priority Queue ADT supports insert(x) to add an element, extract_min() to remove and return the smallest element, and peek() to view the smallest element without removing it.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- insert(x): add an element - extract_min(): remove and return the smallest element - peek(): look at the smallest element without removing it"
+        }
+      ]
+    },
+    {
+      "id": "bbc57331-2741-45aa-bd87-f6720828da12",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "What algorithms or applications commonly utilize a priority queue?",
+      "back": "Priority queues are used in Dijkstra's algorithm, event simulation, and task schedulers.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Used in: Dijkstra's algorithm, event simulation, task schedulers"
+        }
+      ]
+    },
+    {
+      "id": "c6e84b6f-9cbe-481d-8685-2741cb1c8e9a",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "What structural property defines a complete binary tree?",
+      "back": "Every level of the tree is completely full except possibly the last level, which must be filled from left to right.",
+      "concept_id": "k2",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 4,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A complete binary tree: every level is full except possibly the last, which is filled from left to right"
+        }
+      ]
+    },
+    {
+      "id": "3c645bac-fa71-4a89-949c-82ea26e5d845",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "What is the min-heap property and what does it imply about the root?",
+      "back": "The min-heap property requires every parent node to be less than or equal to its children, meaning the minimum element is always stored at the root.",
+      "concept_id": "k3",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 4,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Min-heap property: every parent is <= its children - So the minimum is always at the root"
+        }
+      ]
+    },
+    {
+      "id": "742166ef-7f3a-43e3-9526-0d6423882245",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "How are a node's children and parent located in a 0-based array representation of a binary heap?",
+      "back": "For a node at index i, its children are at indices 2i+1 and 2i+2, and its parent is at index (i-1) // 2.",
+      "concept_id": null,
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- children of i: 2i+1 and 2i+2 - parent of i: (i-1) // 2"
+        }
+      ]
+    },
+    {
+      "id": "6aa9fc0d-b522-4571-8e23-51af35a217e9",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "Why is storing a binary heap in an array advantageous?",
+      "back": "It eliminates the need for pointers and is very cache-friendly.",
+      "concept_id": null,
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "No pointers needed; very cache-friendly."
+        }
+      ]
+    },
+    {
+      "id": "51fbdc7b-1cb8-4ecb-a987-b9248732504d",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "What are the steps performed during an insert(x) operation in a min-heap?",
+      "back": "First, place x at the end of the array (the next free leaf). Then, sift up by swapping x with its parent as long as x is smaller than its parent.",
+      "concept_id": "k4",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "1. Put x at the end of the array (next free leaf) 2. Sift up: while x < parent, swap x with its parent"
+        }
+      ]
+    },
+    {
+      "id": "cb4b4b4c-df4d-494e-bd65-4460a78ad1e6",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "Why does the insert(x) operation have a worst-case time complexity of O(log n)?",
+      "back": "Because sifting up traverses from a leaf toward the root, and the height of a complete binary tree with n nodes is floor(log2 n).",
+      "concept_id": "k4",
+      "bloom_level": "analyze",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Cost: O(log n), because the tree height is floor(log2 n)"
+        }
+      ]
+    },
+    {
+      "id": "318e1335-3924-4762-b850-6f29e17731d2",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "What sequence of steps is carried out during extract_min() in a min-heap?",
+      "back": "Save the root element, move the last array element to the root position, and then sift down by swapping with the smaller child while larger than it.",
+      "concept_id": "k5",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "1. Save the root (the minimum) 2. Move the last element to the root 3. Sift down: swap with the smaller child while larger than it"
+        }
+      ]
+    },
+    {
+      "id": "f88301a7-c0df-487b-bcae-419556fb8643",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "During a sift-down step in a min-heap, which child is chosen for a swap?",
+      "back": "The parent is swapped with the smaller child, provided the parent is larger than that child.",
+      "concept_id": "k5",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Sift down: swap with the smaller child while larger than it"
+        }
+      ]
+    },
+    {
+      "id": "db84360b-b5c7-408a-a948-be5f30d74f30",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "How is build_heap implemented and what is its running time?",
+      "back": "It sifts down every non-leaf node from the bottom up, running in O(n) time rather than O(n log n).",
+      "concept_id": "k5",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 8,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "build_heap: sift down every non-leaf from the bottom up: O(n), not O(n log n)"
+        }
+      ]
+    },
+    {
+      "id": "1ece49d5-9b1a-4754-8e7d-6a3edf81840f",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "How does Heapsort work and what are its key algorithmic properties?",
+      "back": "Heapsort builds a heap and then calls extract_min n times; it runs in O(n log n) time, operates in place, and is not stable.",
+      "concept_id": "k6",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 8,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Heapsort: build a heap, then extract_min n times: O(n log n), in place, not stable"
+        }
+      ]
+    },
+    {
+      "id": "edc6e15b-5f27-4415-bcec-92ebb10ef8c7",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "front": "If a node in a 0-based heap array is at index 3, what are the indices of its children and its parent?",
+      "back": "Its left child is at index 7 (2*3 + 1), its right child is at index 8 (2*3 + 2), and its parent is at index 1 ((3 - 1) // 2).",
+      "concept_id": null,
+      "bloom_level": "apply",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- children of i: 2i+1 and 2i+2 - parent of i: (i-1) // 2"
+        }
+      ]
+    }
+  ]
+}

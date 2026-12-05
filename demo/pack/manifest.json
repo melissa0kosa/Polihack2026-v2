@@ -1,0 +1,95 @@
+{
+  "pack_version": 1,
+  "contract_version": 1,
+  "generated_at": "2026-12-05T04:09:00.643634Z",
+  "courses": [
+    {
+      "id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "name": "Algorithms and Data Structures",
+      "code": "ADS-101",
+      "source": "folder",
+      "folder_path": null,
+      "moodle_site_url": null,
+      "moodle_course_id": null,
+      "color": "#3B82F6"
+    },
+    {
+      "id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "name": "Linear Algebra",
+      "code": "MATH-120",
+      "source": "moodle",
+      "folder_path": null,
+      "moodle_site_url": null,
+      "moodle_course_id": null,
+      "color": "#10B981"
+    },
+    {
+      "id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "name": "Operating Systems",
+      "code": "OS-210",
+      "source": "folder",
+      "folder_path": null,
+      "moodle_site_url": null,
+      "moodle_course_id": null,
+      "color": "#F59E0B"
+    }
+  ],
+  "lectures": [
+    {
+      "id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "source_file_id": "792825cd-1028-5492-adef-90c812080ba0",
+      "title": "Lecture 7 - Heaps.pdf",
+      "order_index": 6,
+      "status": "ready",
+      "job_id": null,
+      "error_code": null,
+      "source_language": "en",
+      "output_language": "en",
+      "slide_count": 8,
+      "duration_sec": null,
+      "estimated_minutes": 16,
+      "processed_at": "2026-12-05T03:54:11.205121Z",
+      "suggested_title": "Heaps and Priority Queues"
+    },
+    {
+      "id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "source_file_id": "27504419-9fce-50cf-87a2-37d4eab222be",
+      "title": "Curs 9 - Valori proprii.pptx",
+      "order_index": 8,
+      "status": "ready",
+      "job_id": null,
+      "error_code": null,
+      "source_language": "ro",
+      "output_language": "en",
+      "slide_count": 8,
+      "duration_sec": null,
+      "estimated_minutes": 16,
+      "processed_at": "2026-12-05T04:00:03.992420Z",
+      "suggested_title": "Linear Algebra: Eigenvalues and Eigenvectors"
+    },
+    {
+      "id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "source_file_id": "f4ff9db0-ee4f-58d2-afb0-70ba1204de60",
+      "title": "Lecture 5 - Deadlocks (recording).mp3",
+      "order_index": 4,
+      "status": "ready",
+      "job_id": null,
+      "error_code": null,
+      "source_language": "en",
+      "output_language": "en",
+      "slide_count": null,
+      "duration_sec": 129.69,
+      "estimated_minutes": 15,
+      "processed_at": "2026-12-05T04:08:49.433875Z",
+      "suggested_title": "Operating Systems: Deadlock Fundamentals and Handling Strategies"
+    }
+  ],
+  "source_sha256": {
+    "82407fa3-c8c4-5d7e-99ec-483e09c1dce0": "6840a853a7e30faf80b1c71e5e65e2508209acd9ed742a47e304b71df9fb1fa1",
+    "bb70f39f-0211-5f64-9e0e-4953b6eadcd2": "860930b3455684f6b30bb15fc4dc83efe49c69e752d74eb8ef60ba1d4d82a754",
+    "0015abfe-2fec-532b-b597-6af72d7fcc92": "8d7f205c7d0be4552ccbf4519885d93212abbfdef13ef0f2bd20de05521be66d"
+  }
+}

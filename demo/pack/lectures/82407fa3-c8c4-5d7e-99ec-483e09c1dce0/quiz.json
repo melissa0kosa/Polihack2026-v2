@@ -1,0 +1,356 @@
+{
+  "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+  "questions": [
+    {
+      "id": "1657c061-23e9-4ae9-b223-7ffbb8ffb254",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "In a 0-based array representation of a binary heap, what are the child indices of a node located at index 4?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Indices 8 and 9"
+        },
+        {
+          "id": "b",
+          "text": "Indices 9 and 10"
+        },
+        {
+          "id": "c",
+          "text": "Indices 7 and 8"
+        },
+        {
+          "id": "d",
+          "text": "Indices 10 and 11"
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "According to the lecture, the children of index i are 2i+1 and 2i+2. For i = 4, the children are 2(4)+1 = 9 and 2(4)+2 = 10. Distractors result from off-by-one errors or 1-based indexing confusion.",
+      "topic": "Array Index Arithmetic",
+      "concept_id": null,
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- children of i: 2i+1 and 2i+2"
+        }
+      ]
+    },
+    {
+      "id": "69ad7332-05ed-488e-a43b-65cb2dd92ce6",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "In a 0-based binary heap array, what is the index of the parent of the node at index 7?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Index 4"
+        },
+        {
+          "id": "b",
+          "text": "Index 1"
+        },
+        {
+          "id": "c",
+          "text": "Index 2"
+        },
+        {
+          "id": "d",
+          "text": "Index 3"
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "The formula for the parent of node i is (i-1) // 2. Substituting i = 7 gives (7-1) // 2 = 6 // 2 = 3. Index 2 or 4 would result from arithmetic or rounding errors.",
+      "topic": "Array Index Arithmetic",
+      "concept_id": null,
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- parent of i: (i-1) // 2"
+        }
+      ]
+    },
+    {
+      "id": "a910e33a-fa8e-405d-9551-d0cc2e70dfd7",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "What is the time complexity of the build_heap operation when sifting down every non-leaf from the bottom up?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n log n)"
+        },
+        {
+          "id": "b",
+          "text": "O(n)"
+        },
+        {
+          "id": "c",
+          "text": "O(n^2)"
+        },
+        {
+          "id": "d",
+          "text": "O(log n)"
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "The lecture explicitly notes that build_heap runs in O(n), not O(n log n), by sifting down every non-leaf from the bottom up. O(n log n) is a common misconception resulting from assuming each node costs O(log n).",
+      "topic": "Heap Construction Complexity",
+      "concept_id": "k5",
+      "bloom_level": "understand",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 8,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "build_heap: sift down every non-leaf from the bottom up: O(n), not O(n log n)"
+        }
+      ]
+    },
+    {
+      "id": "d24c556d-8061-4734-9ba8-b179b86c581c",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "During the sift-down phase of extract_min() in a min-heap, which child is swapped with the current node?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The smaller child, provided the current node is larger than it"
+        },
+        {
+          "id": "b",
+          "text": "The left child unconditionally, provided it exists"
+        },
+        {
+          "id": "c",
+          "text": "The right child, provided the current node is larger than it"
+        },
+        {
+          "id": "d",
+          "text": "The larger child, provided the current node is smaller than it"
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "In a min-heap sift-down, you swap with the smaller child while larger than it. Swapping with the larger child would violate the min-heap property at the parent position.",
+      "topic": "Heap Operation Mechanics",
+      "concept_id": "k5",
+      "bloom_level": "understand",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "3. Sift down: swap with the smaller child while larger than it"
+        }
+      ]
+    },
+    {
+      "id": "4846bfbd-d4c3-441c-9399-3e2532265b48",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "An element x is inserted into a min-heap array at the next free leaf position. If x is smaller than its parent, what must occur next according to the sift-up algorithm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "x remains at the leaf and the root is sifted down toward it"
+        },
+        {
+          "id": "b",
+          "text": "x is swapped with its parent, and the comparison continues upward"
+        },
+        {
+          "id": "c",
+          "text": "x is swapped with its sibling, and then evaluated against the root"
+        },
+        {
+          "id": "d",
+          "text": "x is moved immediately to index 0, displacing the root to the leaf"
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "The sift-up procedure states: while x < parent, swap x with its parent. It does not swap with siblings or jump directly to the root.",
+      "topic": "Heap Operation Mechanics",
+      "concept_id": "k4",
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "2. Sift up: while x < parent, swap x with its parent"
+        }
+      ]
+    },
+    {
+      "id": "0946cb8f-a163-4722-a455-30d4d30143ce",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "What does extract_min() do immediately after saving the minimum root element?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It moves the last element of the array to the root position"
+        },
+        {
+          "id": "b",
+          "text": "It shifts all elements in the array one position to the left"
+        },
+        {
+          "id": "c",
+          "text": "It sets the root to null and recalculates all child pointers"
+        },
+        {
+          "id": "d",
+          "text": "It promotes the smaller child of the root to the root position"
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "Step 2 of extract_min() is to move the last element to the root, after which sift-down is performed. Promoting a child directly would leave an internal hole and violate the complete tree structure.",
+      "topic": "Heap Operation Mechanics",
+      "concept_id": "k5",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "1. Save the root (the minimum) 2. Move the last element to the root 3. Sift down: swap with the smaller child while larger than it"
+        }
+      ]
+    },
+    {
+      "id": "19c45c44-e6cd-4620-8765-67a68b19a92b",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "Which combination of characteristics accurately describes the Heapsort algorithm?",
+      "options": [
+        {
+          "id": "a",
+          "text": "O(n) running time, in place, not stable"
+        },
+        {
+          "id": "b",
+          "text": "O(n log n) running time, not in place, stable"
+        },
+        {
+          "id": "c",
+          "text": "O(n^2) running time, in place, stable"
+        },
+        {
+          "id": "d",
+          "text": "O(n log n) running time, in place, not stable"
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "Slide 8 states that Heapsort builds a heap and extracts the minimum n times, resulting in O(n log n) cost, running in place, and being not stable.",
+      "topic": "Sorting Algorithms",
+      "concept_id": "k6",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 8,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Heapsort: build a heap, then extract_min n times: O(n log n), in place, not stable"
+        }
+      ]
+    },
+    {
+      "id": "6a248bd5-e134-4bd3-9b37-197adad7d80a",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "Why is the insert(x) operation in a binary heap bounded by O(log n) time?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Because sifting up requires comparing the inserted element to all nodes at each level"
+        },
+        {
+          "id": "b",
+          "text": "Because inserting an element requires rebuilding the entire heap structure from scratch"
+        },
+        {
+          "id": "c",
+          "text": "Because sifting up visits nodes along a single path, and the complete binary tree height is floor(log2 n)"
+        },
+        {
+          "id": "d",
+          "text": "Because finding the next free leaf position in the array requires O(log n) time"
+        }
+      ],
+      "correct_option_id": "c",
+      "explanation": "Insert puts x at the next free leaf and sifts up along a root-to-leaf path. The cost is O(log n) specifically because the tree height is floor(log2 n). Finding the free leaf takes O(1) in an array.",
+      "topic": "Heap Operation Mechanics",
+      "concept_id": "k4",
+      "bloom_level": "analyze",
+      "difficulty": "hard",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Cost: O(log n), because the tree height is floor(log2 n)"
+        }
+      ]
+    },
+    {
+      "id": "4e0fc991-273d-4de7-9e51-031653f8d214",
+      "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+      "course_id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
+      "question": "A priority queue contains several tasks with assigned priorities. If you only want to examine the highest priority task without deleting it, which ADT operation should be called?",
+      "options": [
+        {
+          "id": "a",
+          "text": "insert(x)"
+        },
+        {
+          "id": "b",
+          "text": "extract_min()"
+        },
+        {
+          "id": "c",
+          "text": "sift_down()"
+        },
+        {
+          "id": "d",
+          "text": "peek()"
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "Slide 2 defines peek() as 'look at the smallest element without removing it'. extract_min() removes the element, while sift_down() is an internal restoration procedure rather than an ADT method.",
+      "topic": "Priority Queue ADT",
+      "concept_id": "k1",
+      "bloom_level": "apply",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "82407fa3-c8c4-5d7e-99ec-483e09c1dce0",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "- peek(): look at the smallest element without removing it"
+        }
+      ]
+    }
+  ]
+}
