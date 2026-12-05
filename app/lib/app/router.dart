@@ -28,6 +28,8 @@ GoRouter createRouter({String initialLocation = '/today'}) {
     errorBuilder: (context, state) => const NotFoundScreen(),
     routes: [
       GoRoute(path: '/', redirect: (_, _) => '/today'),
+      // Sources live inside Courses; old links still work.
+      GoRoute(path: '/sources', redirect: (_, _) => '/courses/sources'),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(navigationShell: shell),
         branches: [
@@ -63,10 +65,14 @@ GoRouter createRouter({String initialLocation = '/today'}) {
                 path: '/courses',
                 builder: (context, state) => const CoursesScreen(),
                 routes: [
-                  // Before ':courseId', so "start" is not taken as an id.
+                  // Before ':courseId', so these are not taken as an id.
                   GoRoute(
                     path: 'start',
                     builder: (context, state) => const StartLearningScreen(),
+                  ),
+                  GoRoute(
+                    path: 'sources',
+                    builder: (context, state) => const SourcesScreen(),
                   ),
                   GoRoute(
                     path: ':courseId',
@@ -123,7 +129,6 @@ GoRouter createRouter({String initialLocation = '/today'}) {
                   path: destination.path,
                   builder: (context, state) => switch (destination.path) {
                     '/settings' => const SettingsScreen(),
-                    '/sources' => const SourcesScreen(),
                     '/plan' => const StudyPlanScreen(),
                     _ => PlaceholderScreen(destination: destination),
                   },

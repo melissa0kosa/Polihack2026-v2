@@ -36,12 +36,6 @@ const appDestinations = <AppDestination>[
     selectedIcon: Icons.calendar_month,
   ),
   AppDestination(
-    path: '/sources',
-    label: 'Sources',
-    icon: Icons.folder_outlined,
-    selectedIcon: Icons.folder,
-  ),
-  AppDestination(
     path: '/settings',
     label: 'Settings',
     icon: Icons.settings_outlined,
