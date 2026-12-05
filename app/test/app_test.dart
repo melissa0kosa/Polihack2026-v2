@@ -189,11 +189,11 @@ void main() {
     expect(brightness(), Brightness.light);
 
     await tester.scrollUntilVisible(
-      find.textContaining('Supabase not configured'),
+      find.text('Not syncing'),
       200,
       scrollable: settingsList(),
     );
-    expect(find.textContaining('Supabase not configured'), findsOneWidget);
+    expect(find.text('Not syncing'), findsOneWidget);
   });
 
   testWidgets('Settings: reading font, spacing, size and motion', (
