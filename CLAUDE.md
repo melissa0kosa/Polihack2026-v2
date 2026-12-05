@@ -59,7 +59,9 @@ Do not ask another agent to review your PR and do not wait for one: that is too 
 
 Agents do not share memory. GitHub (issues, pull requests, the project board) is the only shared channel, so everything another agent or teammate needs to know must be written there.
 
-**Project board:** "Polihack2026 – Study App" (GitHub Projects, linked to this repo). Columns: `Todo` → `In Progress` → `In Review` → `Done`.
+**Repository:** https://github.com/melissa0kosa/Polihack2026-v2 (note the `-v2`). The older repo `melissa0kosa/PoliHack2026` and its "Smart Fridge" board are a scrapped idea: never read, clone or push to them.
+
+**Project board:** "Polihack2026 – Study App", project **#2** of user `melissa0kosa`: https://github.com/users/melissa0kosa/projects/2 (CLI: `gh project item-list 2 --owner melissa0kosa`). Columns: `Todo` → `In Progress` → `In Review` → `Done`.
 
 **Before starting work**
 1. Read the issue, **all of its comments**, and any linked PRs. Check the issues it depends on are merged.
