@@ -1,0 +1,576 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
+import 'package:study_app/core/sync/remote_store.dart';
+import 'package:study_app/core/sync/sync_controller.dart';
+import 'package:study_app/core/sync/sync_service.dart';
+
+/// In-memory server: assigns `server_updated_at` on every write, like the Supabase trigger.
+class FakeRemote implements RemoteStore {
+  final tables = <String, Map<String, Map<String, Object?>>>{};
+  final upserts = <String, List<List<Map<String, Object?>>>>{};
+  var _tick = 0;
+  bool offline = false;
+  Set<String> rejectIds = {};
+  void Function(String table)? onUpsert;
+
+  String _stamp() => DateTime.utc(
+    2026,
+    12,
+    5,
+  ).add(Duration(seconds: ++_tick)).toIso8601String();
+
+  /// A row written on the server (by the worker or another device).
+  void put(String table, Map<String, Object?> row, {String key = 'id'}) {
+    tables.putIfAbsent(table, () => {})[row[key]! as String] = {
+      'user_id': 'u1',
+      'created_at': '2026-12-01T00:00:00.000Z',
+      'deleted_at': null,
+      ...row,
+      'server_updated_at': _stamp(),
+    };
+  }
+
+  @override
+  Future<List<Map<String, Object?>>> fetchChanged(
+    String table, {
+    DateTime? since,
+    required int limit,
+  }) async {
+    if (offline) throw Exception('offline');
+    final rows =
+        (tables[table]?.values ?? const <Map<String, Object?>>[])
+            .where(
+              (r) =>
+                  since == null ||
+                  DateTime.parse(r['server_updated_at']! as String)
+                      .isAfter(since),
+            )
+            .toList()
+          ..sort(
+            (a, b) => (a['server_updated_at']! as String).compareTo(
+              b['server_updated_at']! as String,
+            ),
+          );
+    return rows.take(limit).map((r) => {...r}).toList();
+  }
+
+  @override
+  Future<void> upsert(
+    String table,
+    List<Map<String, Object?>> rows, {
+    required String onConflict,
+  }) async {
+    if (offline) throw Exception('offline');
+    onUpsert?.call(table);
+    final key = onConflict == 'id' ? 'id' : 'card_id';
+    if (rows.any((r) => rejectIds.contains(r[key]))) {
+      throw Exception('row rejected');
+    }
+    upserts.putIfAbsent(table, () => []).add(rows);
+    for (final row in rows) {
+      final existing = tables[table]?[row[key]] ?? const {};
+      put(table, {...existing, ...row}, key: key);
+    }
+  }
+}
+
+void main() {
+  late AppDatabase db;
+  late FakeRemote remote;
+  late SyncService sync;
+  final t0 = DateTime.utc(2026, 12, 5, 10);
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    remote = FakeRemote();
+    sync = SyncService(db, remote);
+  });
+  tearDown(() => db.close());
+
+  Future<void> localCourse(
+    String id,
+    String name, {
+    bool dirty = true,
+    DateTime? updatedAt,
+    String? folderPath,
+  }) => db
+      .into(db.courses)
+      .insertOnConflictUpdate(
+        CoursesCompanion.insert(
+          id: id,
+          name: name,
+          source: 'folder',
+          folderPath: Value(folderPath),
+          updatedAt: Value(updatedAt ?? t0),
+          dirty: Value(dirty),
+        ),
+      );
+
+  Future<CourseRow> course(String id) =>
+      (db.select(db.courses)..where((c) => c.id.equals(id))).getSingle();
+
+  group('push', () {
+    test(
+      'sends dirty rows without local-only columns and marks them clean',
+      () async {
+        await localCourse('c1', 'Algorithms', folderPath: r'C:\Courses\ADS');
+        final result = await sync.syncOnce();
+
+        expect(result.pushed, 1);
+        final sent = remote.upserts['courses']!.single.single;
+        expect(sent['name'], 'Algorithms');
+        expect(sent.containsKey('folder_path'), isFalse);
+        expect(sent.containsKey('dirty'), isFalse);
+        expect(sent.containsKey('server_updated_at'), isFalse);
+        expect(sent['updated_at'], '2026-12-05T10:00:00.000Z');
+        expect((await course('c1')).dirty, isFalse);
+      },
+    );
+
+    test(
+      'a row with the default updated_at is marked clean after the push',
+      () async {
+        await db
+            .into(db.courses)
+            .insert(
+              CoursesCompanion.insert(
+                id: 'c1',
+                name: 'Defaults',
+                source: 'manual',
+                dirty: const Value(true),
+              ),
+            );
+        expect((await sync.syncOnce()).pushed, 1);
+        expect((await course('c1')).dirty, isFalse);
+        expect((await sync.syncOnce()).pushed, 0);
+      },
+    );
+
+    test('clean rows are not pushed', () async {
+      await localCourse('c1', 'Algorithms', dirty: false);
+      expect((await sync.syncOnce()).pushed, 0);
+      expect(remote.upserts, isEmpty);
+    });
+
+    test(
+      'lectures push only app-owned columns, and status only pending/queued',
+      () async {
+        await db
+            .into(db.lectures)
+            .insert(
+              LecturesCompanion.insert(
+                id: 'l1',
+                courseId: 'c1',
+                sourceFileId: 's1',
+                title: 'Heaps',
+                outputLanguage: 'en',
+                status: const Value('ready'),
+                estimatedMinutes: const Value(68),
+                suggestedTitle: const Value('Heaps and PQs'),
+                dirty: const Value(true),
+              ),
+            );
+        await sync.syncOnce();
+        final sent = remote.upserts['lectures']!.single.single;
+        expect(sent.keys.toSet(), {
+          'id',
+          'course_id',
+          'source_file_id',
+          'title',
+          'order_index',
+          'output_language',
+          'created_at',
+          'updated_at',
+          'deleted_at',
+        });
+      },
+    );
+
+    test('a queued lecture pushes its status', () async {
+      await db
+          .into(db.lectures)
+          .insert(
+            LecturesCompanion.insert(
+              id: 'l1',
+              courseId: 'c1',
+              sourceFileId: 's1',
+              title: 'Heaps',
+              outputLanguage: 'en',
+              status: const Value('queued'),
+              dirty: const Value(true),
+            ),
+          );
+      await sync.syncOnce();
+      expect(remote.upserts['lectures']!.single.single['status'], 'queued');
+    });
+
+    test('JSON text columns are sent as JSON values', () async {
+      await db
+          .into(db.quizAttempts)
+          .insert(
+            QuizAttemptsCompanion.insert(
+              id: 'a1',
+              courseId: 'c1',
+              startedAt: t0,
+              answers: Value(
+                jsonEncode([
+                  {
+                    'question_id': 'q1',
+                    'chosen_option_id': 'a',
+                    'correct': true,
+                    'time_ms': 900,
+                  },
+                ]),
+              ),
+              score: const Value(1),
+              dirty: const Value(true),
+            ),
+          );
+      await sync.syncOnce();
+      final sent = remote.upserts['quiz_attempts']!.single.single;
+      expect(sent['answers'], isA<List<Object?>>());
+      expect((sent['answers']! as List).single, containsPair('correct', true));
+    });
+
+    test('card states upsert on (user_id, card_id)', () async {
+      await db
+          .into(db.cardStates)
+          .insert(
+            CardStatesCompanion.insert(
+              cardId: 'k1',
+              state: 'new',
+              due: t0,
+              dirty: const Value(true),
+            ),
+          );
+      await sync.syncOnce();
+      final sent = remote.upserts['card_states']!.single.single;
+      expect(sent['card_id'], 'k1');
+      expect(sent['stability'], isNull);
+    });
+
+    test(
+      'a rejected row stays dirty; the rest of the batch still goes through',
+      () async {
+        await localCourse('c1', 'Good');
+        await localCourse('c2', 'Bad');
+        remote.rejectIds = {'c2'};
+
+        final result = await sync.syncOnce();
+        expect(result.pushed, 1);
+        expect(result.failed, 1);
+        expect((await course('c1')).dirty, isFalse);
+        expect((await course('c2')).dirty, isTrue);
+
+        remote.rejectIds = {};
+        expect((await sync.syncOnce()).pushed, 1);
+        expect((await course('c2')).dirty, isFalse);
+      },
+    );
+
+    test('a row edited during the push stays dirty', () async {
+      await localCourse('c1', 'Old name');
+      remote.onUpsert = (_) {
+        remote.onUpsert = null;
+        // The user edits the course while the request is in flight.
+        localCourse(
+          'c1',
+          'New name',
+          updatedAt: t0.add(const Duration(minutes: 1)),
+        );
+      };
+      await sync.syncOnce();
+      await Future<void>.delayed(Duration.zero);
+      final row = await course('c1');
+      expect(row.name, 'New name');
+      expect(row.dirty, isTrue);
+    });
+  });
+
+  group('pull', () {
+    test('stores server rows, keeping local-only columns', () async {
+      await localCourse(
+        'c1',
+        'Algorithms',
+        dirty: false,
+        folderPath: r'C:\ADS',
+      );
+      remote.put('courses', {
+        'id': 'c1',
+        'name': 'Algorithms and Data Structures',
+        'code': 'ADS-101',
+        'source': 'folder',
+        'moodle_site_url': null,
+        'moodle_course_id': null,
+        'color': '#3B82F6',
+        'updated_at': '2026-12-05T11:00:00.000Z',
+      });
+      remote.put('courses', {
+        'id': 'c2',
+        'name': 'Compilers',
+        'source': 'manual',
+        'updated_at': '2026-12-05T11:00:00.000Z',
+      });
+
+      expect((await sync.syncOnce()).pulled, 2);
+      final c1 = await course('c1');
+      expect(c1.name, 'Algorithms and Data Structures');
+      expect(c1.folderPath, r'C:\ADS');
+      expect(c1.dirty, isFalse);
+      expect(c1.serverUpdatedAt, isNotNull);
+      expect((await course('c2')).name, 'Compilers');
+    });
+
+    test('a newer unpushed local edit wins over an older server row', () async {
+      remote.put('courses', {
+        'id': 'c1',
+        'name': 'Server name',
+        'source': 'manual',
+        'updated_at': '2026-12-05T09:00:00.000Z',
+      });
+      await localCourse('c1', 'Local name', updatedAt: t0); // 10:00, dirty
+
+      await sync.syncOnce();
+      expect((await course('c1')).name, 'Local name');
+      expect(remote.tables['courses']!['c1']!['name'], 'Local name');
+    });
+
+    test('a newer server row wins over an older unpushed local edit', () async {
+      remote.put('courses', {
+        'id': 'c1',
+        'name': 'Server name',
+        'source': 'manual',
+        'updated_at': '2026-12-05T11:00:00.000Z',
+      });
+      await localCourse('c1', 'Local name', updatedAt: t0); // 10:00, dirty
+
+      await sync.syncOnce();
+      final row = await course('c1');
+      expect(row.name, 'Server name');
+      expect(row.dirty, isFalse);
+      expect(remote.upserts['courses'], isNull);
+    });
+
+    test(
+      'server-owned lecture columns apply even over a newer local edit',
+      () async {
+        await db
+            .into(db.lectures)
+            .insert(
+              LecturesCompanion.insert(
+                id: 'l1',
+                courseId: 'c1',
+                sourceFileId: 's1',
+                title: 'My title',
+                outputLanguage: 'en',
+                status: const Value('queued'),
+                updatedAt: Value(t0),
+                dirty: const Value(true),
+              ),
+            );
+        remote.put('lectures', {
+          'id': 'l1',
+          'course_id': 'c1',
+          'source_file_id': 's1',
+          'title': 'L5.pdf',
+          'order_index': 0,
+          'output_language': 'en',
+          'status': 'ready',
+          'estimated_minutes': 68,
+          'duration_sec': 3600,
+          'suggested_title': 'Heaps',
+          'updated_at': '2026-12-05T09:00:00.000Z',
+        });
+
+        await sync.syncOnce();
+        final row = await (db.select(db.lectures)).getSingle();
+        expect(row.title, 'My title');
+        expect(row.estimatedMinutes, 68);
+        expect(row.durationSec, 3600.0);
+        expect(row.suggestedTitle, 'Heaps');
+      },
+    );
+
+    test('a stale local edit cannot reset a ready lecture to queued', () async {
+      await db
+          .into(db.lectures)
+          .insert(
+            LecturesCompanion.insert(
+              id: 'l1',
+              courseId: 'c1',
+              sourceFileId: 's1',
+              title: 'Renamed offline',
+              outputLanguage: 'en',
+              status: const Value('queued'),
+              updatedAt: Value(t0),
+              dirty: const Value(true),
+            ),
+          );
+      remote.put('lectures', {
+        'id': 'l1',
+        'course_id': 'c1',
+        'source_file_id': 's1',
+        'title': 'L5.pdf',
+        'order_index': 0,
+        'output_language': 'en',
+        'status': 'ready',
+        'updated_at': '2026-12-05T09:00:00.000Z',
+      });
+
+      await sync.syncOnce();
+      final row = await db.select(db.lectures).getSingle();
+      expect(row.status, 'ready');
+      expect(row.title, 'Renamed offline');
+      final sent = remote.upserts['lectures']!.single.single;
+      expect(sent.containsKey('status'), isFalse);
+      expect(remote.tables['lectures']!['l1']!['status'], 'ready');
+    });
+
+    test('jsonb from the server is stored as text and readable by the repositories', () async {
+      remote.put('notes', {
+        'id': 'n1',
+        'lecture_id': 'l1',
+        'language': 'en',
+        'content': {
+          'summary': {'text': 'Heaps.', 'citations': <Object?>[]},
+          'sections': <Object?>[],
+        },
+        'verified': true,
+        'model': 'claude-sonnet-5-5',
+        'generated_at': '2026-12-05T14:03:00.123456+00:00',
+        'updated_at': '2026-12-05T14:03:00+00:00',
+      });
+      await sync.syncOnce();
+      final note = await DriftNotesRepository(db).watchNote('l1').first;
+      expect(note!.content.summary!.text, 'Heaps.');
+      expect(note.generatedAt, DateTime.utc(2026, 12, 5, 14, 3, 0, 123, 456));
+      expect(remote.upserts['notes'], isNull, reason: 'notes are pull-only');
+    });
+
+    test('soft deletes from the server arrive', () async {
+      remote.put('flashcards', {
+        'id': 'f1',
+        'lecture_id': 'l1',
+        'course_id': 'c1',
+        'front': 'Q',
+        'back': 'A',
+        'bloom_level': 'remember',
+        'citations': <Object?>[],
+        'updated_at': '2026-12-05T09:00:00Z',
+      });
+      await sync.syncOnce();
+      remote.put('flashcards', {
+        ...remote.tables['flashcards']!['f1']!,
+        'deleted_at': '2026-12-05T12:00:00Z',
+      });
+      await sync.syncOnce();
+      final row = await db.select(db.flashcards).getSingle();
+      expect(row.deletedAt, DateTime.utc(2026, 12, 5, 12));
+    });
+
+    test('pages through more rows than one page, and later rounds fetch only changes', () async {
+      sync = SyncService(db, remote, pageSize: 2);
+      for (var i = 0; i < 5; i++) {
+        remote.put('courses', {
+          'id': 'c$i',
+          'name': 'Course $i',
+          'source': 'manual',
+          'updated_at': '2026-12-05T09:00:00Z',
+        });
+      }
+      expect((await sync.syncOnce()).pulled, 5);
+      expect(await db.select(db.courses).get(), hasLength(5));
+      expect((await sync.syncOnce()).pulled, 0);
+
+      remote.put('courses', {
+        'id': 'c9',
+        'name': 'Late',
+        'source': 'manual',
+        'updated_at': '2026-12-05T09:00:00Z',
+      });
+      expect((await sync.syncOnce()).pulled, 1);
+    });
+  });
+
+  test('concurrent syncOnce calls share one round', () async {
+    await localCourse('c1', 'A');
+    final results = await Future.wait([sync.syncOnce(), sync.syncOnce()]);
+    expect(identical(results[0], results[1]), isTrue);
+    expect(remote.upserts['courses'], hasLength(1));
+  });
+
+  group('SyncController', () {
+    test('retries with backoff while offline, then pushes offline changes', () {
+      fakeAsync((async) {
+        localCourse('c1', 'Made offline');
+        async.flushMicrotasks();
+        remote.offline = true;
+        final controller = SyncController(
+          sync,
+          canSync: () => true,
+          interval: const Duration(minutes: 1),
+          minBackoff: const Duration(seconds: 5),
+        )..start();
+
+        async.elapse(const Duration(seconds: 1));
+        expect(controller.failures, 1);
+        async.elapse(const Duration(seconds: 5));
+        expect(controller.failures, 2);
+        async.elapse(const Duration(seconds: 10));
+        expect(controller.failures, 3);
+
+        remote.offline = false; // back online
+        async.elapse(const Duration(seconds: 20));
+        expect(controller.failures, 0);
+        expect(remote.tables['courses']!['c1']!['name'], 'Made offline');
+        controller.dispose();
+      });
+    });
+
+    test('local changes trigger a debounced round; its own writes do not', () {
+      fakeAsync((async) {
+        final controller = SyncController(
+          sync,
+          canSync: () => true,
+          interval: const Duration(hours: 1),
+          debounce: const Duration(seconds: 2),
+        );
+        var rounds = 0;
+        controller.results.listen((_) => rounds++);
+        db.tableUpdates().listen((_) => controller.notifyLocalChange());
+        controller.start();
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, 1);
+
+        localCourse('c1', 'New');
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, 1, reason: 'debounced');
+        async.elapse(const Duration(seconds: 2));
+        expect(rounds, 2);
+        expect(remote.tables['courses']!['c1'], isNotNull);
+
+        // Marking the row clean was a write, but it happened during the round.
+        async.elapse(const Duration(minutes: 5));
+        expect(rounds, 2);
+        controller.dispose();
+      });
+    });
+
+    test('does nothing while signed out', () {
+      fakeAsync((async) {
+        localCourse('c1', 'A');
+        async.flushMicrotasks();
+        final controller = SyncController(sync, canSync: () => false)..start();
+        async.elapse(const Duration(minutes: 5));
+        expect(remote.upserts, isEmpty);
+        controller.dispose();
+      });
+    });
+  });
+}
