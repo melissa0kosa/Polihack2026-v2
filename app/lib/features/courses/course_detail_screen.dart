@@ -10,6 +10,7 @@ import 'data/courses_providers.dart';
 import 'data/processing_status.dart';
 import 'widgets/lecture_status_badge.dart';
 import 'widgets/processing_pause_banner.dart';
+import 'widgets/resync_button.dart';
 import 'widgets/state_views.dart';
 
 /// One course with its lectures and their processing status.
@@ -131,6 +132,7 @@ class CourseDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
         actions: [
+          if (course case AsyncData(value: final c?)) ResyncButton(course: c),
           if (ref.watch(dueCardCountProvider(courseId))
               case AsyncData(value: final due) when due > 0)
             Padding(
