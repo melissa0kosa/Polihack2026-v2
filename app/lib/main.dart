@@ -1,9 +1,12 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app/app.dart';
 import 'core/config.dart';
+import 'core/db/database.dart';
 import 'core/moodle/moodle_sync.dart';
 import 'core/notifications/reminders.dart';
 import 'core/sync/sync_providers.dart';
@@ -26,10 +29,21 @@ Future<void> main() async {
     }
   }
 
-  final container = ProviderContainer();
-  // Starts background sync (no-op without Supabase or while signed out).
-  container.read(syncControllerProvider);
+  final container = ProviderContainer(
+    overrides: [
+      // Demo mode (#121) starts from a fresh database each run, filled from
+      // the demo pack, and never touches the real one.
+      if (config.demoData)
+        appDatabaseProvider.overrideWith((ref) {
+          final db = AppDatabase(DatabaseConnection(NativeDatabase.memory()));
+          ref.onDispose(db.close);
+          return db;
+        }),
+    ],
+  );
   if (!config.demoData) {
+    // Starts background sync (no-op without Supabase or while signed out).
+    container.read(syncControllerProvider);
     // Watches the folders added on the Sources screen and uploads new lectures.
     container.read(folderWatcherProvider);
     container.read(lectureUploadQueueProvider);
