@@ -29,6 +29,7 @@ class SettingsScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            _Group(title: 'Profile', children: const [AccountSection()]),
             _Group(
               title: 'Appearance',
               children: [
@@ -170,7 +171,6 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            _Group(title: 'Account', children: const [AccountSection()]),
             _Group(
               title: 'Sync',
               children: [

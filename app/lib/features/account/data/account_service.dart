@@ -5,9 +5,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// The signed-in account.
 class AccountUser {
-  const AccountUser({required this.email});
+  const AccountUser({required this.email, this.name});
 
   final String email;
+
+  /// The name given at sign-up (#226); null when none was given.
+  final String? name;
 }
 
 enum AccountErrorCode {
@@ -91,6 +94,9 @@ abstract interface class AccountService {
     required String name,
   });
 
+  /// Changes the account's name (#299).
+  Future<void> updateName(String name);
+
   /// Local changes not synced yet; they are lost by signing out.
   Future<int> unsyncedChanges();
 
@@ -123,6 +129,10 @@ class UnavailableAccountService implements AccountService {
   }) => throw const AccountException(AccountErrorCode.unknown);
 
   @override
+  Future<void> updateName(String name) =>
+      throw const AccountException(AccountErrorCode.unknown);
+
+  @override
   Future<int> unsyncedChanges() async => 0;
 
   @override
@@ -148,7 +158,9 @@ class SupabaseAccountService implements AccountService {
 
   static AccountUser? _user(User? user) {
     final email = user?.email;
-    return email == null ? null : AccountUser(email: email);
+    if (email == null) return null;
+    final name = '${user?.userMetadata?['name'] ?? ''}'.trim();
+    return AccountUser(email: email, name: name.isEmpty ? null : name);
   }
 
   @override
@@ -173,6 +185,13 @@ class SupabaseAccountService implements AccountService {
   @override
   Future<void> signIn({required String email, required String password}) =>
       _guard(() => auth.signInWithPassword(email: email, password: password));
+
+  /// Saved in the user metadata, like at sign-up; the auth stream then
+  /// reports the updated user.
+  @override
+  Future<void> updateName(String name) => _guard(
+    () => auth.updateUser(UserAttributes(data: {'name': name.trim()})),
+  );
 
   @override
   Future<void> signUp({
