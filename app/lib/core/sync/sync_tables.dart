@@ -44,6 +44,7 @@ class SyncTable {
     this.appColumns,
     this.remoteOwned = const {},
     this.remoteOwnedValues = const {},
+    this.localRequestValues = const {},
   });
 
   /// Table name, the same locally and in Supabase.
@@ -82,6 +83,12 @@ class SyncTable {
   /// lecture's `status`: `processing` / `ready` / `failed` come from the worker and must win
   /// over a stale local edit, while `pending` / `queued` may come from the app (contracts §2.3).
   final Map<String, Set<Object?>> remoteOwnedValues;
+
+  /// Local values that are a deliberate request and beat [remoteOwnedValues] while unpushed:
+  /// a lecture set back to `pending` (a retry, a changed file, a job the worker lost) must
+  /// reach the server even though the server still says `failed` or `ready` (#100). A stale
+  /// `queued` still loses.
+  final Map<String, Set<Object?>> localRequestValues;
 
   /// Turns a local row into the JSON pushed to Supabase.
   Map<String, Object?> toRemote(DataClass row) {
@@ -148,6 +155,9 @@ final List<SyncTable> syncTables = [
     },
     remoteOwnedValues: const {
       'status': {'processing', 'ready', 'failed'},
+    },
+    localRequestValues: const {
+      'status': {'pending'},
     },
   ),
   SyncTable(
