@@ -66,11 +66,16 @@ List<CourseMatch> matchSubject(
 }) {
   final q = _words(query);
   if (q.isEmpty) return const [];
+  final queries = _wordVariants(q);
   final matches = <CourseMatch>[];
   for (final c in candidates) {
     var best = 0.0;
     for (final variant in _variants(c.name)) {
-      best = max(best, _score(q, _words(variant)));
+      for (final n in _wordVariants(_words(variant))) {
+        for (final qv in queries) {
+          best = max(best, _score(qv, n));
+        }
+      }
     }
     final code = _codeOf(c.code);
     if (code != null && q.length == 1 && q.single == code) {
@@ -157,6 +162,88 @@ List<String> _variants(String name) => [
   name,
   ...name.split(RegExp(r'\s/\s|\s\|\s')).where((p) => p.trim().isNotEmpty),
 ];
+
+/// The words as they are, plus (issue #151):
+/// - written together: "data bases" → "databases", and each neighbouring pair joined, so
+///   "Data Bases" also matches "databases";
+/// - each Romanian / English subject name from [_aliases] translated, so "baze de date"
+///   matches "Databases" and "computer networks" matches "Rețele de calculatoare".
+List<List<String>> _wordVariants(List<String> words) {
+  final out = <List<String>>[words];
+  if (words.length >= 2) {
+    out.add([words.join()]);
+    for (var i = 0; i + 1 < words.length; i++) {
+      out.add([
+        ...words.sublist(0, i),
+        words[i] + words[i + 1],
+        ...words.sublist(i + 2),
+      ]);
+    }
+  }
+  for (final pair in _aliasWords) {
+    for (final (from, to) in [(pair.$1, pair.$2), (pair.$2, pair.$1)]) {
+      final at = _indexOfRun(words, from);
+      if (at < 0) continue;
+      out.add([
+        ...words.sublist(0, at),
+        ...to,
+        ...words.sublist(at + from.length),
+      ]);
+    }
+  }
+  return out;
+}
+
+/// Where [run] starts as consecutive words in [words], or -1.
+int _indexOfRun(List<String> words, List<String> run) {
+  if (run.isEmpty) return -1;
+  for (var i = 0; i + run.length <= words.length; i++) {
+    var ok = true;
+    for (var j = 0; j < run.length && ok; j++) {
+      ok = words[i + j] == run[j];
+    }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+/// Common subjects in Romanian and English (computer science / engineering faculties), and
+/// their usual abbreviations. Each pair works both ways.
+const _aliases = [
+  ('baze de date', 'databases'),
+  ('rețele de calculatoare', 'computer networks'),
+  ('probabilități și statistică', 'probability and statistics'),
+  ('sisteme de operare', 'operating systems'),
+  ('programare orientată pe obiecte', 'object oriented programming'),
+  ('structuri de date și algoritmi', 'data structures and algorithms'),
+  ('algoritmi fundamentali', 'fundamental algorithms'),
+  ('programarea calculatoarelor', 'computer programming'),
+  ('limbaj de asamblare', 'assembly language'),
+  ('circuite analogice și numerice', 'analog and digital circuits'),
+  ('proiectarea sistemelor digitale', 'digital system design'),
+  ('arhitectura calculatoarelor', 'computer architecture'),
+  ('matematici speciale', 'special mathematics'),
+  ('analiză matematică', 'mathematical analysis'),
+  ('algebră liniară', 'linear algebra'),
+  ('fizică', 'physics'),
+  ('inteligență artificială', 'artificial intelligence'),
+  ('ingineria programării', 'software engineering'),
+  ('grafică pe calculator', 'computer graphics'),
+  ('electronică', 'electronics'),
+  // Abbreviations used in team names ("DB CS year 2", "OOP_2026_2027").
+  ('db', 'databases'),
+  ('bd', 'baze de date'),
+  ('oop', 'object oriented programming'),
+  ('poo', 'programare orientată pe obiecte'),
+  ('dsa', 'data structures and algorithms'),
+  ('sda', 'structuri de date și algoritmi'),
+  ('os', 'operating systems'),
+  ('so', 'sisteme de operare'),
+  ('ai', 'artificial intelligence'),
+  ('ia', 'inteligență artificială'),
+];
+
+final _aliasWords = [for (final (ro, en) in _aliases) (_words(ro), _words(en))];
 
 /// "AF (2026/2027)" → "af".
 String? _codeOf(String? code) {
