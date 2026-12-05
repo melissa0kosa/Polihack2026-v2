@@ -9,6 +9,9 @@
         slides/{n}.png    slide images for citation previews
     {data_dir}/jobs/{job_id}.json
 
+With a mirror (`STORAGE_MIRROR`, #218) every file is also copied to Supabase Storage under the
+same relative path, and a file missing on disk (after a restart) is fetched back from there.
+
 Everything is scoped by user id, so one user can never read another user's lecture.
 Writes are atomic (temp file + rename).
 """
@@ -22,7 +25,7 @@ import time
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -97,9 +100,58 @@ class LectureRecord(BaseModel):
 
 
 class Store:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, mirror: Any = None):
         self.root = root
+        self.mirror = mirror  # app.blobstore.BlobStore or None
         self._lock = threading.Lock()
+
+    # --- files (disk + optional mirror) ----------------------------------------------------
+
+    def _key(self, path: Path) -> str:
+        return path.relative_to(self.root).as_posix()
+
+    def _write(self, path: Path, data) -> None:
+        _write_json(path, data)
+        if self.mirror is not None:
+            payload = json.dumps(data, ensure_ascii=False).encode("utf-8")
+            self.mirror.put(self._key(path), payload)
+
+    def _read(self, path: Path):
+        data = _read_json(path)
+        if data is not None or self.mirror is None:
+            return data
+        raw = self.mirror.get(self._key(path))
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        _write_json(path, data)  # cache on disk; no need to upload it again
+        return data
+
+    def _fetched(self, path: Path) -> bool:
+        """Whether `path` exists on disk, fetching it from the mirror first if needed."""
+        if path.is_file():
+            return True
+        if self.mirror is None:
+            return False
+        raw = self.mirror.get(self._key(path))
+        if raw is None:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(raw)
+        return True
+
+    def _remove(self, paths: list[Path], folders: list[Path] = ()) -> None:
+        """Delete files and whole folders on disk and in the mirror."""
+        for path in paths:
+            path.unlink(missing_ok=True)
+        for folder in folders:
+            shutil.rmtree(folder, ignore_errors=True)
+        if self.mirror is not None:
+            keys = [self._key(p) for p in paths]
+            for folder in folders:
+                prefix = self._key(folder)
+                keys += [f"{prefix}/{name}" for name in self.mirror.list(prefix)]
+            self.mirror.delete(keys)
 
     # --- paths ---------------------------------------------------------------------------
 
@@ -121,11 +173,25 @@ class Store:
     # --- jobs ----------------------------------------------------------------------------
 
     def save_job(self, job: Job) -> None:
-        _write_json(self.root / "jobs" / f"{job.job_id}.json", job.model_dump(mode="json"))
+        self._write(self.root / "jobs" / f"{job.job_id}.json", job.model_dump(mode="json"))
 
     def get_job(self, job_id: UUID) -> Job | None:
-        data = _read_json(self.root / "jobs" / f"{job_id}.json")
-        return Job.model_validate(data) if data is not None else None
+        path = self.root / "jobs" / f"{job_id}.json"
+        on_disk = path.is_file()
+        data = self._read(path)
+        if data is None:
+            return None
+        job = Job.model_validate(data)
+        if not on_disk and job.status in (JobStatus.QUEUED, JobStatus.PROCESSING):
+            # Fetched back after a restart: the upload is gone with the old disk and nothing is
+            # working on it any more, so say so instead of looking busy forever (#218).
+            job.status = JobStatus.FAILED
+            job.error = JobError(
+                code="internal_error",
+                message="The worker restarted while processing this lecture; upload it again.",
+            )
+            self.save_job(job)
+        return job
 
     def unfinished_jobs(self) -> list[Job]:
         jobs_dir = self.root / "jobs"
@@ -144,29 +210,22 @@ class Store:
     # --- lectures ------------------------------------------------------------------------
 
     def save_lecture(self, record: LectureRecord) -> None:
-        _write_json(
+        self._write(
             self.lecture_dir(record.user_id, record.id) / "lecture.json",
             record.model_dump(mode="json"),
         )
 
     def get_lecture(self, user_id: UUID, lecture_id: UUID) -> LectureRecord | None:
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "lecture.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "lecture.json")
         return LectureRecord.model_validate(data) if data is not None else None
 
     def start_lecture(self, record: LectureRecord) -> None:
         """New upload for this lecture: drop previous results and slide images."""
         with self._lock:
             directory = self.lecture_dir(record.user_id, record.id)
-            for name in (
-                "notes.json",
-                "flashcards.json",
-                "quiz.json",
-                "index.json",
-                "text.json",
-                "graph.json",
-            ):
-                (directory / name).unlink(missing_ok=True)
-            shutil.rmtree(directory / "slides", ignore_errors=True)
+            names = ("notes.json", "flashcards.json", "quiz.json", "index.json")
+            names += ("text.json", "graph.json")
+            self._remove([directory / n for n in names], [directory / "slides"])
             self.save_lecture(record)
 
     def save_results(
@@ -192,25 +251,28 @@ class Store:
             if current is None or current.job_id != record.job_id:
                 return False
             directory = self.lecture_dir(record.user_id, record.id)
-            shutil.rmtree(directory / "slides", ignore_errors=True)
+            self._remove([], [directory / "slides"])
             if slides_src is not None and slides_src.is_dir():
                 directory.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(slides_src), str(directory / "slides"))
-            _write_json(directory / "notes.json", note.model_dump(mode="json"))
-            _write_json(
+                if self.mirror is not None:
+                    for png in sorted((directory / "slides").glob("*.png")):
+                        self.mirror.put(self._key(png), png.read_bytes(), "image/png")
+            self._write(directory / "notes.json", note.model_dump(mode="json"))
+            self._write(
                 directory / "flashcards.json", [c.model_dump(mode="json") for c in flashcards]
             )
-            _write_json(directory / "quiz.json", [q.model_dump(mode="json") for q in questions])
+            self._write(directory / "quiz.json", [q.model_dump(mode="json") for q in questions])
             if index is not None:
-                _write_json(directory / "index.json", index.model_dump(mode="json"))
+                self._write(directory / "index.json", index.model_dump(mode="json"))
             else:
-                (directory / "index.json").unlink(missing_ok=True)
+                self._remove([directory / "index.json"])
             if text is not None:
-                _write_json(directory / "text.json", text)
+                self._write(directory / "text.json", text)
             if graph is not None:
-                _write_json(directory / "graph.json", graph.model_dump(mode="json"))
+                self._write(directory / "graph.json", graph.model_dump(mode="json"))
             else:
-                (directory / "graph.json").unlink(missing_ok=True)
+                self._remove([directory / "graph.json"])
             self.save_lecture(record)
             return True
 
@@ -218,7 +280,7 @@ class Store:
         """Texts to compare for duplicates (#140). Lectures processed before #140 have none
         saved; their chat index chunks stand in (one per slide, or transcript windows)."""
         directory = self.lecture_dir(user_id, lecture_id)
-        data = _read_json(directory / "text.json")
+        data = self._read(directory / "text.json")
         if data is not None:
             return list(data)
         index = self.get_index(user_id, lecture_id)
@@ -233,21 +295,21 @@ class Store:
             return True
 
     def get_note(self, user_id: UUID, lecture_id: UUID) -> Note | None:
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "notes.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "notes.json")
         return Note.model_validate(data) if data is not None else None
 
     def get_flashcards(self, user_id: UUID, lecture_id: UUID) -> list[Flashcard] | None:
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "flashcards.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "flashcards.json")
         return [Flashcard.model_validate(c) for c in data] if data is not None else None
 
     def get_quiz(self, user_id: UUID, lecture_id: UUID) -> list[QuizQuestion] | None:
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "quiz.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "quiz.json")
         return [QuizQuestion.model_validate(q) for q in data] if data is not None else None
 
     def get_index(self, user_id: UUID, lecture_id: UUID) -> "LectureIndex | None":
         from app.chat.index import INDEX_VERSION, LectureIndex
 
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "index.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "index.json")
         if data is None or data.get("version") != INDEX_VERSION:
             return None
         return LectureIndex.model_validate(data)
@@ -255,7 +317,7 @@ class Store:
     def get_graph(self, user_id: UUID, lecture_id: UUID) -> "LectureGraph | None":
         from app.graph import GRAPH_VERSION, LectureGraph
 
-        data = _read_json(self.lecture_dir(user_id, lecture_id) / "graph.json")
+        data = self._read(self.lecture_dir(user_id, lecture_id) / "graph.json")
         if data is None or data.get("version") != GRAPH_VERSION:
             return None
         return LectureGraph.model_validate(data)
@@ -263,11 +325,13 @@ class Store:
     def course_lectures(self, user_id: UUID, course_id: UUID) -> list[LectureRecord]:
         """This user's lectures in the course, in course order."""
         root = self.root / "users" / str(user_id) / "lectures"
-        if not root.is_dir():
-            return []
+        paths = set(root.glob("*/lecture.json")) if root.is_dir() else set()
+        if self.mirror is not None:
+            # After a restart most lectures are only in the mirror.
+            paths |= {root / name / "lecture.json" for name in self.mirror.list(self._key(root))}
         records = []
-        for path in root.glob("*/lecture.json"):
-            data = _read_json(path)
+        for path in sorted(paths):
+            data = self._read(path)
             if data is None:
                 continue
             record = LectureRecord.model_validate(data)
@@ -277,7 +341,7 @@ class Store:
 
     def slide_path(self, user_id: UUID, lecture_id: UUID, slide: int) -> Path | None:
         path = self.slides_dir(user_id, lecture_id) / f"{slide}.png"
-        return path if path.is_file() else None
+        return path if self._fetched(path) else None
 
 
 def _write_json(path: Path, data) -> None:
@@ -321,5 +385,7 @@ _store: Store | None = None
 def get_store() -> Store:
     global _store
     if _store is None or _store.root != Path(settings.data_dir):
-        _store = Store(Path(settings.data_dir))
+        from app.blobstore import blobstore_from_settings
+
+        _store = Store(Path(settings.data_dir), blobstore_from_settings())
     return _store

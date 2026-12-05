@@ -117,6 +117,6 @@ The worker runs online from `worker/Dockerfile`, so installed Sparq apps don't n
 **Free plan limits:**
 - 512 MB of memory: one lecture at a time (`JOB_WORKERS=1`), and no LibreOffice, so PowerPoint citations have no slide picture.
 - It sleeps after 15 minutes without requests; the next request waits about a minute. Before a demo, open `/health` to wake it.
-- Its disk is wiped on every restart and sleep. Notes, flashcards and quizzes are in Supabase already; the chat index and graph files move to Supabase Storage in a follow-up (#218).
+- Its disk is wiped on every restart and sleep. With `STORAGE_MIRROR=true` (set in `render.yaml`) the worker keeps a copy of its files (chat index, concept graph, slide images, lecture and job records) in the private Supabase Storage bucket `worker-files` and fetches them back when needed, so chat keeps working after a restart. A lecture that was *being processed* when the worker restarted shows as failed (`internal_error`): upload it again.
 
 Run the same image locally with Docker: `docker build -t sparq-worker worker && docker run -p 8000:8000 --env-file worker/.env sparq-worker`.
