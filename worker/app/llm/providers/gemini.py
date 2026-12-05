@@ -1,0 +1,124 @@
+"""Google Gemini via the google-genai SDK (free tier for the demo).
+
+Structured output: `response_mime_type="application/json"` + a Pydantic `response_schema`.
+Gemini caches repeated prefixes implicitly, so there is no explicit cache breakpoint.
+The free tier is rate limited per minute and per day; 429s are retried with backoff.
+"""
+
+import functools
+import logging
+import time
+
+from google import genai
+from google.genai import errors, types
+
+from app.config import settings
+from app.llm.errors import GenerationError
+from app.llm.providers.base import SYSTEM_PROMPT
+from app.llm.types import Image, LLMRequest, LLMResult, Text, Tier, Usage
+
+log = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 4
+
+
+@functools.cache
+def default_client() -> genai.Client:
+    if not settings.gemini_api_key:
+        raise GenerationError("GEMINI_API_KEY is not set in the worker environment.")
+    return genai.Client(api_key=settings.gemini_api_key)
+
+
+def to_parts(request: LLMRequest) -> list[types.Part]:
+    parts = []
+    for block in request.content:
+        if isinstance(block, Text):
+            parts.append(types.Part.from_text(text=block.text))
+        elif isinstance(block, Image):
+            parts.append(types.Part.from_bytes(data=block.data, mime_type=block.media_type))
+    return parts
+
+
+class GeminiProvider:
+    name = "gemini"
+
+    def __init__(self, client: genai.Client | None = None, sleep=time.sleep):
+        self._client = client
+        self._sleep = sleep
+
+    @property
+    def client(self) -> genai.Client:
+        return self._client or default_client()
+
+    def run(self, request: LLMRequest, model: str, tier: Tier) -> LLMResult:
+        config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            response_schema=request.output,
+            max_output_tokens=request.max_tokens,
+        )
+        response = self._generate(model, to_parts(request), config)
+
+        finish = _finish_reason(response)
+        if finish == "MAX_TOKENS":
+            raise GenerationError("The generated output was too long and got cut off.")
+        if finish in {"SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION"}:
+            raise GenerationError(f"Gemini declined to process this lecture ({finish}).")
+
+        output = response.parsed
+        if not isinstance(output, request.output):
+            try:
+                output = request.output.model_validate_json(response.text or "")
+            except ValueError as exc:
+                raise GenerationError(
+                    "Gemini returned output that does not match the expected format."
+                ) from exc
+
+        meta = response.usage_metadata
+        usage = Usage(
+            input_tokens=(meta.prompt_token_count or 0) if meta else 0,
+            output_tokens=(meta.candidates_token_count or 0) if meta else 0,
+            cache_read_tokens=(meta.cached_content_token_count or 0) if meta else 0,
+        )
+        return LLMResult(
+            output=output,
+            model=getattr(response, "model_version", None) or model,
+            provider=self.name,
+            tier=tier,
+            usage=usage,
+            cost_usd=0.0,  # free tier
+        )
+
+    def _generate(self, model: str, parts: list, config):
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                return self.client.models.generate_content(
+                    model=model, contents=parts, config=config
+                )
+            except errors.ClientError as exc:
+                if exc.code == 429 and attempt < MAX_ATTEMPTS:
+                    wait = 15 * attempt  # free tier: per-minute quotas
+                    log.warning("Gemini rate limited, retrying in %ds", wait)
+                    self._sleep(wait)
+                    continue
+                if exc.code in (401, 403):
+                    raise GenerationError("Gemini API key is missing or invalid.") from exc
+                if exc.code == 429:
+                    raise GenerationError("Gemini free-tier quota reached; try later.") from exc
+                raise GenerationError(f"Gemini rejected the request ({exc.code}).") from exc
+            except errors.ServerError as exc:
+                if attempt < MAX_ATTEMPTS:
+                    self._sleep(2**attempt)
+                    continue
+                raise GenerationError(f"Gemini server error ({exc.code}).") from exc
+            except errors.APIError as exc:
+                raise GenerationError(f"Gemini API error: {exc}") from exc
+        raise GenerationError("Gemini request failed.")  # pragma: no cover
+
+
+def _finish_reason(response) -> str | None:
+    candidates = getattr(response, "candidates", None) or []
+    if not candidates or candidates[0].finish_reason is None:
+        return None
+    reason = candidates[0].finish_reason
+    return getattr(reason, "name", None) or str(reason)

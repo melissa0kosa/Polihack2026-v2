@@ -28,3 +28,25 @@ def reply(parsed, stop_reason="end_turn", model="claude-opus-5-5"):
         usage=SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0),
         _request_id="req_test",
     )
+
+
+def use(fake) -> None:
+    """Route every Claude call through `fake` (the router picks it up as the claude provider)."""
+    from app import llm
+    from app.llm.providers.claude import ClaudeProvider
+
+    llm.set_providers({"claude": ClaudeProvider(fake)})
+
+
+def run_notes(*args, client, **kwargs):
+    from app.generate.notes import generate_notes
+
+    use(client)
+    return generate_notes(*args, **kwargs)
+
+
+def run_cards(*args, client, **kwargs):
+    from app.generate.cards import generate_cards
+
+    use(client)
+    return generate_cards(*args, **kwargs)

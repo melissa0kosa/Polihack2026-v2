@@ -12,10 +12,9 @@ from app.generate.cards import (
     DraftQuestion,
     QuestionCheck,
     QuestionReview,
-    generate_cards,
 )
 from app.generate.citations import DraftCitation
-from app.generate.claude import GenerationError
+from app.llm import GenerationError
 from app.models import (
     Citation,
     ExamTopic,
@@ -28,7 +27,7 @@ from app.models import (
     NoteSummary,
     QuizQuestion,
 )
-from tests.fakes import FakeClaude, reply
+from tests.fakes import FakeClaude, reply, run_cards
 
 LECTURE, COURSE = uuid4(), uuid4()
 
@@ -108,7 +107,7 @@ def test_cards_and_questions_end_to_end():
     draft = DraftCards(flashcards=[card()], questions=[question()])
     claude = FakeClaude(reply(draft), reply(review_all_ok(1)))
 
-    result = generate_cards(slides(), note(), COURSE, client=claude)
+    result = run_cards(slides(), note(), COURSE, client=claude)
 
     (flashcard,) = result.flashcards
     Flashcard.model_validate(flashcard.model_dump())
@@ -127,12 +126,11 @@ def test_cards_and_questions_end_to_end():
 
 
 def test_prompt_contains_concepts_topics_language_and_uses_cached_source(monkeypatch):
-    monkeypatch.setattr(settings, "cards_model", "claude-opus-5-5")
     claude = FakeClaude(
         reply(DraftCards(flashcards=[card()], questions=[question()])), reply(review_all_ok(1))
     )
 
-    generate_cards(slides(), note(language="ro"), COURSE, client=claude)
+    run_cards(slides(), note(language="ro"), COURSE, client=claude)
 
     first = claude.calls[0]
     assert first["model"] == "claude-opus-5-5" and first["output_format"] is DraftCards
@@ -154,7 +152,7 @@ def test_correct_answer_position_is_spread_out():
         reply(DraftCards(flashcards=[], questions=questions)), reply(review_all_ok(40))
     )
 
-    result = generate_cards(slides(), note(), COURSE, client=claude)
+    result = run_cards(slides(), note(), COURSE, client=claude)
 
     positions = Counter(q.correct_option_id for q in result.questions)
     assert len(positions) == 4, positions  # not always "a"
@@ -174,7 +172,7 @@ def test_bad_flashcards_are_dropped():
         ],
         questions=[],
     )
-    result = generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+    result = run_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
 
     assert [c.front for c in result.flashcards] == ["What is a heap?", "Other?"]
     assert result.flashcards[1].concept_id is None
@@ -196,21 +194,21 @@ def test_bad_flashcards_are_dropped():
 )
 def test_bad_questions_are_dropped(bad):
     draft = DraftCards(flashcards=[card()], questions=[question(**bad)])
-    result = generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+    result = run_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
     assert result.questions == [] and result.dropped == 1
 
 
 def test_duplicate_questions_are_dropped():
     draft = DraftCards(flashcards=[], questions=[question(), question()])
     claude = FakeClaude(reply(draft), reply(review_all_ok(1)))
-    result = generate_cards(slides(), note(), COURSE, client=claude)
+    result = run_cards(slides(), note(), COURSE, client=claude)
     assert len(result.questions) == 1 and result.dropped == 1
 
 
 def test_nothing_usable_is_an_error():
     draft = DraftCards(flashcards=[card(citations=[])], questions=[question(citations=[])])
     with pytest.raises(GenerationError):
-        generate_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
+        run_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft)))
 
 
 # --- review pass ---------------------------------------------------------------------------
@@ -224,28 +222,24 @@ def test_review_rejects_flagged_questions():
             QuestionCheck(id="q2", ok=True, problem=None),
         ]
     )
-    result = generate_cards(
-        slides(), note(), COURSE, client=FakeClaude(reply(draft), reply(review))
-    )
+    result = run_cards(slides(), note(), COURSE, client=FakeClaude(reply(draft), reply(review)))
     assert [q.question for q in result.questions] == ["Q2?"] and result.rejected == 1
 
 
 def test_review_failure_keeps_questions():
     draft = DraftCards(flashcards=[], questions=[question()])
     claude = FakeClaude(reply(draft), reply(None, stop_reason="refusal"))
-    result = generate_cards(slides(), note(), COURSE, client=claude)
+    result = run_cards(slides(), note(), COURSE, client=claude)
     assert len(result.questions) == 1 and result.rejected == 0
 
 
 def test_review_can_be_disabled(monkeypatch):
     monkeypatch.setattr(settings, "review_questions", False)
     claude = FakeClaude(reply(DraftCards(flashcards=[], questions=[question()])))
-    generate_cards(slides(), note(), COURSE, client=claude)
+    run_cards(slides(), note(), COURSE, client=claude)
     assert len(claude.calls) == 1
 
 
 def test_generation_refusal_raises():
     with pytest.raises(GenerationError):
-        generate_cards(
-            slides(), note(), COURSE, client=FakeClaude(reply(None, stop_reason="refusal"))
-        )
+        run_cards(slides(), note(), COURSE, client=FakeClaude(reply(None, stop_reason="refusal")))

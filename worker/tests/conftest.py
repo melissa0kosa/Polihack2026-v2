@@ -62,3 +62,24 @@ def make_wav(path: Path, seconds: float, silent: bool = False) -> Path:
 @pytest.fixture
 def work_dir(tmp_path: Path) -> Path:
     return tmp_path / "lecture"
+
+
+@pytest.fixture(autouse=True)
+def llm_test_env(monkeypatch):
+    """No network, no response cache, and one Claude model on every tier (no escalation).
+
+    Tests for routing/escalation override the tier models themselves.
+    """
+    from app import llm
+    from app.config import settings
+    from app.llm.pricing import ledger
+
+    monkeypatch.setattr(settings, "llm_profile", "claude")
+    monkeypatch.setattr(settings, "force_tier", "")
+    monkeypatch.setattr(settings, "llm_cache", False)
+    for tier in ("fast", "standard", "premium"):
+        monkeypatch.setattr(settings, f"claude_{tier}_model", "claude-opus-5-5")
+    ledger.entries.clear()
+    yield
+    llm.set_providers(None)
+    ledger.entries.clear()

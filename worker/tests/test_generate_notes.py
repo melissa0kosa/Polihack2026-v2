@@ -7,7 +7,6 @@ import pytest
 
 from app.config import settings
 from app.extract import ExtractedSlide, ExtractionResult, SourceKind, TranscriptSegment
-from app.generate.claude import FALLBACK_BETA, GenerationError
 from app.generate.notes import (
     BulletCheck,
     DraftBullet,
@@ -18,11 +17,12 @@ from app.generate.notes import (
     DraftNotes,
     DraftSection,
     VerificationResult,
-    generate_notes,
 )
 from app.generate.source import MAX_IMAGES, source_blocks
+from app.llm import GenerationError, Image, LLMRequest, Task, Text
+from app.llm.providers.claude import FALLBACK_BETA, to_content
 from app.models import Note
-from tests.fakes import FakeClaude, reply
+from tests.fakes import FakeClaude, reply, run_notes
 
 LECTURE = uuid4()
 
@@ -90,7 +90,7 @@ def all_verified(*ids):
 def test_slide_notes_end_to_end():
     claude = FakeClaude(reply(draft()), reply(all_verified("s1b1", "s1b2")))
 
-    result = generate_notes(slides(), LECTURE, "en", client=claude)
+    result = run_notes(slides(), LECTURE, "en", client=claude)
 
     note = result.note
     Note.model_validate(note.model_dump())  # contract shape
@@ -108,11 +108,9 @@ def test_slide_notes_end_to_end():
 
 
 def test_request_uses_settings_fallback_and_structured_output(monkeypatch):
-    monkeypatch.setattr(settings, "notes_model", "claude-opus-5-5")
-    monkeypatch.setattr(settings, "notes_effort", "medium")
     claude = FakeClaude(reply(draft()), reply(all_verified("s1b1", "s1b2")))
 
-    generate_notes(slides(), LECTURE, "ro", client=claude)
+    run_notes(slides(), LECTURE, "ro", client=claude)
 
     call = claude.calls[0]
     assert call["model"] == "claude-opus-5-5"
@@ -130,7 +128,7 @@ def test_request_uses_settings_fallback_and_structured_output(monkeypatch):
 
 def test_served_by_fallback_model_is_recorded():
     claude = FakeClaude(reply(draft(), model="claude-opus-4-8"), reply(all_verified()))
-    assert generate_notes(slides(), LECTURE, "en", client=claude).note.model == "claude-opus-4-8"
+    assert run_notes(slides(), LECTURE, "en", client=claude).note.model == "claude-opus-4-8"
 
 
 def test_transcript_citations_snap_to_segments():
@@ -150,7 +148,7 @@ def test_transcript_citations_snap_to_segments():
     )
     claude = FakeClaude(reply(notes), reply(all_verified("s1b1", "s1b2")))
 
-    content = generate_notes(transcript(), LECTURE, "en", client=claude).note.content
+    content = run_notes(transcript(), LECTURE, "en", client=claude).note.content
 
     first, second = (b.citations[0] for b in content.sections[0].bullets)
     assert (first.start_sec, first.end_sec, first.slide) == (10, 60, None)
@@ -180,7 +178,7 @@ def test_items_without_valid_citations_are_dropped_and_ids_renumbered():
     )
     claude = FakeClaude(reply(notes), reply(all_verified("s1b1")))
 
-    result = generate_notes(slides(), LECTURE, "en", client=claude)
+    result = run_notes(slides(), LECTURE, "en", client=claude)
 
     sections = result.note.content.sections
     assert [(s.id, s.heading) for s in sections] == [("s1", "Kept")]
@@ -195,7 +193,7 @@ def test_no_traceable_notes_is_an_error():
         sections=[DraftSection(heading="x", bullets=[DraftBullet(text="y", citations=[])])]
     )
     with pytest.raises(GenerationError):
-        generate_notes(slides(), LECTURE, "en", client=FakeClaude(reply(notes)))
+        run_notes(slides(), LECTURE, "en", client=FakeClaude(reply(notes)))
 
 
 def test_long_quotes_are_truncated_to_contract_limit():
@@ -208,9 +206,7 @@ def test_long_quotes_are_truncated_to_contract_limit():
         ]
     )
     claude = FakeClaude(reply(notes), reply(all_verified("s1b1")))
-    bullet = (
-        generate_notes(slides(), LECTURE, "en", client=claude).note.content.sections[0].bullets[0]
-    )
+    bullet = run_notes(slides(), LECTURE, "en", client=claude).note.content.sections[0].bullets[0]
     assert len(bullet.citations[0].quote) == 200
 
 
@@ -222,21 +218,21 @@ def test_unsupported_bullet_makes_note_unverified():
         checks=[BulletCheck(id="s1b1", supported=True), BulletCheck(id="s1b2", supported=False)]
     )
     claude = FakeClaude(reply(draft()), reply(checks))
-    note = generate_notes(slides(), LECTURE, "en", client=claude).note
+    note = run_notes(slides(), LECTURE, "en", client=claude).note
     assert [b.verified for b in note.content.sections[0].bullets] == [True, False]
     assert note.verified is False
 
 
 def test_verification_failure_is_not_fatal():
     claude = FakeClaude(reply(draft()), reply(None, stop_reason="max_tokens"))
-    note = generate_notes(slides(), LECTURE, "en", client=claude).note
+    note = run_notes(slides(), LECTURE, "en", client=claude).note
     assert note.verified is False and note.content.sections
 
 
 def test_verification_can_be_disabled(monkeypatch):
     monkeypatch.setattr(settings, "verify_notes", False)
     claude = FakeClaude(reply(draft()))
-    note = generate_notes(slides(), LECTURE, "en", client=claude).note
+    note = run_notes(slides(), LECTURE, "en", client=claude).note
     assert len(claude.calls) == 1 and note.verified is False
 
 
@@ -253,7 +249,7 @@ def test_verification_can_be_disabled(monkeypatch):
 )
 def test_bad_responses_raise_generation_error(response, message):
     with pytest.raises(GenerationError) as err:
-        generate_notes(slides(), LECTURE, "en", client=FakeClaude(response))
+        run_notes(slides(), LECTURE, "en", client=FakeClaude(response))
     assert message in err.value.message and err.value.code == "generation_failed"
 
 
@@ -262,7 +258,7 @@ def test_connection_error_is_mapped():
         request=httpx2.Request("POST", "https://api.anthropic.com")
     )
     with pytest.raises(GenerationError) as err:
-        generate_notes(slides(), LECTURE, "en", client=FakeClaude(error))
+        run_notes(slides(), LECTURE, "en", client=FakeClaude(error))
     assert "reach" in err.value.message
 
 
@@ -272,7 +268,7 @@ def test_status_error_is_mapped():
         "boom", response=httpx2.Response(500, request=request), body=None
     )
     with pytest.raises(GenerationError) as err:
-        generate_notes(slides(), LECTURE, "en", client=FakeClaude(error))
+        run_notes(slides(), LECTURE, "en", client=FakeClaude(error))
     assert "500" in err.value.message
 
 
@@ -293,13 +289,25 @@ def test_source_blocks_attach_images_for_low_text_slides(tmp_path: Path):
     )
     blocks = source_blocks(extraction)
 
-    types = [b["type"] for b in blocks]
-    assert types.count("image") == 1  # only the low-text slide
-    texts = "\n".join(b["text"] for b in blocks if b["type"] == "text")
+    assert sum(isinstance(b, Image) for b in blocks) == 1  # only the low-text slide
+    texts = "\n".join(b.text for b in blocks if isinstance(b, Text))
     assert '<slide n="1">' in texts and "(no text on this slide)" in texts
     assert "<speaker_notes>\nsay this\n</speaker_notes>" in texts
-    assert blocks[-1]["cache_control"] == {"type": "ephemeral"}
-    assert sum("cache_control" in b for b in blocks) == 1
+
+
+def test_claude_request_puts_one_cache_breakpoint_after_the_source():
+    blocks = source_blocks(slides())
+    request = LLMRequest(
+        task=Task.NOTES,
+        content=[*blocks, Text("task")],
+        output=DraftNotes,
+        cache_prefix=len(blocks),
+    )
+    content = to_content(request)
+    assert content[len(blocks) - 1]["cache_control"] == {"type": "ephemeral"}
+    assert sum("cache_control" in b for b in content) == 1
+    batch_marker = to_content(request, cache_ttl="1h")[len(blocks) - 1]["cache_control"]
+    assert batch_marker == {"type": "ephemeral", "ttl": "1h"}
 
 
 def test_source_blocks_cap_images(tmp_path: Path):
@@ -309,9 +317,9 @@ def test_source_blocks_cap_images(tmp_path: Path):
         kind=SourceKind.SLIDES,
         slides=[ExtractedSlide(slide=i, text="", image_path=image) for i in range(1, 40)],
     )
-    assert [b["type"] for b in source_blocks(extraction)].count("image") == MAX_IMAGES
+    assert sum(isinstance(b, Image) for b in source_blocks(extraction)) == MAX_IMAGES
 
 
 def test_transcript_source_has_time_markers():
     (block,) = source_blocks(transcript())
-    assert "[t=10.0-25.0] Un heap este un arbore complet." in block["text"]
+    assert "[t=10.0-25.0] Un heap este un arbore complet." in block.text

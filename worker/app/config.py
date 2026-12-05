@@ -15,21 +15,37 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
 
     # Speech-to-text: any OpenAI-compatible /audio/transcriptions endpoint.
-    # OpenAI: https://api.openai.com/v1 + whisper-1
-    # Groq:   https://api.groq.com/openai/v1 + whisper-large-v3-turbo
-    transcription_api_url: str = "https://api.openai.com/v1"
+    # Groq (free tier, default): https://api.groq.com/openai/v1 + whisper-large-v3-turbo
+    # OpenAI (paid):             https://api.openai.com/v1 + whisper-1
+    transcription_api_url: str = "https://api.groq.com/openai/v1"
     transcription_api_key: str = ""
-    transcription_model: str = "whisper-1"
+    transcription_model: str = "whisper-large-v3-turbo"
     # Providers cap uploads at ~25 MB; 20 min of 24 kbps Opus is ~3.6 MB.
     transcription_chunk_sec: int = 1200
 
-    # Claude. Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile when empty.
-    notes_model: str = "claude-opus-5-5"
-    notes_effort: str = "medium"  # low | medium | high | xhigh | max
+    # --- LLM routing (app/llm) -------------------------------------------------------------
+    # free:   every tier on Google Gemini's free tier (demo, costs nothing)
+    # claude: fast=Haiku, standard=Sonnet, premium=Opus (paid, prompt caching + batch)
+    llm_profile: str = "free"
+    # Force one tier for every task (e.g. "premium" for a showcase); empty = route normally.
+    force_tier: str = ""
+
+    gemini_api_key: str = ""
+    gemini_fast_model: str = "gemini-flash-lite-latest"
+    gemini_standard_model: str = "gemini-flash-latest"
+    # Same as standard by default (no escalation): Pro models may not be on the free tier.
+    gemini_premium_model: str = "gemini-flash-latest"
+
+    # Claude credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile when empty.
+    claude_fast_model: str = "claude-haiku-5-5"
+    claude_standard_model: str = "claude-sonnet-5-5"
+    claude_premium_model: str = "claude-opus-5-5"
+
+    # Deduplication: identical requests are served from this cache instead of the API.
+    llm_cache: bool = True
+    llm_cache_dir: str = "data/llm_cache"
+
     verify_notes: bool = True
-    verify_model: str = "claude-opus-5-5"
-    cards_model: str = "claude-opus-5-5"
-    cards_effort: str = "medium"
     review_questions: bool = True
 
     # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
