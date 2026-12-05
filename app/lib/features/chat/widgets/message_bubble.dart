@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/chat.dart';
@@ -79,6 +80,15 @@ class MessageBubble extends StatelessWidget {
               ],
             ),
           ],
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: IconButton(
+              tooltip: 'Copy answer',
+              icon: const Icon(Icons.copy, size: 16),
+              visualDensity: VisualDensity.compact,
+              onPressed: () => _copy(context),
+            ),
+          ),
         ],
       );
     }
@@ -107,6 +117,21 @@ class MessageBubble extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _copy(BuildContext context) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await Clipboard.setData(ClipboardData(text: message.content));
+    } catch (_) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Could not copy the answer.')),
+      );
+      return;
+    }
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Answer copied')));
   }
 }
 

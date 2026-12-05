@@ -241,6 +241,103 @@ void main() {
     expect(find.text('Question'), findsOneWidget, reason: 'stored once');
   });
 
+  testWidgets('quota_exceeded says when to try again', (tester) async {
+    final soon = DateTime.now().add(const Duration(minutes: 2));
+    chat.replies.add(
+      WorkerException('quota_exceeded', 'limit', retryAt: soon.toUtc()),
+    );
+    await pumpAt(tester, '/courses/c/chat');
+    await ask(tester, 'Question');
+    // "at" today, or "tomorrow at" if the test runs just before midnight.
+    expect(
+      find.textContaining(
+        RegExp(r'limit is reached for now\. Try again .*at '),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an answer can be copied', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    chat.replies.add(reply('Four conditions [1]'));
+    await pumpAt(tester, '/courses/c/chat');
+    await ask(tester, 'Question');
+    expect(
+      find.byTooltip('Copy answer'),
+      findsOneWidget,
+      reason: 'answers only',
+    );
+
+    await tester.tap(find.byTooltip('Copy answer'));
+    await settle(tester);
+    expect(copied, 'Four conditions [1]');
+    expect(find.text('Answer copied'), findsOneWidget);
+  });
+
+  testWidgets('the input keeps focus after sending', (tester) async {
+    chat.replies
+      ..add(reply('One'))
+      ..add(reply('Two'));
+    await pumpAt(tester, '/courses/c/chat');
+    await tester.tap(find.text('Summarize the main ideas'));
+    await settle(tester);
+    EditableText input() => tester.widget<EditableText>(
+      find.descendant(
+        of: find.byType(TextField),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(input().focusNode.hasFocus, isTrue, reason: 'after a suggestion');
+
+    await ask(tester, 'Second');
+    expect(input().focusNode.hasFocus, isTrue, reason: 'after Send');
+  });
+
+  group('chatRetryTime', () {
+    final now = DateTime(2026, 12, 5, 14);
+    String hm(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+    String? of(DateTime? at) => chatRetryTime(at, now: now, formatTime: hm);
+
+    test('today, tomorrow, or nothing', () {
+      expect(of(DateTime(2026, 12, 5, 16)), 'at 16:00');
+      expect(of(DateTime(2026, 12, 6, 8, 30)), 'tomorrow at 8:30');
+      expect(of(DateTime(2026, 12, 8, 8)), isNull, reason: 'days away');
+      expect(of(DateTime(2026, 12, 5, 13)), isNull, reason: 'already past');
+      expect(of(null), isNull);
+    });
+
+    test('a UTC retry_at is shown in local time', () {
+      final at = DateTime(2026, 12, 5, 16);
+      expect(of(at.toUtc()), 'at 16:00');
+    });
+
+    test('message falls back without a time', () {
+      expect(
+        chatErrorMessage('quota_exceeded', retryTime: 'at 16:00'),
+        'The AI limit is reached for now. Try again at 16:00.',
+      );
+      expect(
+        chatErrorMessage('quota_exceeded'),
+        'The AI limit is reached for now. Try again later.',
+      );
+    });
+  });
+
   testWidgets('a lecture chat asks only that lecture, in its language', (
     tester,
   ) async {
