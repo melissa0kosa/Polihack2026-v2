@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
+import 'package:study_app/app/theme.dart';
+import 'package:study_app/app/theme_mode.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
 
@@ -47,6 +49,14 @@ Finder appBarTitle(String text) =>
 Finder settingsList() => find
     .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
     .first;
+
+Future<void> tapInSettings(WidgetTester tester, Finder target) async {
+  target = target.first;
+  await tester.scrollUntilVisible(target, 100, scrollable: settingsList());
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
 
 Finder navItem(Type navType, String label) =>
     find.descendant(of: find.byType(navType), matching: find.text(label));
@@ -184,5 +194,67 @@ void main() {
       scrollable: settingsList(),
     );
     expect(find.textContaining('Supabase not configured'), findsOneWidget);
+  });
+
+  testWidgets('Settings: reading font, spacing, size and motion', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
+
+    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+    MediaQueryData media() =>
+        MediaQuery.of(tester.element(find.text('PREVIEW')));
+
+    expect(theme().scaffoldBackgroundColor, AppPalette.light.background);
+    expect(theme().textTheme.bodyMedium?.height, LineSpacing.normal.height);
+
+    await tapInSettings(tester, find.text('OpenDyslexic'));
+    expect(theme().textTheme.bodyMedium?.fontFamily, 'OpenDyslexic');
+    expect(theme().extension<AppPalette>()?.leftAlignReading, isTrue);
+
+    await tapInSettings(tester, find.text('Atkinson Hyperlegible'));
+    expect(theme().textTheme.bodyMedium?.fontFamily, 'Atkinson Hyperlegible');
+
+    await tapInSettings(tester, find.text('Relaxed'));
+    expect(theme().textTheme.bodyMedium?.height, LineSpacing.relaxed.height);
+
+    await tapInSettings(tester, find.text('Wider letter spacing'));
+    expect(theme().textTheme.bodyMedium?.letterSpacing, greaterThan(0.5));
+
+    await tapInSettings(tester, find.text('XL'));
+    expect(media().textScaler.scale(10), closeTo(13, 0.01));
+
+    await tapInSettings(tester, find.text('Reduce motion'));
+    expect(media().disableAnimations, isTrue);
+
+    await tapInSettings(tester, find.text('Reset reading and study settings'));
+    expect(media().disableAnimations, isFalse);
+    expect(media().textScaler.scale(10), closeTo(10, 0.01));
+  });
+
+  testWidgets('Settings: colour palette changes light and dark', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
+    ThemeData theme() => Theme.of(tester.element(find.text('PREVIEW')));
+
+    expect(theme().colorScheme.primary, AppPalette.light.ink);
+
+    await tapInSettings(tester, find.text('Coastal blue'));
+    expect(theme().scaffoldBackgroundColor, AppPalette.coastalLight.background);
+    expect(theme().colorScheme.primary, AppPalette.coastalLight.accent);
+
+    await tapInSettings(tester, find.text('Rose'));
+    expect(theme().colorScheme.primary, AppPalette.roseLight.accent);
+
+    await tapInSettings(
+      tester,
+      find.descendant(
+        of: find.byType(SegmentedButton<ThemeMode>),
+        matching: find.text('Dark'),
+      ),
+    );
+    expect(theme().scaffoldBackgroundColor, AppPalette.roseDark.background);
+    expect(theme().colorScheme.primary, AppPalette.roseDark.accent);
   });
 }
