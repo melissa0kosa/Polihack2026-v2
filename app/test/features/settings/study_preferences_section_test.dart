@@ -8,7 +8,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/theme.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/study_preferences_repository.dart';
+import 'package:study_app/core/planner/planner.dart';
 import 'package:study_app/features/settings/widgets/study_preferences_section.dart';
+import 'package:study_app/features/study_plan/data/study_plan_providers.dart';
 
 void main() {
   late AppDatabase db;
@@ -44,7 +46,10 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [studyPreferencesRepositoryProvider.overrideWithValue(repo)],
+        overrides: [
+          studyPreferencesRepositoryProvider.overrideWithValue(repo),
+          planClockProvider.overrideWithValue(() => DateTime(2026, 12, 7, 9)),
+        ],
         child: MaterialApp(
           theme: AppTheme.build(Brightness.light),
           home: const Scaffold(
@@ -129,6 +134,49 @@ void main() {
     expect(button('Longer study block').onPressed, isNull);
     expect(button('Shorter break').onPressed, isNull);
     expect(button('Shorter study block').onPressed, isNotNull);
+  });
+
+  testWidgets('breaks: added from a range, shown as one, removable', (
+    tester,
+  ) async {
+    await tester.runAsync(
+      () => repo.save(
+        StudyPreferences(
+          breakDates: {CalendarDate(2026, 12, 1), CalendarDate(2026, 12, 10)},
+        ),
+      ),
+    );
+    await pump(tester);
+    // Past breaks aren't shown.
+    expect(find.text('Thu 10 Dec'), findsOneWidget);
+    expect(find.textContaining('1 Dec'), findsNothing);
+
+    await tester.tap(find.text('Add break'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('24').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('26').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    await drain(tester);
+
+    expect(find.text('Thu 24 Dec – Sat 26 Dec'), findsOneWidget);
+    expect(
+      (await saved(tester)).breakDates,
+      containsAll([
+        CalendarDate(2026, 12, 10),
+        CalendarDate(2026, 12, 24),
+        CalendarDate(2026, 12, 25),
+        CalendarDate(2026, 12, 26),
+      ]),
+    );
+
+    await tester.tap(find.byTooltip('Remove break Thu 24 Dec – Sat 26 Dec'));
+    await drain(tester);
+    final left = (await saved(tester)).breakDates;
+    expect(left, contains(CalendarDate(2026, 12, 10)));
+    expect(left, isNot(contains(CalendarDate(2026, 12, 25))));
   });
 
   testWidgets('small window: no overflow', (tester) async {

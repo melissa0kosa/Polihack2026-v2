@@ -329,6 +329,37 @@ void main() {
     expect(find.text('Plan Linear Algebra'), findsOneWidget);
   });
 
+  testWidgets('a left-out lecture can be planned anyway (#255)', (
+    tester,
+  ) async {
+    await addLecturesToDb(tester);
+    await tester.runAsync(() async {
+      await plans.savePlan(
+        courseId: 'c',
+        examDate: CalendarDate(2026, 12, 21),
+        hoursPerDay: const WeeklyHours.everyDay(1),
+      );
+      // As the planner's triage would write it (§2.11).
+      await db.customStatement(
+        "UPDATE study_plans SET adjustments = "
+        "'[{\"code\":\"dropped\",\"lecture_id\":\"l2\",\"reason\":\"strong\"}]'",
+      );
+    });
+    await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
+
+    expect(find.text('Left out so the rest fits'), findsOneWidget);
+    await tester.ensureVisible(find.text('Plan it anyway'));
+    await tester.tap(find.text('Plan it anyway'));
+    await drain(tester);
+    await settle(tester);
+
+    expect(find.text('Sorting.pdf is back in the plan.'), findsOneWidget);
+    final plan = (await tester.runAsync(() => plans.watchPlan('c').first))!;
+    expect(plan.pinnedLectureIds, contains('l2'));
+    expect(find.text('Left out so the rest fits'), findsNothing);
+  });
+
   testWidgets('says why the plan changed (#255)', (tester) async {
     await addLecturesToDb(tester);
     await tester.runAsync(() async {
