@@ -10,6 +10,7 @@ import 'core/db/database.dart';
 import 'core/db/plan_refresher.dart';
 import 'core/moodle/moodle_sync.dart';
 import 'core/notifications/reminders.dart';
+import 'core/storage/legacy_data_folder.dart';
 import 'core/storage/lecture_file_uploader.dart';
 import 'core/sync/sync_providers.dart';
 import 'core/watcher/folder_watcher.dart';
@@ -17,6 +18,9 @@ import 'core/watcher/upload_queue.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Before anything opens the database, preferences or the saved session:
+  // bring the data of versions before the rename to Sparq along (#219).
+  await moveLegacyDataFolder();
 
   // Supabase is optional: without SUPABASE_URL / SUPABASE_ANON_KEY the app runs local only.
   final config = AppConfig.fromEnvironment();
