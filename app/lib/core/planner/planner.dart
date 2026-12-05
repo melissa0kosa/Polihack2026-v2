@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'activity.dart' show LectureStrength;
+import 'activity.dart' show LectureStrength, StudyMix, TaskOrder;
 
-export 'activity.dart' show LectureStrength;
+export 'activity.dart' show LectureStrength, StudyMix, TaskOrder;
 
 /// Study-plan generator (issue #17, contracts §2.11 / §2.12).
 ///
@@ -47,6 +47,15 @@ export 'activity.dart' show LectureStrength;
 /// - **weak / strong lectures** ([PlannerLecture.strength]): in review rounds a weak lecture
 ///   comes up twice as often (still at most once a day), a strong one only until it was quizzed
 ///   once.
+/// - **breaks** ([PlannerInput.breakMinutes]): a break before every block of a day but the
+///   first, taken from that day's hours. After a break, a block is at least [minBlockMinutes]
+///   (or what is left of the lecture), so a day never ends in a few-minute scrap.
+/// - **order** ([PlannerInput.taskOrder]): `hardest_first` learns weak lectures first, then
+///   untested and low-scoring ones, strong ones last; `course_order` keeps the lecture order.
+/// - **mix** ([PlannerInput.mix]): `more_quizzes` gives the exam's review phase ~40% of the
+///   days instead of ~30% (learn ~50%). `more_cards` adds a [cardBlockMinutes] flashcard review
+///   (`review_cards` without `card_count`: the cards due that day) on every day after today:
+///   before the quizzes on review days (exam, revise), after the learning otherwise.
 ///
 /// Rest days and skipped weekdays are applied to the hours before they get here
 /// (`effectiveHours` in activity.dart).
@@ -74,6 +83,15 @@ const openCatchUpDays = 90;
 
 /// Days a `revise` plan covers without a target date.
 const openReviseDays = 14;
+
+/// Shortest block after a break, unless less of the lecture is left.
+const minBlockMinutes = 15;
+
+/// A daily flashcard block with `mix = more_cards`.
+const cardBlockMinutes = 20;
+
+/// Shortest daily flashcard block worth planning.
+const minCardBlockMinutes = 10;
 
 /// Contract enum `StudyPlan.goal` (§2.11, v4).
 enum PlanGoal {
@@ -261,6 +279,9 @@ class PlannerInput {
     this.minutesUsedToday = 0,
     this.pace = 1.0,
     this.sessionMinutes,
+    this.breakMinutes = 0,
+    this.taskOrder = TaskOrder.courseOrder,
+    this.mix = StudyMix.balanced,
   }) : assert(pace > 0),
        assert(sessionMinutes == null || sessionMinutes > 0);
 
@@ -289,6 +310,15 @@ class PlannerInput {
   /// Longest single task (one study block); null = no limit.
   final int? sessionMinutes;
 
+  /// Break before every block of a day but the first, taken from the day's hours.
+  final int breakMinutes;
+
+  /// The order lectures are learned in.
+  final TaskOrder taskOrder;
+
+  /// How review time is shared between quizzes and flashcards.
+  final StudyMix mix;
+
   /// The same input with the pace applied to the learning still to do.
   PlannerInput _paced() {
     if (pace == 1.0) return this;
@@ -313,11 +343,11 @@ class PlannerInput {
       dueCardCount: dueCardCount,
       minutesUsedToday: minutesUsedToday,
       sessionMinutes: sessionMinutes,
+      breakMinutes: breakMinutes,
+      taskOrder: taskOrder,
+      mix: mix,
     );
   }
-
-  int _block(int minutes) =>
-      sessionMinutes == null ? minutes : min(minutes, sessionMinutes!);
 }
 
 /// Contract enum `StudyTask.phase`.
@@ -401,12 +431,8 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   final days = input.startDate.daysUntil(
     examDate,
   ); // exam day itself is not planned
-  final lectures = [...input.lectures]
-    ..sort((a, b) {
-      final byOrder = a.orderIndex.compareTo(b.orderIndex);
-      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
-    });
-  final cardMinutes = (max(0, input.dueCardCount) * secondsPerCard / 60).ceil();
+  final lectures = _learnOrder(input);
+  final cardMinutes = _cardMinutes(input);
   final learnNeed = lectures.fold<int>(0, (sum, l) => sum + l.remainingMinutes);
   final totalNeed =
       learnNeed +
@@ -422,37 +448,11 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
     );
   }
 
-  final dates = [for (var i = 0; i < days; i++) input.startDate.addDays(i)];
-  final free = [
-    for (final d in dates)
-      (input.hoursPerDay.forWeekday(d.weekday).clamp(0, 16) * 60).floor(),
-  ];
-  free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
+  final window = _Window(input, days);
+  final reviewShare = input.mix == StudyMix.moreQuizzes ? 0.4 : 0.3;
   final finalDays = days >= 2 ? max(1, (days * 0.1).round()) : 0;
-  final reviewDays = days >= 3 ? (days * 0.3).round() : 0;
+  final reviewDays = days >= 3 ? (days * reviewShare).round() : 0;
   final learnDays = days - finalDays - reviewDays;
-
-  final tasks = <PlannedTask>[];
-  void add(
-    int day,
-    PlanPhase phase,
-    PlanTaskType type,
-    int minutes, {
-    String? lectureId,
-    int? cardCount,
-  }) {
-    tasks.add(
-      PlannedTask(
-        date: dates[day],
-        phase: phase,
-        type: type,
-        estimatedMinutes: minutes,
-        lectureId: lectureId,
-        cardCount: cardCount,
-      ),
-    );
-    free[day] = max(0, free[day] - minutes);
-  }
 
   PlanPhase phaseOf(int day) => day < learnDays
       ? PlanPhase.learn
@@ -461,48 +461,23 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
       : PlanPhase.finalPhase;
 
   // 1. Cards due today.
-  if (cardMinutes > 0) {
-    add(
-      0,
-      phaseOf(0),
-      PlanTaskType.reviewCards,
-      cardMinutes,
-      cardCount: input.dueCardCount,
-    );
-  }
+  window.addDueCards(input, phaseOf(0));
 
-  // 2. Learn, in lecture order, spilling into later days when needed.
-  var allLearned = true;
-  var day = 0;
-  for (final lecture in lectures) {
-    var left = lecture.remainingMinutes;
-    while (left > 0) {
-      while (day < days && free[day] == 0) {
-        day++;
-      }
-      if (day >= days) break;
-      final minutes = input._block(min(left, free[day]));
-      add(
-        day,
-        PlanPhase.learn,
-        PlanTaskType.learnLecture,
-        minutes,
-        lectureId: lecture.id,
-      );
-      left -= minutes;
-    }
-    if (left > 0) allLearned = false;
-  }
+  // 2. Learn, spilling into later days when needed.
+  final (allLearned, _) = window.learn(lectures);
 
   // 3. Review: weakest lectures first, at most once per lecture per day.
   final byWeakness = _weakestFirst(lectures);
   final quizzed = <String>{};
   final rounds = _ReviewRounds(byWeakness);
   for (var d = learnDays; d < learnDays + reviewDays; d++) {
+    if (input.mix == StudyMix.moreCards) {
+      window.addCardBlock(d, PlanPhase.review);
+    }
     rounds.fillDay(
-      () => free[d] >= quizMinutes,
+      () => window.avail(d) >= quizMinutes,
       quizzed,
-      (lecture) => add(
+      (lecture) => window.add(
         d,
         PlanPhase.review,
         PlanTaskType.quiz,
@@ -516,12 +491,12 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   var hasMock = false;
   if (lectures.isNotEmpty) {
     for (var d = days - finalDays; d < days; d++) {
-      if (free[d] >= minMockExamMinutes) {
-        add(
+      if (window.avail(d) >= minMockExamMinutes) {
+        window.add(
           d,
           PlanPhase.finalPhase,
           PlanTaskType.mockExam,
-          min(free[d], mockExamMinutes),
+          min(window.avail(d), mockExamMinutes),
         );
         hasMock = true;
       }
@@ -531,7 +506,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   // Few days: place what did not fit its phase on the latest day that still has time.
   int? latestWith(int minutes) {
     for (var d = days - 1; d >= 0; d--) {
-      if (free[d] >= minutes) return d;
+      if (window.avail(d) >= minutes) return d;
     }
     return null;
   }
@@ -539,7 +514,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   for (final lecture in byWeakness.where((l) => !quizzed.contains(l.id))) {
     final d = latestWith(quizMinutes);
     if (d == null) break;
-    add(
+    window.add(
       d,
       PlanPhase.review,
       PlanTaskType.quiz,
@@ -551,11 +526,11 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   if (lectures.isNotEmpty && !hasMock) {
     final d = latestWith(minMockExamMinutes);
     if (d != null) {
-      add(
+      window.add(
         d,
         PlanPhase.finalPhase,
         PlanTaskType.mockExam,
-        min(free[d], mockExamMinutes),
+        min(window.avail(d), mockExamMinutes),
       );
       hasMock = true;
     }
@@ -565,17 +540,10 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
       allLearned &&
       quizzed.length == lectures.length &&
       (lectures.isEmpty || hasMock);
-  // By date; within a day in the order added (List.sort is not stable, so sort indexes).
-  final order = {for (final (i, d) in dates.indexed) d: i};
-  final indexes = List.generate(tasks.length, (i) => i)
-    ..sort((a, b) {
-      final byDay = order[tasks[a].date]!.compareTo(order[tasks[b].date]!);
-      return byDay != 0 ? byDay : a.compareTo(b);
-    });
   return GeneratedPlan(
     fits: fits,
     requiredHoursPerDay: _roundUpToHalf(totalNeed / days / 60),
-    tasks: List.unmodifiable([for (final i in indexes) tasks[i]]),
+    tasks: window.sorted(),
   );
 }
 
@@ -593,19 +561,37 @@ class _Window {
                   60)
               .floor(),
       ],
-      sessionMinutes = input.sessionMinutes {
-    if (days > 0) free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
+      sessionMinutes = input.sessionMinutes,
+      breakMinutes = max(0, input.breakMinutes),
+      blocks = List.filled(max(0, days), 0) {
+    if (days > 0) {
+      free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
+      // Studied today already: the next block comes after a break.
+      if (input.minutesUsedToday > 0) blocks[0] = 1;
+    }
   }
 
   final List<CalendarDate> dates;
   final List<int> free;
   final tasks = <PlannedTask>[];
 
-  /// Longest single task; set from the input by the goals that learn.
-  int? sessionMinutes;
+  /// Longest single task.
+  final int? sessionMinutes;
+
+  /// Break before every block of a day but the first.
+  final int breakMinutes;
+
+  /// Blocks placed on each day so far.
+  final List<int> blocks;
 
   int get length => dates.length;
 
+  /// Minutes the next block on [day] can take, after its break.
+  int avail(int day) =>
+      max(0, free[day] - (blocks[day] > 0 ? breakMinutes : 0));
+
+  /// Adds a task, taking its break (if it isn't the day's first block) and minutes from the
+  /// day. [withBreak] false for time already set aside.
   void add(
     int day,
     PlanPhase phase,
@@ -613,7 +599,10 @@ class _Window {
     int minutes, {
     String? lectureId,
     int? cardCount,
+    bool withBreak = true,
   }) {
+    final pause = withBreak && blocks[day] > 0 ? breakMinutes : 0;
+    blocks[day]++;
     tasks.add(
       PlannedTask(
         date: dates[day],
@@ -624,7 +613,20 @@ class _Window {
         cardCount: cardCount,
       ),
     );
-    free[day] = max(0, free[day] - minutes);
+    free[day] = max(0, free[day] - pause - minutes);
+  }
+
+  /// A flashcard block on [day] (`mix = more_cards`), not on today: today's due cards have
+  /// their own task.
+  void addCardBlock(int day, PlanPhase phase) {
+    if (day == 0) return;
+    final minutes = min(
+      avail(day),
+      min(cardBlockMinutes, sessionMinutes ?? cardBlockMinutes),
+    );
+    if (minutes >= minCardBlockMinutes) {
+      add(day, phase, PlanTaskType.reviewCards, minutes);
+    }
   }
 
   /// Today's due cards, first thing. Returns their minutes.
@@ -650,13 +652,18 @@ class _Window {
     for (final lecture in lectures) {
       var left = lecture.remainingMinutes;
       while (left > 0) {
-        while (day < length && free[day] == 0) {
+        // After a break, a block needs at least minBlockMinutes (or what is left).
+        while (day < length &&
+            (avail(day) == 0 ||
+                (blocks[day] > 0 &&
+                    breakMinutes > 0 &&
+                    avail(day) < min(left, minBlockMinutes)))) {
           day++;
         }
         if (day >= length) return (false, lastUsed);
         final minutes = sessionMinutes == null
-            ? min(left, free[day])
-            : min(min(left, free[day]), sessionMinutes!);
+            ? min(left, avail(day))
+            : min(min(left, avail(day)), sessionMinutes!);
         add(
           day,
           PlanPhase.learn,
@@ -669,6 +676,15 @@ class _Window {
       }
     }
     return (true, lastUsed);
+  }
+
+  /// With `mix = more_cards`, a flashcard block on every day after today through [lastDay]
+  /// (default: the whole window) that has time left.
+  void addCardBlocksAfterLearning(PlannerInput input, {int? lastDay}) {
+    if (input.mix != StudyMix.moreCards) return;
+    for (var d = 1; d <= min(lastDay ?? length - 1, length - 1); d++) {
+      addCardBlock(d, PlanPhase.learn);
+    }
   }
 
   /// Sorted by date; within a day in the order added.
@@ -692,6 +708,27 @@ List<PlannerLecture> _inOrder(List<PlannerLecture> lectures) =>
       return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
     });
 
+/// The order lectures are learned in ([PlannerInput.taskOrder]). `hardest_first`: weak
+/// lectures, then normal, then strong; within each, the lowest quiz score first (untested
+/// ones after the tested), then lecture order.
+List<PlannerLecture> _learnOrder(PlannerInput input) {
+  final inOrder = _inOrder(input.lectures);
+  if (input.taskOrder != TaskOrder.hardestFirst) return inOrder;
+  final position = {for (final (i, l) in inOrder.indexed) l.id: i};
+  int rank(LectureStrength s) => switch (s) {
+    LectureStrength.weak => 0,
+    LectureStrength.normal => 1,
+    LectureStrength.strong => 2,
+  };
+  return inOrder..sort((a, b) {
+    var c = rank(a.strength).compareTo(rank(b.strength));
+    if (c != 0) return c;
+    c = (a.quizScore ?? 2).compareTo(b.quizScore ?? 2);
+    if (c != 0) return c;
+    return position[a.id]!.compareTo(position[b.id]!);
+  });
+}
+
 List<PlannerLecture> _weakestFirst(List<PlannerLecture> lectures) =>
     [...lectures]..sort((a, b) {
       final byScore = (a.quizScore ?? -1).compareTo(b.quizScore ?? -1);
@@ -707,8 +744,9 @@ int _daysThrough(CalendarDate start, CalendarDate target) =>
 GeneratedPlan _keepUpPlan(PlannerInput input) {
   final window = _Window(input, keepUpDays);
   final cards = window.addDueCards(input, PlanPhase.learn);
-  final lectures = _inOrder(input.lectures);
+  final lectures = _learnOrder(input);
   final (learned, _) = window.learn(lectures);
+  window.addCardBlocksAfterLearning(input);
   final need = cards + lectures.fold<int>(0, (s, l) => s + l.remainingMinutes);
   return GeneratedPlan(
     fits: learned,
@@ -722,7 +760,7 @@ GeneratedPlan _catchUpPlan(PlannerInput input) {
   final days = target == null
       ? openCatchUpDays
       : _daysThrough(input.startDate, target);
-  final lectures = _inOrder(input.lectures);
+  final lectures = _learnOrder(input);
   final need =
       _cardMinutes(input) +
       lectures.fold<int>(0, (s, l) => s + l.remainingMinutes);
@@ -736,6 +774,11 @@ GeneratedPlan _catchUpPlan(PlannerInput input) {
   final window = _Window(input, days);
   window.addDueCards(input, PlanPhase.learn);
   final (learned, lastUsed) = window.learn(lectures);
+  // Without a target the plan ends with the learning: no flashcard blocks after it.
+  window.addCardBlocksAfterLearning(
+    input,
+    lastDay: target == null ? lastUsed : null,
+  );
   // Without a target, the pace is the one the student chose: averaged over the days used.
   final spread = target == null ? lastUsed + 1 : days;
   return GeneratedPlan(
@@ -771,16 +814,21 @@ GeneratedPlan _revisePlan(PlannerInput input) {
   var mockMinutes = 0;
   final last = days - 1;
   if (wantsMock && window.free[last] >= minMockExamMinutes) {
+    // Set aside as the day's first block, so quizzes around it take their breaks.
     mockMinutes = min(window.free[last], mockExamMinutes);
     window.free[last] -= mockMinutes;
+    window.blocks[last]++;
     hasMock = true;
   }
 
   final quizzed = <String>{};
   final rounds = _ReviewRounds(lectures);
   for (var d = 0; d < days && lectures.isNotEmpty; d++) {
+    if (input.mix == StudyMix.moreCards) {
+      window.addCardBlock(d, PlanPhase.review);
+    }
     rounds.fillDay(
-      () => window.free[d] >= quizMinutes,
+      () => window.avail(d) >= quizMinutes,
       quizzed,
       (lecture) => window.add(
         d,
@@ -793,7 +841,14 @@ GeneratedPlan _revisePlan(PlannerInput input) {
   }
   if (hasMock) {
     window.free[last] += mockMinutes;
-    window.add(last, PlanPhase.finalPhase, PlanTaskType.mockExam, mockMinutes);
+    window.blocks[last]--;
+    window.add(
+      last,
+      PlanPhase.finalPhase,
+      PlanTaskType.mockExam,
+      mockMinutes,
+      withBreak: false,
+    );
   }
 
   return GeneratedPlan(

@@ -177,3 +177,30 @@ WeeklyHours effectiveHours(
     sun: h(DateTime.sunday),
   );
 }
+
+/// Contract enum `StudyPreferences.task_order` (§2.15, v7).
+enum TaskOrder {
+  courseOrder('course_order'),
+  hardestFirst('hardest_first');
+
+  const TaskOrder(this.value);
+  final String value;
+
+  /// Unknown or missing values fall back to the default (§2.15).
+  static TaskOrder parse(String? value) =>
+      values.firstWhere((v) => v.value == value, orElse: () => courseOrder);
+}
+
+/// Contract enum `StudyPreferences.mix` (§2.15, v7).
+enum StudyMix {
+  balanced('balanced'),
+  moreCards('more_cards'),
+  moreQuizzes('more_quizzes');
+
+  const StudyMix(this.value);
+  final String value;
+
+  /// Unknown or missing values fall back to the default (§2.15).
+  static StudyMix parse(String? value) =>
+      values.firstWhere((v) => v.value == value, orElse: () => balanced);
+}

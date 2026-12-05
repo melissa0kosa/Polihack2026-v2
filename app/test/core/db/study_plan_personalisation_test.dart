@@ -100,10 +100,32 @@ void main() {
   });
 
   test('longer study blocks from the preferences', () async {
-    await prefs.save(const StudyPreferences(sessionMinutes: 60));
+    await prefs.save(
+      const StudyPreferences(sessionMinutes: 60, breakMinutes: 0),
+    );
     final plan = await save();
     final learn = plan.tasks.where((t) => t.type == 'learn_lecture');
     expect(learn.map((t) => t.estimatedMinutes).toSet(), {60});
+  });
+
+  test('breaks, order and mix come from the preferences', () async {
+    await prefs.save(
+      const StudyPreferences(
+        sessionMinutes: 60,
+        breakMinutes: 30,
+        taskOrder: TaskOrder.hardestFirst,
+        mix: StudyMix.moreCards,
+      ),
+    );
+    final plan = await save();
+    // 2 h a day: 60 min, a 30-minute break, then only 30 min fits.
+    final firstDay = plan.tasks.where((t) => t.date == monday).toList();
+    expect(firstDay.map((t) => t.estimatedMinutes), [60, 30]);
+    // more_cards: a flashcard block on review days.
+    expect(
+      plan.tasks.where((t) => t.type == 'review_cards' && t.date != monday),
+      isNotEmpty,
+    );
   });
 
   test('missed tasks: behind codes, and the work is planned again', () async {
