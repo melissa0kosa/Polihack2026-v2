@@ -286,7 +286,7 @@
       // email link scanners opened confirmation links and confirmed accounts by themselves.
       "template": {
         "confirmation": {
-          "subject": "Your Study App code",
+          "subject": "Your Sparq code",
           "content_path": "./supabase/templates/confirmation.html"
         }
       },

@@ -21,7 +21,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Study App Worker", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Sparq Worker", version="0.2.0", lifespan=lifespan)
 errors.install(app)
 app.include_router(health_router)
 app.include_router(lectures_router)
