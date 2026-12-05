@@ -180,6 +180,31 @@ void main() {
       );
     });
 
+    test('subject names find abbreviated team names', () {
+      const teams = [
+        MatchCandidate(
+          source: MatchSource.syncedFolder,
+          name: 'DB CS year 2 2026-27 - Documents',
+        ),
+        MatchCandidate(
+          source: MatchSource.syncedFolder,
+          name: 'OOP_2026_2027 - Documents',
+        ),
+        MatchCandidate(
+          source: MatchSource.syncedFolder,
+          name: 'EMS 2026-2027 - Documents',
+        ),
+      ];
+      List<String> found(String q) =>
+          matchSubject(q, teams).map((m) => m.candidate.name).toList();
+      for (final q in ['databases', 'data bases', 'baze de date']) {
+        expect(found(q), ['DB CS year 2 2026-27 - Documents'], reason: q);
+      }
+      expect(found('object oriented programming'), [
+        'OOP_2026_2027 - Documents',
+      ]);
+    });
+
     test('aliases do not match unrelated subjects', () {
       expect(
         names('baze de date'),

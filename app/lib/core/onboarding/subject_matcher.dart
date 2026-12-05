@@ -207,7 +207,8 @@ int _indexOfRun(List<String> words, List<String> run) {
   return -1;
 }
 
-/// Common subjects in Romanian and English (computer science / engineering faculties).
+/// Common subjects in Romanian and English (computer science / engineering faculties), and
+/// their usual abbreviations. Each pair works both ways.
 const _aliases = [
   ('baze de date', 'databases'),
   ('rețele de calculatoare', 'computer networks'),
@@ -229,6 +230,17 @@ const _aliases = [
   ('ingineria programării', 'software engineering'),
   ('grafică pe calculator', 'computer graphics'),
   ('electronică', 'electronics'),
+  // Abbreviations used in team names ("DB CS year 2", "OOP_2026_2027").
+  ('db', 'databases'),
+  ('bd', 'baze de date'),
+  ('oop', 'object oriented programming'),
+  ('poo', 'programare orientată pe obiecte'),
+  ('dsa', 'data structures and algorithms'),
+  ('sda', 'structuri de date și algoritmi'),
+  ('os', 'operating systems'),
+  ('so', 'sisteme de operare'),
+  ('ai', 'artificial intelligence'),
+  ('ia', 'inteligență artificială'),
 ];
 
 final _aliasWords = [for (final (ro, en) in _aliases) (_words(ro), _words(en))];
