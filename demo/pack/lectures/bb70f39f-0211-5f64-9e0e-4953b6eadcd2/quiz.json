@@ -1,0 +1,356 @@
+{
+  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+  "questions": [
+    {
+      "id": "a0a035a2-78bf-40e5-890b-f5c1f3c61c5f",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "Which of the following statements about eigenvectors is true according to the definition of A·v = λ·v?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An eigenvector must always have a length strictly greater than one."
+        },
+        {
+          "id": "b",
+          "text": "An eigenvector cannot have negative components."
+        },
+        {
+          "id": "c",
+          "text": "The zero vector is an eigenvector corresponding to λ = 0."
+        },
+        {
+          "id": "d",
+          "text": "An eigenvector must always be a non-zero vector."
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "By definition, an eigenvector v must satisfy v ≠ 0; the zero vector is explicitly never an eigenvector. Even if λ = 0, the associated eigenvector must still be non-zero.",
+      "topic": "Eigenvector Definition",
+      "concept_id": "k2",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 2,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "v ≠ 0 cu A·v = λ·v\nAtenție: vectorul zero nu este niciodată vector propriu."
+        }
+      ]
+    },
+    {
+      "id": "a121a373-cce7-42b4-a6a8-4574fe40f354",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "What is the characteristic equation for any 2×2 square matrix A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "λ² + det(A)·λ + tr(A) = 0"
+        },
+        {
+          "id": "b",
+          "text": "λ² − tr(A)·λ + det(A) = 0"
+        },
+        {
+          "id": "c",
+          "text": "λ² − det(A)·λ + tr(A) = 0"
+        },
+        {
+          "id": "d",
+          "text": "λ² + tr(A)·λ − det(A) = 0"
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "For a 2×2 matrix, the characteristic equation det(A − λ·I) = 0 simplifies directly to λ² − tr(A)·λ + det(A) = 0.",
+      "topic": "2x2 Eigenvalue Computation",
+      "concept_id": "k3",
+      "bloom_level": "remember",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 4,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Pentru 2×2: λ² − tr(A)·λ + det(A) = 0"
+        }
+      ]
+    },
+    {
+      "id": "4d43e936-a15e-4239-9b20-064da13b932a",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "A 2×2 matrix A has trace tr(A) = 4 and determinant det(A) = 3. What are the eigenvalues of A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "λ₁ = −1 and λ₂ = −3"
+        },
+        {
+          "id": "b",
+          "text": "λ₁ = 2 and λ₂ = 2"
+        },
+        {
+          "id": "c",
+          "text": "λ₁ = 1 and λ₂ = 3"
+        },
+        {
+          "id": "d",
+          "text": "λ₁ = 0 and λ₂ = 4"
+        }
+      ],
+      "correct_option_id": "c",
+      "explanation": "Using λ² − tr(A)·λ + det(A) = 0 gives λ² − 4λ + 3 = 0, which factors into (λ − 1)(λ − 3) = 0, yielding λ₁ = 1 and λ₂ = 3.",
+      "topic": "2x2 Eigenvalue Computation",
+      "concept_id": "k3",
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 5,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "tr(A) = 4, det(A) = 3\nλ² − 4λ + 3 = 0 ⇒ λ₁ = 1, λ₂ = 3"
+        }
+      ]
+    },
+    {
+      "id": "a57b9053-1b5b-49e9-9f33-c37c6e8b4189",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "If a square matrix A has eigenvalues λ₁ = 2, λ₂ = 5, and λ₃ = −1, what are the trace and determinant of A?",
+      "options": [
+        {
+          "id": "a",
+          "text": "tr(A) = 6 and det(A) = −10"
+        },
+        {
+          "id": "b",
+          "text": "tr(A) = 6 and det(A) = 10"
+        },
+        {
+          "id": "c",
+          "text": "tr(A) = 8 and det(A) = −10"
+        },
+        {
+          "id": "d",
+          "text": "tr(A) = −10 and det(A) = 6"
+        }
+      ],
+      "correct_option_id": "a",
+      "explanation": "The sum of eigenvalues gives the trace: 2 + 5 + (−1) = 6. The product of eigenvalues gives the determinant: 2 · 5 · (−1) = −10.",
+      "topic": "Trace and Determinant Properties",
+      "concept_id": null,
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Σ λᵢ = tr(A)\nΠ λᵢ = det(A)"
+        }
+      ]
+    },
+    {
+      "id": "a64d0097-050f-40ba-811d-86ab8242b1d2",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "Under what condition regarding its eigenvalues is a square matrix A invertible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A is invertible if and only if all of its eigenvalues are distinct."
+        },
+        {
+          "id": "b",
+          "text": "A is invertible if and only if all of its eigenvalues are positive."
+        },
+        {
+          "id": "c",
+          "text": "A is invertible if and only if 0 is not an eigenvalue of A."
+        },
+        {
+          "id": "d",
+          "text": "A is invertible if and only if the sum of its eigenvalues is non-zero."
+        }
+      ],
+      "correct_option_id": "c",
+      "explanation": "Because det(A) = Π λᵢ, det(A) ≠ 0 exactly when none of the eigenvalues equal 0. Thus, A is invertible if and only if 0 is not an eigenvalue.",
+      "topic": "Eigenvalue Properties",
+      "concept_id": null,
+      "bloom_level": "understand",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 6,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A inversabilă ⇔ 0 nu este valoare proprie"
+        }
+      ]
+    },
+    {
+      "id": "02b8f850-4f77-4860-b2a7-7b2f4049aec5",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "What happens geometrically to an eigenvector v when transformed by matrix A if its eigenvalue is λ = −2?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It rotates perpendicular to its original direction."
+        },
+        {
+          "id": "b",
+          "text": "It doubles in length while keeping the same direction."
+        },
+        {
+          "id": "c",
+          "text": "It doubles in length and reverses its direction."
+        },
+        {
+          "id": "d",
+          "text": "It is compressed by half and reverses its direction."
+        }
+      ],
+      "correct_option_id": "c",
+      "explanation": "Because |λ| = 2 > 1, the vector elongates (doubles in length). Because λ < 0, it changes sense (reverses its direction). Eigenvectors never rotate off their line of direction.",
+      "topic": "Geometric Interpretation",
+      "concept_id": "k1",
+      "bloom_level": "apply",
+      "difficulty": "medium",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 3,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A·v are aceeași direcție ca v\nλ > 1: vectorul se alungește\nλ < 0: își schimbă sensul"
+        }
+      ]
+    },
+    {
+      "id": "4d9372a5-9c49-4594-842b-543a6830e481",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "In the diagonalization factorization A = P·D·P⁻¹, what do the matrices D and P represent?",
+      "options": [
+        {
+          "id": "a",
+          "text": "D contains the trace and determinant on its diagonal, and P is an orthogonal identity matrix."
+        },
+        {
+          "id": "b",
+          "text": "D contains the eigenvectors on its diagonal, and P contains the eigenvalues in its columns."
+        },
+        {
+          "id": "c",
+          "text": "D is any invertible matrix, and P contains the eigenvalues along its diagonal."
+        },
+        {
+          "id": "d",
+          "text": "D contains the eigenvalues on its diagonal, and P contains the corresponding eigenvectors in its columns."
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "In A = P·D·P⁻¹, D is the diagonal matrix with eigenvalues on the diagonal, and P is the matrix whose columns are the linearly independent eigenvectors.",
+      "topic": "Matrix Diagonalization",
+      "concept_id": "k4",
+      "bloom_level": "understand",
+      "difficulty": "easy",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A = P·D·P⁻¹\nD: valorile proprii pe diagonală\nP: vectorii proprii pe coloane"
+        }
+      ]
+    },
+    {
+      "id": "49d057ff-4e65-4eec-a791-d4979a1c3ffa",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "What is the necessary and sufficient condition for an n×n matrix to be diagonalizable?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It must have a non-zero determinant."
+        },
+        {
+          "id": "b",
+          "text": "It must have n linearly independent eigenvectors."
+        },
+        {
+          "id": "c",
+          "text": "It must be symmetric with positive trace."
+        },
+        {
+          "id": "d",
+          "text": "It must have only positive real eigenvalues."
+        }
+      ],
+      "correct_option_id": "b",
+      "explanation": "A matrix A can be diagonalized if and only if there exist n linearly independent eigenvectors, which form the columns of the invertible matrix P.",
+      "topic": "Matrix Diagonalization",
+      "concept_id": "k4",
+      "bloom_level": "understand",
+      "difficulty": "hard",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "Posibilă dacă există n vectori proprii liniar independenți"
+        }
+      ]
+    },
+    {
+      "id": "c5b2a03f-ba7e-49d7-ac1b-ac3d11e6f206",
+      "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+      "course_id": "986d6459-33d4-5ce8-90dd-32d644c6cdef",
+      "question": "A diagonalizable matrix satisfies A = P·D·P⁻¹, where D has diagonal entries 1 and 3. What is the expression for A^k?",
+      "options": [
+        {
+          "id": "a",
+          "text": "P · [[1, 0], [0, 3]]^k · P"
+        },
+        {
+          "id": "b",
+          "text": "P^k · [[1, 0], [0, 3]] · (P⁻¹)^k"
+        },
+        {
+          "id": "c",
+          "text": "k · P · [[1, 0], [0, 3]] · P⁻¹"
+        },
+        {
+          "id": "d",
+          "text": "P · [[1^k, 0], [0, 3^k]] · P⁻¹"
+        }
+      ],
+      "correct_option_id": "d",
+      "explanation": "Because A = P·D·P⁻¹, powers of A satisfy A^k = P·D^k·P⁻¹. Raising a diagonal matrix D to power k is done by raising its diagonal elements to k: 1^k and 3^k.",
+      "topic": "Matrix Diagonalization",
+      "concept_id": "k4",
+      "bloom_level": "apply",
+      "difficulty": "hard",
+      "citations": [
+        {
+          "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+          "slide": 7,
+          "start_sec": null,
+          "end_sec": null,
+          "quote": "A^k = P·D^k·P⁻¹."
+        }
+      ]
+    }
+  ]
+}

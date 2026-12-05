@@ -1,0 +1,264 @@
+{
+  "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+  "flashcards": [
+    {
+      "id": "a1feb875-2a5c-4002-bcd1-39b3abb2359e",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What is the definition of a deadlock in operating systems?",
+      "back": "A deadlock is a situation where a set of processes are all blocked, and each process is waiting for a resource held by another process in the set, meaning none can ever continue.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 0.0,
+          "end_sec": 18.3,
+          "quote": "A deadlock is a situation where a set of processes are all blocked, and each one is waiting for a resource held by another process in the set. None of them can ever continue."
+        }
+      ]
+    },
+    {
+      "id": "d62fa1b9-c838-4605-a059-f48d964bd631",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What are the four necessary conditions that must hold simultaneously for a deadlock to occur?",
+      "back": "The four conditions are mutual exclusion, hold and wait, no preemption, and circular wait.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 19.24,
+          "end_sec": 50.6,
+          "quote": "There are four necessary conditions that must all hold at the same time for a deadlock to happen. First, mutual exclusion... Second, hold and wait... Third, no preemption... Fourth, circular wait"
+        }
+      ]
+    },
+    {
+      "id": "978c6d13-ef95-4fac-8ad6-3847c7ea1480",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What does the mutual exclusion condition mean in the context of deadlocks?",
+      "back": "Mutual exclusion means that at least one resource can only be used by one process at a time.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 24.16,
+          "end_sec": 31.4,
+          "quote": "First, mutual exclusion, at least one resource can only be used by one process at a time."
+        }
+      ]
+    },
+    {
+      "id": "6b00b5e2-c994-40bb-a6a2-74a65d5f25fa",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What does the hold and wait condition require for a deadlock to form?",
+      "back": "A process must hold at least one resource while waiting to acquire another resource.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 32.38,
+          "end_sec": 37.6,
+          "quote": "Second, hold and wait, a process holds at least one resource while waiting for another."
+        }
+      ]
+    },
+    {
+      "id": "5955120e-98a8-4bed-a37c-111203962d43",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What does the no preemption condition state?",
+      "back": "Resources cannot be forcibly taken away from a process that is currently holding them.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 38.6,
+          "end_sec": 44.0,
+          "quote": "Third, no preemption, resources cannot be taken away from a process by force."
+        }
+      ]
+    },
+    {
+      "id": "15f59478-33ea-4023-ac33-79d7a425647e",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What constitutes a circular wait among processes?",
+      "back": "A circular wait is a closed cycle of processes where each process is waiting for a resource held by the next process in the cycle.",
+      "concept_id": "k1",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 44.68,
+          "end_sec": 50.6,
+          "quote": "Fourth, circular wait, there is a cycle of processes, each waiting for the next one."
+        }
+      ]
+    },
+    {
+      "id": "036682bd-6523-423d-9762-6c15b6599f54",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What is the core strategy of deadlock prevention?",
+      "back": "Deadlock prevention eliminates the possibility of deadlock by breaking at least one of the four necessary conditions.",
+      "concept_id": "k2",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 50.559998,
+          "end_sec": 58.6,
+          "quote": "If you break any one of these four conditions, deadlock becomes impossible. That is the idea behind deadlock prevention."
+        }
+      ]
+    },
+    {
+      "id": "d7a081c8-a97f-40d5-b49e-114602b2d060",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "How can an operating system break the circular wait condition in practice?",
+      "back": "The OS assigns a unique number to every resource and requires processes to always request resources in increasing numerical order, preventing any cycle from forming.",
+      "concept_id": "k2",
+      "bloom_level": "apply",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 58.559998,
+          "end_sec": 71.0,
+          "quote": "For example to break circular weight we give every resource a number and processes must always request resources in increasing order Then a cycle can never form"
+        }
+      ]
+    },
+    {
+      "id": "01b2bc65-a6c5-4879-8444-e727a9f0ce9f",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "How does deadlock avoidance differ in its fundamental mechanism from deadlock prevention?",
+      "back": "Prevention structurally invalidates one of the four necessary conditions, whereas avoidance dynamically checks each resource request and only grants it if the system remains in a safe state.",
+      "concept_id": "k3",
+      "bloom_level": "analyze",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 50.559998,
+          "end_sec": 58.6,
+          "quote": "If you break any one of these four conditions, deadlock becomes impossible. That is the idea behind deadlock prevention."
+        },
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 74.443535,
+          "end_sec": 81.8,
+          "quote": "Here the operating system checks every request before granting it, and only grants it if the system stays in a safe state."
+        }
+      ]
+    },
+    {
+      "id": "32d0ec33-ac5e-4270-8b30-7e3eb9074116",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What classic algorithm implements deadlock avoidance, and who created it?",
+      "back": "The Banker's Algorithm, developed by Dijkstra.",
+      "concept_id": "k3",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 82.60353,
+          "end_sec": 86.3,
+          "quote": "The classic algorithm for this is the Banker's Algorithm by Dijkstra."
+        }
+      ]
+    },
+    {
+      "id": "147fb43e-6703-46bb-b644-2a2db009d9d2",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What defines a safe state in deadlock avoidance?",
+      "back": "A safe state is one where there exists at least one execution sequence or order in which all processes can finish.",
+      "concept_id": "k4",
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 82.60353,
+          "end_sec": 91.5,
+          "quote": "A safe state means there is at least one order in which all processes can finish."
+        }
+      ]
+    },
+    {
+      "id": "f6749baa-ba65-42aa-ad30-e469f3ddaace",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "Does entering an unsafe state guarantee that a deadlock has occurred?",
+      "back": "No. An unsafe state does not mean a deadlock has occurred; it only means that a deadlock could happen.",
+      "concept_id": "k5",
+      "bloom_level": "analyze",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 92.483536,
+          "end_sec": 97.0,
+          "quote": "An unsafe state does not mean a deadlock has happened, only that one could happen."
+        }
+      ]
+    },
+    {
+      "id": "2384f880-bf39-4c5a-a79d-94bb8119ce51",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "How does detection and recovery handle deadlocks?",
+      "back": "The system allows deadlocks to happen, detects them using a wait-for-graph, and recovers by killing a process or rolling it back.",
+      "concept_id": null,
+      "bloom_level": "understand",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 97.94353,
+          "end_sec": 107.7,
+          "quote": "Finally, some systems use detection and recovery, they let deadlocks happen, detect them with a wait-for-graph, and then kill a process or roll it back."
+        }
+      ]
+    },
+    {
+      "id": "2f1f2f35-71d4-469f-be0a-355280698f76",
+      "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+      "course_id": "339e5596-44b2-57a4-93ae-b0478363a9d9",
+      "front": "What is the ostrich algorithm in modern operating systems?",
+      "back": "It is an approach used by systems like Linux and Windows where the OS mostly ignores deadlocks occurring in user programs.",
+      "concept_id": "k6",
+      "bloom_level": "remember",
+      "citations": [
+        {
+          "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92",
+          "slide": null,
+          "start_sec": 108.123535,
+          "end_sec": 119.9,
+          "quote": "And many real operating systems, including Linux and Windows, mostly ignore deadlocks in user programs. This is sometimes called the ostrich algorithm."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,489 @@
+{
+  "lecture": {
+    "id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+    "suggested_title": "Linear Algebra: Eigenvalues and Eigenvectors",
+    "source_language": null,
+    "output_language": "en",
+    "slide_count": 8,
+    "duration_sec": null,
+    "estimated_minutes": 16
+  },
+  "note": {
+    "id": "8a163dce-7717-46bb-b0ce-d70372b95fe3",
+    "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+    "language": "en",
+    "content": {
+      "summary": {
+        "text": "This lecture introduces the foundational concepts of eigenvalues and eigenvectors for square matrices, highlighting their algebraic definitions and geometric interpretations. It details the characteristic polynomial method for calculating eigenvalues, with a specific shortcut formula for 2x2 matrices using trace and determinant. Furthermore, the lecture covers key properties, diagonalization, and practical applications across computer science and engineering such as Google's PageRank, PCA, and dynamical systems. As noted by the instructor, this topic is one of the most important subjects for the exam.",
+        "citations": [
+          {
+            "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+            "slide": 1,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "Astăzi vorbim despre valori și vectori proprii, unul dintre cele mai importante subiecte pentru examen."
+          },
+          {
+            "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+            "slide": 2,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "Fie A o matrice pătratică n×n. λ este valoare proprie dacă există v ≠ 0 cu A·v = λ·v"
+          },
+          {
+            "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+            "slide": 7,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "A = P·D·P⁻¹"
+          },
+          {
+            "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+            "slide": 8,
+            "start_sec": null,
+            "end_sec": null,
+            "quote": "PageRank (Google); Analiza componentelor principale (PCA)"
+          }
+        ]
+      },
+      "sections": [
+        {
+          "id": "s1",
+          "heading": "Definition and Geometric Interpretation",
+          "bullets": [
+            {
+              "id": "s1b1",
+              "text": "For a square matrix A of size n×n, a scalar λ is an eigenvalue if there exists a non-zero vector v such that A·v = λ·v, where v is called the eigenvector associated with λ.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 2,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Fie A o matrice pătratică n×n. λ este valoare proprie dacă există v ≠ 0 cu A·v = λ·v. v se numește vector propriu asociat lui λ"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s1b2",
+              "text": "The zero vector is never an eigenvector, a fact that frequently appears in multiple-choice exam questions.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 2,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Atenție: vectorul zero nu este niciodată vector propriu. Asta apare des în grilele de examen."
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s1b3",
+              "text": "Geometrically, the transformation A·v maintains the same direction as v: it stretches v when λ > 1, shortens it when 0 < λ < 1, and reverses its direction when λ < 0.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 3,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "A·v are aceeași direcție ca v; λ > 1: vectorul se alungește; 0 < λ < 1: se scurtează; λ < 0: își schimbă sensul"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s2",
+          "heading": "Characteristic Polynomial and Computation",
+          "bullets": [
+            {
+              "id": "s2b1",
+              "text": "Eigenvalues are the roots of the characteristic polynomial equation det(A − λ·I) = 0.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 4,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Polinomul caracteristic det(A − λ·I) = 0; Rădăcinile sunt valorile proprii"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s2b2",
+              "text": "For 2×2 matrices, eigenvalues can be found quickly using the formula λ² − tr(A)·λ + det(A) = 0.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 4,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Pentru 2×2: λ² − tr(A)·λ + det(A) = 0. Pentru matrice 2 pe 2, folosiți formula cu urma și determinantul, e mult mai rapid."
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s2b3",
+              "text": "For example, the matrix A = [[2, 1], [1, 2]] has tr(A) = 4 and det(A) = 3, yielding the equation λ² − 4λ + 3 = 0 with eigenvalues λ₁ = 1 and λ₂ = 3, and corresponding eigenvectors v₁ = (1, −1) and v₂ = (1, 1).",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 5,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "A = [[2, 1], [1, 2]]; tr(A) = 4, det(A) = 3; λ² − 4λ + 3 = 0 ⇒ λ₁ = 1, λ₂ = 3; v₁ = (1, −1), v₂ = (1, 1)"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s3",
+          "heading": "Properties of Eigenvalues",
+          "bullets": [
+            {
+              "id": "s3b1",
+              "text": "The sum of the eigenvalues equals the trace of the matrix: Σ λᵢ = tr(A).",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Σ λᵢ = tr(A)"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b2",
+              "text": "The product of the eigenvalues equals the determinant of the matrix: Π λᵢ = det(A).",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Π λᵢ = det(A)"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b3",
+              "text": "A matrix A is invertible if and only if 0 is not an eigenvalue.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "A inversabilă ⇔ 0 nu este valoare proprie"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s3b4",
+              "text": "Symmetric matrices always have real eigenvalues (a property known as the spectral theorem, to be proved next week).",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 6,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Matricele simetrice au valori proprii reale. Ultima proprietate, teorema spectrală, o vom demonstra săptămâna viitoare."
+                }
+              ],
+              "verified": true
+            }
+          ]
+        },
+        {
+          "id": "s4",
+          "heading": "Diagonalization and Applications",
+          "bullets": [
+            {
+              "id": "s4b1",
+              "text": "A matrix can be diagonalized as A = P·D·P⁻¹ (where D contains the eigenvalues on its diagonal and P contains the eigenvectors in its columns) if there exist n linearly independent eigenvectors.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 7,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "A = P·D·P⁻¹; D: valorile proprii pe diagonală; P: vectorii proprii pe coloane; Posibilă dacă există n vectori proprii liniar independenți"
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s4b2",
+              "text": "Diagonalization significantly simplifies computing matrix powers via A^k = P·D^k·P⁻¹.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 7,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "Diagonalizarea face calculul puterilor A la k foarte simplu: A^k = P·D^k·P⁻¹."
+                }
+              ],
+              "verified": true
+            },
+            {
+              "id": "s4b3",
+              "text": "Applications include Google's PageRank algorithm, Principal Component Analysis (PCA), stability of dynamical systems, and mechanical vibrations.",
+              "citations": [
+                {
+                  "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+                  "slide": 8,
+                  "start_sec": null,
+                  "end_sec": null,
+                  "quote": "PageRank (Google); Analiza componentelor principale (PCA); Stabilitatea sistemelor dinamice; Vibrații mecanice"
+                }
+              ],
+              "verified": true
+            }
+          ]
+        }
+      ],
+      "key_concepts": [
+        {
+          "id": "k1",
+          "term": "Eigenvalue",
+          "explanation": "A scalar λ such that A·v = λ·v for some non-zero vector v, representing the factor by which the eigenvector is scaled.",
+          "example": "For A = [[2, 1], [1, 2]], the eigenvalues are λ₁ = 1 and λ₂ = 3.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "λ este valoare proprie dacă există v ≠ 0 cu A·v = λ·v"
+            },
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 5,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "λ² − 4λ + 3 = 0 ⇒ λ₁ = 1, λ₂ = 3"
+            }
+          ]
+        },
+        {
+          "id": "k2",
+          "term": "Eigenvector",
+          "explanation": "A non-zero vector v that, when multiplied by matrix A, only changes by a scalar factor λ (its direction is preserved or reversed). The zero vector is never an eigenvector.",
+          "example": "For A = [[2, 1], [1, 2]], the associated eigenvectors are v₁ = (1, −1) and v₂ = (1, 1).",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "v ≠ 0 cu A·v = λ·v; v se numește vector propriu asociat lui λ; Atenție: vectorul zero nu este niciodată vector propriu."
+            },
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 5,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "v₁ = (1, −1), v₂ = (1, 1)"
+            }
+          ]
+        },
+        {
+          "id": "k3",
+          "term": "Characteristic Polynomial",
+          "explanation": "The polynomial given by det(A − λ·I) = 0, whose roots are the eigenvalues of matrix A.",
+          "example": "For a 2×2 matrix, it expands to λ² − tr(A)·λ + det(A) = 0.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Polinomul caracteristic: det(A − λ·I) = 0; Rădăcinile sunt valorile proprii; Pentru 2×2: λ² − tr(A)·λ + det(A) = 0"
+            }
+          ]
+        },
+        {
+          "id": "k4",
+          "term": "Matrix Diagonalization",
+          "explanation": "Factoring a matrix into A = P·D·P⁻¹, where D is a diagonal matrix containing the eigenvalues and P contains the corresponding linearly independent eigenvectors as columns.",
+          "example": "Used to compute powers easily via A^k = P·D^k·P⁻¹.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 7,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "A = P·D·P⁻¹; D: valorile proprii pe diagonală; P: vectorii proprii pe coloane; Posibilă dacă există n vectori proprii liniar independenți"
+            }
+          ]
+        }
+      ],
+      "glossary": [
+        {
+          "term": "Eigenvalue",
+          "definition": "A scalar λ satisfying A·v = λ·v for a non-zero vector v.",
+          "original_term": "valoare proprie",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "λ este valoare proprie dacă există v ≠ 0 cu A·v = λ·v"
+            }
+          ]
+        },
+        {
+          "term": "Eigenvector",
+          "definition": "A non-zero vector v that satisfies A·v = λ·v for a square matrix A and scalar λ.",
+          "original_term": "vector propriu",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "v ≠ 0 cu A·v = λ·v; v se numește vector propriu asociat lui λ"
+            }
+          ]
+        },
+        {
+          "term": "Characteristic polynomial",
+          "definition": "The determinant det(A − λ·I) whose roots are the eigenvalues of A.",
+          "original_term": "polinomul caracteristic",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Polinomul caracteristic: det(A − λ·I) = 0"
+            }
+          ]
+        },
+        {
+          "term": "Trace",
+          "definition": "The sum of the diagonal elements of a matrix, which equals the sum of its eigenvalues (Σ λᵢ = tr(A)).",
+          "original_term": "urma / tr(A)",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Pentru 2×2: λ² − tr(A)·λ + det(A) = 0"
+            },
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 6,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Σ λᵢ = tr(A)"
+            }
+          ]
+        },
+        {
+          "term": "Spectral theorem",
+          "definition": "A theorem establishing that symmetric matrices have all real eigenvalues.",
+          "original_term": "teorema spectrală",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 6,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Matricele simetrice au valori proprii reale. Ultima proprietate, teorema spectrală, o vom demonstra săptămâna viitoare."
+            }
+          ]
+        },
+        {
+          "term": "Diagonalization",
+          "definition": "Decomposing a matrix into A = P·D·P⁻¹ using its eigenvalues and eigenvectors.",
+          "original_term": "diagonalizare",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 7,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "A = P·D·P⁻¹"
+            }
+          ]
+        }
+      ],
+      "exam_topics": [
+        {
+          "id": "e1",
+          "topic": "Definition of Eigenvectors and the Non-Zero Condition",
+          "why": "The lecturer explicitly highlights that the zero vector is never an eigenvector and warns that this frequently appears in multiple-choice exam questions.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 2,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Atenție: vectorul zero nu este niciodată vector propriu. Asta apare des în grilele de examen."
+            }
+          ]
+        },
+        {
+          "id": "e2",
+          "topic": "Eigenvalue Computation for 2×2 Matrices",
+          "why": "The lecturer explicitly tells students to know 2×2 computation and recommended the trace-determinant shortcut formula for speed on the exam.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 4,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Pentru matrice 2 pe 2, folosiți formula cu urma și determinantul, e mult mai rapid."
+            },
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Pentru examen: știți definiția, calculul pentru 2×2 și cele două proprietăți cu urma și determinantul."
+            }
+          ]
+        },
+        {
+          "id": "e3",
+          "topic": "Trace and Determinant Properties of Eigenvalues",
+          "why": "The lecturer specifically instructs students to know the two properties relating eigenvalues to trace and determinant (Σ λᵢ = tr(A) and Π λᵢ = det(A)) for the exam, and to use them for checking results.",
+          "citations": [
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 5,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Verificați întotdeauna: suma valorilor proprii este urma, produsul lor este determinantul."
+            },
+            {
+              "lecture_id": "bb70f39f-0211-5f64-9e0e-4953b6eadcd2",
+              "slide": 8,
+              "start_sec": null,
+              "end_sec": null,
+              "quote": "Pentru examen: știți definiția, calculul pentru 2×2 și cele două proprietăți cu urma și determinantul."
+            }
+          ]
+        }
+      ]
+    },
+    "verified": true,
+    "model": "gemini-3.8-flash",
+    "generated_at": "2026-12-05T03:59:57.861391Z"
+  }
+}
