@@ -41,7 +41,16 @@ class FakeAccounts implements AccountService {
   }) async {
     calls.add('signUp $email $name');
     if (signUpError case final e?) throw AccountException(e);
-    _set(AccountUser(email: email));
+    _set(AccountUser(email: email, name: name));
+  }
+
+  AccountErrorCode? updateNameError;
+
+  @override
+  Future<void> updateName(String name) async {
+    calls.add('updateName $name');
+    if (updateNameError case final e?) throw AccountException(e);
+    _set(AccountUser(email: current!.email, name: name));
   }
 
   @override

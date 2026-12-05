@@ -55,10 +55,12 @@ void main() {
     expect(find.byType(TextFormField), findsNothing);
   });
 
-  testWidgets('"Remember me" can be turned off and is saved', (tester) async {
+  testWidgets('"Stay signed in" can be turned off and is saved', (
+    tester,
+  ) async {
     accounts.current = const AccountUser(email: 'ana@uni.edu');
     await pump(tester);
-    final tile = find.widgetWithText(SwitchListTile, 'Remember me');
+    final tile = find.widgetWithText(SwitchListTile, 'Stay signed in');
     expect(tester.widget<SwitchListTile>(tile).value, isTrue);
     await tester.tap(tile);
     await tester.pumpAndSettle();
@@ -132,5 +134,103 @@ void main() {
     tester.view.physicalSize = const Size(340, 700);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  group('profile (#299)', () {
+    testWidgets('shows the name, then the email; initial from the name', (
+      tester,
+    ) async {
+      accounts.current = const AccountUser(
+        email: 'ana@example.com',
+        name: 'Maria Pop',
+      );
+      await pump(tester);
+      expect(find.text('Maria Pop'), findsOneWidget);
+      expect(find.text('ana@example.com'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CircleAvatar),
+          matching: find.text('M'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('without a name it offers to add one', (tester) async {
+      accounts.current = const AccountUser(email: 'ana@example.com');
+      await pump(tester);
+      expect(find.text('Add your name'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(CircleAvatar),
+          matching: find.text('A'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Edit name saves the trimmed name; empty is not allowed', (
+      tester,
+    ) async {
+      accounts.current = const AccountUser(
+        email: 'ana@example.com',
+        name: 'Maria',
+      );
+      await pump(tester);
+      await tapText(tester, 'Edit name');
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      final save = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Save'),
+      );
+      expect(save.onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '  Maria Pop ');
+      await tester.pump();
+      await tapText(tester, 'Save');
+
+      expect(accounts.calls, contains('updateName Maria Pop'));
+      expect(find.text('Maria Pop'), findsOneWidget);
+    });
+
+    testWidgets('Cancel changes nothing', (tester) async {
+      accounts.current = const AccountUser(
+        email: 'ana@example.com',
+        name: 'Maria',
+      );
+      await pump(tester);
+      await tapText(tester, 'Edit name');
+      await tester.enterText(find.byType(TextField), 'Someone else');
+      await tapText(tester, 'Cancel');
+      expect(accounts.calls, isNot(contains(startsWith('updateName'))));
+      expect(find.text('Maria'), findsOneWidget);
+    });
+
+    testWidgets('a failed save shows the error', (tester) async {
+      accounts.current = const AccountUser(email: 'ana@example.com');
+      accounts.updateNameError = AccountErrorCode.network;
+      await pump(tester);
+      await tapText(tester, 'Edit name');
+      await tester.enterText(find.byType(TextField), 'Maria');
+      await tester.pump();
+      await tapText(tester, 'Save');
+      expect(
+        find.text(const AccountException(AccountErrorCode.network).message),
+        findsOneWidget,
+      );
+      expect(find.text('Add your name'), findsOneWidget);
+    });
+
+    testWidgets('narrow window: no overflow', (tester) async {
+      accounts.current = const AccountUser(
+        email: 'a.very.long.address.for.testing@university.example.com',
+        name: 'A rather long first name and a long family name too',
+      );
+      await pump(tester);
+      tester.view.physicalSize = const Size(320, 900);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
   });
 }
