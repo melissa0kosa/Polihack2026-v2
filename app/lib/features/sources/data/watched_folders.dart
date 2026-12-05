@@ -44,15 +44,24 @@ class WatchedFolder {
 enum FolderErrorCode { alreadyWatched, notFound, insideWatched, unknown }
 
 class FolderException implements Exception {
-  const FolderException(this.code);
+  const FolderException(this.code, {this.containedIn});
 
   final FolderErrorCode code;
+
+  /// For [FolderErrorCode.insideWatched]: the watched folder that contains the
+  /// picked one (#148).
+  final String? containedIn;
 
   String get message => switch (code) {
     FolderErrorCode.alreadyWatched => 'This folder is already watched.',
     FolderErrorCode.notFound => 'This folder does not exist.',
-    FolderErrorCode.insideWatched =>
-      'This folder is inside a folder that is already watched.',
+    FolderErrorCode.insideWatched => switch (containedIn) {
+      final String outer =>
+        'This folder is inside “${WatchedFolder(id: '', path: outer).name}”, '
+            'which is already watched. Remove it first, then pick the folder '
+            'you want. A folder of synced Teams becomes one course per team.',
+      null => 'This folder is inside a folder that is already watched.',
+    },
     FolderErrorCode.unknown => 'The folder could not be added.',
   };
 
@@ -125,7 +134,10 @@ class InMemoryWatchedFoldersService implements WatchedFoldersService {
       }
       if (key.startsWith('$existing${Platform.pathSeparator}') ||
           key.startsWith('$existing/')) {
-        throw const FolderException(FolderErrorCode.insideWatched);
+        throw FolderException(
+          FolderErrorCode.insideWatched,
+          containedIn: f.path,
+        );
       }
     }
     if (!_exists(normalized)) {

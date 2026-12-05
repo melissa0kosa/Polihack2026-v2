@@ -73,4 +73,55 @@ void main() {
       ),
     );
   });
+  test(
+    'a folder of synced Teams libraries becomes one course per library (#148)',
+    () async {
+      final teams = _SplittingFolders(
+        libraries: {
+          r'C:\Teams': [r'C:\Teams\Algorithms', r'C:\Teams\Other'],
+        },
+        exists: {
+          r'C:\Teams',
+          r'C:\Teams\Algorithms',
+          r'C:\Teams\Other',
+        }.contains,
+      );
+      addTearDown(teams.dispose);
+      final split = AppCourseSetup(
+        finder: (s) async => const [],
+        folders: teams,
+        processMoodleCourse: (id) async {},
+      );
+
+      await expectLater(
+        split.startFolder(r'C:\Teams'),
+        throwsA(
+          isA<FolderSplitException>()
+              .having((e) => e.courseCount, 'courseCount', 2)
+              .having((e) => e.message, 'message', contains('Added 2 courses')),
+        ),
+      );
+      expect((await teams.watchFolders().first).map((f) => f.name), [
+        'Algorithms',
+        'Other',
+      ]);
+    },
+  );
+}
+
+/// Like the folder watcher (#148): a folder holding synced libraries becomes
+/// one watched folder per library.
+class _SplittingFolders extends InMemoryWatchedFoldersService {
+  _SplittingFolders({required this.libraries, super.exists});
+
+  final Map<String, List<String>> libraries;
+
+  @override
+  Future<void> addFolder(String path) async {
+    final children = libraries[normalizeFolderPath(path)];
+    if (children == null) return super.addFolder(path);
+    for (final child in children) {
+      await super.addFolder(child);
+    }
+  }
 }
