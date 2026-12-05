@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app/app.dart';
 import 'core/config.dart';
 import 'core/db/database.dart';
+import 'core/db/plan_refresher.dart';
 import 'core/moodle/moodle_sync.dart';
 import 'core/notifications/reminders.dart';
 import 'core/sync/sync_providers.dart';
@@ -51,6 +52,8 @@ Future<void> main() async {
     container.read(moodleSyncControllerProvider);
     // Schedules the daily study reminders (shown even when the app is closed).
     container.read(reminderSchedulerProvider);
+    // Regenerates study plans when lectures change and every new day (#119).
+    container.read(planRefresherProvider);
   }
   runApp(
     UncontrolledProviderScope(container: container, child: const StudyApp()),
