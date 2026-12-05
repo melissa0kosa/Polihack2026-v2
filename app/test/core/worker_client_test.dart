@@ -742,4 +742,73 @@ void main() {
       expect(await signedOut.load(lectureId, 1), isNull);
     });
   });
+
+  group('planAdvice (#174)', () {
+    test('posts the summary and reads weights and text', () async {
+      late String sent;
+      final worker = FakeWorker((o, body) {
+        sent = body;
+        expect(o.path, endsWith('/v1/plan/advice'));
+        expect(o.method, 'POST');
+        expect(o.headers['Authorization'], 'Bearer tok');
+        return json({
+          'weights': [
+            {'lecture_id': lectureId, 'factor': 1.5},
+            {'lecture_id': 42, 'factor': 'x'}, // malformed: skipped
+          ],
+          'course_weights': <Object?>[],
+          'advice_text': 'Heaps needs another round.',
+        });
+      });
+      final advice = await clientFor(worker)
+          .planAdvice({'course_id': courseId, 'goal': 'exam'});
+      expect(advice.weights, {lectureId: 1.5});
+      expect(advice.text, 'Heaps needs another round.');
+      expect(jsonDecode(sent), {'course_id': courseId, 'goal': 'exam'});
+    });
+
+    test('quota_exceeded is not retried and carries retry_at', () async {
+      final worker = FakeWorker(
+        (o, _) => json({
+          'error': {
+            'code': 'quota_exceeded',
+            'message': 'used up',
+            'retry_at': '2026-12-08T08:00:00Z',
+          },
+        }, 502),
+      );
+      await expectLater(
+        clientFor(worker).planAdvice({}),
+        throwsA(
+          isA<WorkerException>()
+              .having((e) => e.code, 'code', 'quota_exceeded')
+              .having(
+                (e) => e.retryAt,
+                'retryAt',
+                DateTime.utc(2026, 12, 8, 8),
+              ),
+        ),
+      );
+      final failing = FakeWorker((o, _) => error(502, 'generation_failed'));
+      await expectLater(
+        clientFor(failing).planAdvice({}),
+        throwsA(isA<WorkerException>()),
+      );
+      expect(failing.requests, hasLength(1)); // not retried
+    });
+
+    test('an unexpected answer is invalid_response', () async {
+      final worker = FakeWorker((o, _) => json({'weights': 'nope'}));
+      await expectLater(
+        clientFor(worker).planAdvice({}),
+        throwsA(
+          isA<WorkerException>().having(
+            (e) => e.code,
+            'code',
+            'invalid_response',
+          ),
+        ),
+      );
+    });
+  });
 }

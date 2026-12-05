@@ -34,6 +34,10 @@ const minHoursMismatchDays = 7;
 /// Measured time this far (as a share) from the hours set counts as a mismatch.
 const hoursMismatchTolerance = 0.3;
 
+/// AI weights are clamped to this range (contracts §2.11 `ai_weight`).
+const minAiWeight = 0.5;
+const maxAiWeight = 2.0;
+
 /// Weak / strong lectures.
 const weakQuizScore = 0.6;
 const strongQuizScore = 0.85;
@@ -68,6 +72,11 @@ class PlanAdjustment {
     'planned_minutes': plannedMinutes,
     'actual_minutes': actualMinutes,
   });
+  static PlanAdjustment aiWeight(String lectureId, double factor) =>
+      PlanAdjustment('ai_weight', {
+        'lecture_id': lectureId,
+        'factor': _round2(factor),
+      });
   static PlanAdjustment weakLecture(String lectureId) =>
       PlanAdjustment('weak_lecture', {'lecture_id': lectureId});
   static PlanAdjustment strongLecture(String lectureId) =>

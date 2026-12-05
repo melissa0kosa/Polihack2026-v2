@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../planner/planner.dart';
 import 'database.dart';
+import 'plan_advisor.dart';
 import 'study_plan_repository.dart';
 
 /// Keeps study plans up to date without the student pressing anything (#119, #79 step 6).
@@ -24,7 +25,12 @@ class PlanRefresher {
     this.debounce = const Duration(seconds: 5),
     this.dayCheckInterval = const Duration(minutes: 1),
     DateTime Function()? clock,
+    this.afterRefreshAll,
   }) : _clock = clock ?? DateTime.now;
+
+  /// Runs after every plan was regenerated (at start and when the day changes), e.g. AI
+  /// advice (#174).
+  final Future<void> Function()? afterRefreshAll;
 
   final AppDatabase _db;
   final StudyPlanRepository _plans;
@@ -121,6 +127,7 @@ class PlanRefresher {
     try {
       if (all) {
         await _plans.regenerateAll();
+        await afterRefreshAll?.call();
       } else {
         for (final course in courses) {
           if (_disposed) return;
@@ -138,6 +145,7 @@ final planRefresherProvider = Provider<PlanRefresher>((ref) {
   final refresher = PlanRefresher(
     ref.watch(appDatabaseProvider),
     ref.watch(studyPlanRepositoryProvider),
+    afterRefreshAll: ref.watch(planAdvisorProvider).adviseAll,
   )..start();
   ref.onDispose(refresher.dispose);
   return refresher;

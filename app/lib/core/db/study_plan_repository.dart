@@ -25,6 +25,7 @@ class StudyPlanView {
     required this.generatedAt,
     required this.tasks,
     this.adjustments = const [],
+    this.adviceText,
   }) : examDateOrNull = examDate;
 
   final String id;
@@ -59,6 +60,10 @@ class StudyPlanView {
   /// Why this version of the plan differs from the plain one (contracts §2.11 reason codes),
   /// for the "why the plan changed" note. Codes the screen doesn't know should be ignored.
   final List<PlanAdjustment> adjustments;
+
+  /// The AI's 1–2 sentence suggestion (contracts §2.11 `advice_text`), shown in addition to
+  /// the app's own text and marked as a suggestion; null without AI advice.
+  final String? adviceText;
 
   List<StudyTaskView> tasksOn(CalendarDate date) =>
       tasks.where((t) => t.date == date).toList();
@@ -214,6 +219,31 @@ class StudyPlanRepository {
     );
   });
 
+  /// Applies AI advice (`POST /v1/plan/advice`, contracts §3.3) to a course's plan: [weights]
+  /// by lecture id (clamped to 0.5–2.0; unknown lectures are ignored) and [text] for
+  /// `advice_text`. Kept on the plan (`ai_weight` reason codes) for later regenerations until
+  /// the next advice, and dropped when `ai_advice` is turned off. Does nothing without a plan
+  /// or with `ai_advice` off.
+  Future<void> applyAdvice(
+    String courseId, {
+    required Map<String, double> weights,
+    required String text,
+  }) => _db.transaction(() async {
+    final plan = await _livePlan(courseId);
+    if (plan == null || !(await _preferences.load()).aiAdvice) return;
+    final goal = _goalOf(plan);
+    await _generateAndStore(
+      courseId: courseId,
+      planId: plan.id,
+      goal: goal,
+      examDate: goal == PlanGoal.exam ? _dateOrNull(plan.examDate) : null,
+      targetDate: _dateOrNull(plan.targetDate),
+      hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
+      today: _today,
+      advice: (weights: weights, text: text),
+    );
+  });
+
   /// Regenerates every live plan, e.g. once a day at app start.
   Future<void> regenerateAll() async {
     final plans = await (_db.select(
@@ -266,6 +296,7 @@ class StudyPlanRepository {
     required CalendarDate? targetDate,
     required WeeklyHours hoursPerDay,
     required CalendarDate today,
+    ({Map<String, double> weights, String text})? advice,
   }) async {
     // An exam plan without a date is planned (and stored) as keep_up, like the planner does.
     if (goal == PlanGoal.exam && examDate == null) goal = PlanGoal.keepUp;
@@ -296,11 +327,35 @@ class StudyPlanRepository {
             today,
           )
         : null;
-    final lectures = await _plannerLectures(
-      courseId,
-      done,
-      withStrength: adapt,
-    );
+    // AI advice (contracts §3.3): new advice, else the advice already on the plan. Off: none.
+    final previous = await (_db.select(
+      _db.studyPlans,
+    )..where((p) => p.id.equals(planId))).getSingleOrNull();
+    final aiWeights = !prefs.aiAdvice
+        ? const <String, double>{}
+        : advice?.weights ?? _aiWeightsOf(previous);
+    final adviceText = !prefs.aiAdvice
+        ? null
+        : advice?.text ?? previous?.adviceText;
+    final lectures = [
+      for (final l in await _plannerLectures(
+        courseId,
+        done,
+        withStrength: adapt,
+      ))
+        if (aiWeights[l.id] case final w?)
+          PlannerLecture(
+            id: l.id,
+            orderIndex: l.orderIndex,
+            estimatedMinutes: l.estimatedMinutes,
+            minutesDone: l.minutesDone,
+            quizScore: l.quizScore,
+            strength: l.strength,
+            reviewWeight: w.clamp(minAiWeight, maxAiWeight).toDouble(),
+          )
+        else
+          l,
+    ];
     final reviews = goal == PlanGoal.exam || goal == PlanGoal.revise;
 
     final generated = generatePlan(
@@ -344,6 +399,9 @@ class StudyPlanRepository {
         for (final l in inOrder)
           if (l.strength == LectureStrength.strong)
             PlanAdjustment.strongLecture(l.id),
+      for (final l in inOrder)
+        if (l.reviewWeight != 1.0)
+          PlanAdjustment.aiWeight(l.id, l.reviewWeight),
     ];
 
     await _db
@@ -363,6 +421,7 @@ class StudyPlanRepository {
             adjustments: Value(
               jsonEncode([for (final a in adjustments) a.toJson()]),
             ),
+            adviceText: Value(adviceText),
             updatedAt: Value(now),
             deletedAt: const Value(null),
             dirty: const Value(true),
@@ -589,49 +648,11 @@ class StudyPlanRepository {
     }
 
     // Quiz score: average of the last 3 finished attempts on that lecture.
-    final attempts =
-        await (_db.select(_db.quizAttempts)
-              ..where(
-                (a) =>
-                    a.courseId.equals(courseId) &
-                    a.deletedAt.isNull() &
-                    a.finishedAt.isNotNull() &
-                    a.lectureId.isNotNull(),
-              )
-              ..orderBy([(a) => OrderingTerm.desc(a.finishedAt)]))
-            .get();
-    final scores = <String, List<double>>{};
-    for (final a in attempts) {
-      final list = scores.putIfAbsent(a.lectureId!, () => []);
-      if (list.length < 3) list.add(a.score);
-    }
+    final scores = await _recentScores(courseId);
 
-    // Average flashcard lapses per lecture (live cards with a state).
-    final lapses = <String, double>{};
-    if (withStrength) {
-      final avg = _db.cardStates.lapses.avg();
-      final rows =
-          await (_db.selectOnly(_db.cardStates).join([
-                  innerJoin(
-                    _db.flashcards,
-                    _db.flashcards.id.equalsExp(_db.cardStates.cardId),
-                    useColumns: false,
-                  ),
-                ])
-                ..addColumns([_db.flashcards.lectureId, avg])
-                ..where(
-                  _db.flashcards.courseId.equals(courseId) &
-                      _db.flashcards.deletedAt.isNull() &
-                      _db.cardStates.deletedAt.isNull(),
-                )
-                ..groupBy([_db.flashcards.lectureId]))
-              .get();
-      for (final r in rows) {
-        final id = r.read(_db.flashcards.lectureId);
-        final value = r.read(avg);
-        if (id != null && value != null) lapses[id] = value;
-      }
-    }
+    final lapses = withStrength
+        ? await _averageLapses(courseId)
+        : const <String, double>{};
 
     return [
       for (final l in lectures)
@@ -652,6 +673,166 @@ class StudyPlanRepository {
               : LectureStrength.normal,
         ),
     ];
+  }
+
+  /// The last 3 finished quiz scores per lecture, most recent first.
+  Future<Map<String, List<double>>> _recentScores(String courseId) async {
+    final attempts =
+        await (_db.select(_db.quizAttempts)
+              ..where(
+                (a) =>
+                    a.courseId.equals(courseId) &
+                    a.deletedAt.isNull() &
+                    a.finishedAt.isNotNull() &
+                    a.lectureId.isNotNull(),
+              )
+              ..orderBy([(a) => OrderingTerm.desc(a.finishedAt)]))
+            .get();
+    final scores = <String, List<double>>{};
+    for (final a in attempts) {
+      final list = scores.putIfAbsent(a.lectureId!, () => []);
+      if (list.length < 3) list.add(a.score);
+    }
+    return scores;
+  }
+
+  /// Average flashcard lapses per lecture (live cards with a state).
+  Future<Map<String, double>> _averageLapses(String courseId) async {
+    final lapses = <String, double>{};
+    final avg = _db.cardStates.lapses.avg();
+    final rows =
+        await (_db.selectOnly(_db.cardStates).join([
+                innerJoin(
+                  _db.flashcards,
+                  _db.flashcards.id.equalsExp(_db.cardStates.cardId),
+                  useColumns: false,
+                ),
+              ])
+              ..addColumns([_db.flashcards.lectureId, avg])
+              ..where(
+                _db.flashcards.courseId.equals(courseId) &
+                    _db.flashcards.deletedAt.isNull() &
+                    _db.cardStates.deletedAt.isNull(),
+              )
+              ..groupBy([_db.flashcards.lectureId]))
+            .get();
+    for (final r in rows) {
+      final id = r.read(_db.flashcards.lectureId);
+      final value = r.read(avg);
+      if (id != null && value != null) lapses[id] = value;
+    }
+    return lapses;
+  }
+
+  /// Share of planned days with something done, per weekday, over the last 4 weeks (for
+  /// `weekday_done_rate`); null for a weekday with nothing planned.
+  Future<Map<String, double?>> _weekdayDoneRates(
+    String planId,
+    WeeklyHours hours,
+    Set<int> restDays,
+    CalendarDate today,
+  ) async {
+    final all = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.planId.equals(planId))).get();
+    final planned = <int, int>{}, done = <int, int>{};
+    if (all.isNotEmpty) {
+      final first = all
+          .map((t) => CalendarDate.parse(t.date))
+          .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+      final doneDays = {
+        for (final t in all)
+          if (t.doneAt != null && t.deletedAt == null)
+            CalendarDate.of(t.doneAt!.toLocal()),
+      };
+      for (var i = 1; i <= skippedWeekdayLookback; i++) {
+        final d = today.addDays(-i);
+        if (d.compareTo(first) < 0 ||
+            hours.forWeekday(d.weekday) <= 0 ||
+            restDays.contains(d.weekday)) {
+          continue;
+        }
+        planned[d.weekday] = (planned[d.weekday] ?? 0) + 1;
+        if (doneDays.contains(d)) done[d.weekday] = (done[d.weekday] ?? 0) + 1;
+      }
+    }
+    return {
+      for (var w = DateTime.monday; w <= DateTime.sunday; w++)
+        weekdayKey(w): switch (planned[w]) {
+          final n? when n > 0 => ((done[w] ?? 0) / n * 100).round() / 100,
+          _ => null,
+        },
+    };
+  }
+
+  /// The summary of a course's plan for `POST /v1/plan/advice` (contracts §3.3): no file
+  /// content, lecture titles only. Null without a live plan or lectures.
+  Future<Map<String, Object?>?> adviceSummary(String courseId) async {
+    final plan = await _livePlan(courseId);
+    if (plan == null) return null;
+    final today = _today;
+    final prefs = await _preferences.load();
+    final goal = _goalOf(plan);
+    final tasks = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.planId.equals(plan.id) & t.deletedAt.isNull())).get();
+    final rows =
+        await (_db.select(_db.lectures)
+              ..where((l) => l.courseId.equals(courseId) & l.deletedAt.isNull())
+              ..orderBy([(l) => OrderingTerm(expression: l.orderIndex)])
+              ..limit(100))
+            .get();
+    if (rows.isEmpty) return null;
+    final inputs = {
+      for (final l in await _plannerLectures(
+        courseId,
+        tasks.where((t) => t.doneAt != null).toList(),
+      ))
+        l.id: l,
+    };
+    final lapses = await _averageLapses(courseId);
+    final scores = await _recentScores(courseId);
+    final plannedMinutes = <String, int>{};
+    for (final t in tasks) {
+      if (t.doneAt == null && t.lectureId != null) {
+        plannedMinutes[t.lectureId!] =
+            (plannedMinutes[t.lectureId!] ?? 0) + t.estimatedMinutes;
+      }
+    }
+    final end = switch (goal) {
+      PlanGoal.exam => _dateOrNull(plan.examDate),
+      _ => _dateOrNull(plan.targetDate),
+    };
+    final hours = WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay));
+    return {
+      'course_id': courseId,
+      'goal': goal.value,
+      'days_left': end == null ? null : max(0, today.daysUntil(end)),
+      'output_language': rows.first.outputLanguage,
+      'pace': await _pace(),
+      'weekday_done_rate': await _weekdayDoneRates(
+        plan.id,
+        hours,
+        prefs.restDays,
+        today,
+      ),
+      'preferences': {
+        'session_minutes': prefs.sessionMinutes,
+        'task_order': prefs.taskOrder.value,
+        'mix': prefs.mix.value,
+      },
+      'lectures': [
+        for (final l in rows)
+          {
+            'lecture_id': l.id,
+            'title': l.title,
+            'learned': (inputs[l.id]?.remainingMinutes ?? 1) == 0,
+            'quiz_score': scores[l.id]?.reduce(max),
+            'avg_lapses': lapses[l.id],
+            'planned_minutes': plannedMinutes[l.id] ?? 0,
+          },
+      ],
+    };
   }
 
   /// Cards of this course due by the end of today (live cards only).
@@ -694,6 +875,7 @@ class StudyPlanRepository {
         requiredHoursPerDay: plan.requiredHoursPerDay,
         generatedAt: plan.generatedAt.toUtc(),
         adjustments: _adjustments(plan.adjustments),
+        adviceText: plan.adviceText,
         tasks: [
           for (final t in rows)
             StudyTaskView(
@@ -708,6 +890,17 @@ class StudyPlanRepository {
             ),
         ],
       );
+
+  /// The `ai_weight` codes stored on [plan], by lecture id.
+  static Map<String, double> _aiWeightsOf(StudyPlanRow? plan) => {
+    if (plan != null)
+      for (final a in _adjustments(plan.adjustments))
+        if (a.code == 'ai_weight' &&
+            a.fields['lecture_id'] is String &&
+            a.fields['factor'] is num)
+          a.fields['lecture_id']! as String: (a.fields['factor']! as num)
+              .toDouble(),
+  };
 
   static List<PlanAdjustment> _adjustments(String json) {
     try {
