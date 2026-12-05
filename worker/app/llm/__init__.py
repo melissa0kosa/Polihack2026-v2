@@ -17,7 +17,7 @@ from pathlib import Path
 from app.config import settings
 from app.extract import ExtractionResult
 from app.llm.cache import NullCache, ResponseCache, request_key
-from app.llm.errors import GenerationError, QuotaExceeded, QuotaExhausted
+from app.llm.errors import GenerationError, ModelUnavailable, QuotaExceeded, QuotaExhausted
 from app.llm.pricing import ledger
 from app.llm.providers.base import Provider
 from app.llm.router import Route, lighter_tier, next_tier, route, starting_tier
@@ -140,11 +140,11 @@ def generate(
 
 
 def _run_or_lighter(request: LLMRequest, route_: Route, tried: set[str] | None = None) -> LLMResult:
-    """Run on `route_`; if its model's daily quota is used up, run on the fast model
-    (unless that one was already `tried`)."""
+    """Run on `route_`; if its model's daily quota is used up, or it hangs or stays
+    overloaded (#185), run on the fast model (unless that one was already `tried`)."""
     try:
         return run(request, route_)
-    except QuotaExhausted as exc:
+    except (QuotaExhausted, ModelUnavailable) as exc:
         lower = lighter_tier(route_)
         if lower is None or lower.model in (tried or set()):
             raise

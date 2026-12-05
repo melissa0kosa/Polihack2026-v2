@@ -31,6 +31,11 @@ class QuotaExhausted(QuotaExceeded):
     different (lighter) model may still have quota, so the router tries that first."""
 
 
+class ModelUnavailable(GenerationError):
+    """This model hangs or stays overloaded right now (issue #185). A different (lighter)
+    model usually still answers, so the router tries that instead of waiting longer."""
+
+
 def next_pacific_midnight(now: datetime | None = None) -> datetime:
     """When Gemini's daily quotas reset: the next midnight in US Pacific time, in UTC."""
     local = (now or datetime.now(UTC)).astimezone(_PACIFIC)

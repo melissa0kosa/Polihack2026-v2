@@ -44,9 +44,12 @@ class Settings(BaseSettings):
     embedding_model: str = "gemini-embedding-001"
     embedding_dims: int = 768
     gemini_fast_model: str = "gemini-3.5-flash-lite"
-    gemini_standard_model: str = "gemini-3.7-flash"
+    # 3.7 flash hung for minutes at a time in December 2026 (#185); 3.5 flash answers.
+    gemini_standard_model: str = "gemini-3.5-flash"
     # Same as standard by default (no escalation): Pro models may not be on the free tier.
-    gemini_premium_model: str = "gemini-3.7-flash"
+    gemini_premium_model: str = "gemini-3.5-flash"
+    # Per-request time limit, so a silent hang becomes an error (#185).
+    gemini_timeout_sec: float = 30.0
 
     # Claude credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile when empty.
     claude_fast_model: str = "claude-haiku-5-5"
