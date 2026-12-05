@@ -229,17 +229,26 @@ class StudyPlanRepository {
 
   /// Applies AI advice (`POST /v1/plan/advice`, contracts §3.3) to a course's plan: [weights]
   /// by lecture id (clamped to 0.5–2.0; unknown lectures are ignored) and [text] for
-  /// `advice_text`. Kept on the plan (`ai_weight` reason codes) for later regenerations until
-  /// the next advice, and dropped when `ai_advice` is turned off. Does nothing without a plan
-  /// or with `ai_advice` off.
+  /// `advice_text`. [courseWeights] (v10) by course id share the days between overlapping
+  /// plans (§2.11); only this course and courses with a live plan are kept. Kept on the plan
+  /// (`ai_weight` and `ai_course_weight` reason codes) for later regenerations until the next
+  /// advice, and dropped when `ai_advice` is turned off. Does nothing without a plan or with
+  /// `ai_advice` off.
   Future<void> applyAdvice(
     String courseId, {
     required Map<String, double> weights,
+    Map<String, double> courseWeights = const {},
     required String text,
   }) => _db.transaction(() async {
     final plan = await _livePlan(courseId);
     if (plan == null || !(await _preferences.load()).aiAdvice) return;
     final goal = _goalOf(plan);
+    final planned = {
+      for (final p in await (_db.select(
+        _db.studyPlans,
+      )..where((p) => p.deletedAt.isNull())).get())
+        p.courseId,
+    };
     await _generateAndStore(
       courseId: courseId,
       planId: plan.id,
@@ -248,7 +257,15 @@ class StudyPlanRepository {
       targetDate: _dateOrNull(plan.targetDate),
       hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
       today: _today,
-      advice: (weights: weights, text: text),
+      advice: (
+        weights: weights,
+        courseWeights: {
+          for (final MapEntry(key: id, value: f) in courseWeights.entries)
+            if (planned.contains(id))
+              id: f.clamp(minAiWeight, maxAiWeight).toDouble(),
+        },
+        text: text,
+      ),
     );
   });
 
@@ -368,7 +385,7 @@ class StudyPlanRepository {
     required CalendarDate? targetDate,
     required WeeklyHours hoursPerDay,
     required CalendarDate today,
-    ({Map<String, double> weights, String text})? advice,
+    _Advice? advice,
   }) async {
     final target = _PlanArgs(
       courseId: courseId,
@@ -398,6 +415,14 @@ class StudyPlanRepository {
       )..where((c) => c.id.isIn([for (final a in all) a.courseId]))).get())
         c.id: c.name,
     };
+    final prefs = await _preferences.load();
+    final weights = !prefs.aiAdvice
+        ? const <String, double>{}
+        : _sharedCourseWeights([
+            target.advice?.courseWeights ??
+                _courseWeightsOf(await _planRow(planId)),
+            for (final o in others) _courseWeightsOf(o.row),
+          ]);
     final shared = <SharedPlan>[];
     for (final a in all) {
       final alone = await _storeArgs(a, today, dryRun: true);
@@ -411,10 +436,10 @@ class StudyPlanRepository {
           examDate: a.goal == PlanGoal.exam ? a.examDate : null,
           hours: alone.hours,
           neededMinutes: alone.generated.neededMinutes,
+          weight: weights[a.courseId] ?? 1.0,
         ),
       );
     }
-    final prefs = await _preferences.load();
     final split = shareDays(
       today: today,
       plans: shared,
@@ -495,7 +520,7 @@ class StudyPlanRepository {
     required CalendarDate? targetDate,
     required WeeklyHours hoursPerDay,
     required CalendarDate today,
-    ({Map<String, double> weights, String text})? advice,
+    _Advice? advice,
     Map<CalendarDate, int> dayMinutes = const {},
     List<PlanAdjustment> clashes = const [],
     bool dryRun = false,
@@ -542,6 +567,9 @@ class StudyPlanRepository {
     final aiWeights = !prefs.aiAdvice
         ? const <String, double>{}
         : advice?.weights ?? _aiWeightsOf(previous);
+    final courseWeights = !prefs.aiAdvice
+        ? const <String, double>{}
+        : advice?.courseWeights ?? _courseWeightsOf(previous);
     final adviceText = !prefs.aiAdvice
         ? null
         : advice?.text ?? previous?.adviceText;
@@ -625,6 +653,8 @@ class StudyPlanRepository {
       for (final l in inOrder)
         if (l.reviewWeight != 1.0)
           PlanAdjustment.aiWeight(l.id, l.reviewWeight),
+      for (final id in courseWeights.keys.toList()..sort())
+        PlanAdjustment.aiCourseWeight(id, courseWeights[id]!),
       ...triaged.dropped,
     ];
 
@@ -1101,7 +1131,71 @@ class StudyPlanRepository {
             'planned_minutes': plannedMinutes[l.id] ?? 0,
           },
       ],
+      'other_exams': await _otherExams(plan.id, today),
     };
+  }
+
+  /// The other live exam plans with a date after [today], nearest exam first, at most 10
+  /// (contracts §3.3 `other_exams`, v10). Every live plan starts today, so they all overlap
+  /// this one. `remaining_minutes`: their unfinished tasks from today on.
+  Future<List<Map<String, Object?>>> _otherExams(
+    String planId,
+    CalendarDate today,
+  ) async {
+    final rows =
+        await (_db.select(_db.studyPlans)..where(
+              (p) =>
+                  p.deletedAt.isNull() &
+                  p.id.equals(planId).not() &
+                  p.examDate.isNotNull() &
+                  p.examDate.isBiggerThanValue(today.toString()),
+            ))
+            .get();
+    final exams =
+        [
+          for (final p in rows)
+            if (_goalOf(p) == PlanGoal.exam) p,
+        ]..sort((a, b) {
+          final byDate = a.examDate!.compareTo(b.examDate!);
+          return byDate != 0 ? byDate : a.courseId.compareTo(b.courseId);
+        });
+    final out = <Map<String, Object?>>[];
+    for (final p in exams) {
+      if (out.length == 10) break;
+      final course = await (_db.select(
+        _db.courses,
+      )..where((c) => c.id.equals(p.courseId))).getSingleOrNull();
+      if (course == null || course.deletedAt != null) continue;
+      final open =
+          await (_db.select(_db.studyTasks)..where(
+                (t) =>
+                    t.planId.equals(p.id) &
+                    t.deletedAt.isNull() &
+                    t.doneAt.isNull() &
+                    t.date.isBiggerOrEqualValue(today.toString()),
+              ))
+              .get();
+      final scores = await _recentScores(p.courseId);
+      final best = [
+        for (final s in scores.values)
+          if (s.isNotEmpty) s.take(3).reduce(max),
+      ];
+      out.add({
+        'course_id': p.courseId,
+        'course_title': course.name.length > 300
+            ? course.name.substring(0, 300)
+            : course.name,
+        'exam_date': p.examDate,
+        'remaining_minutes': open.fold<int>(
+          0,
+          (sum, t) => sum + t.estimatedMinutes,
+        ),
+        'avg_quiz_score': best.isEmpty
+            ? null
+            : best.reduce((a, b) => a + b) / best.length,
+      });
+    }
+    return out;
   }
 
   /// Cards of this course due by the end of today (live cards only).
@@ -1162,6 +1256,41 @@ class StudyPlanRepository {
       );
 
   /// The `ai_weight` codes stored on [plan], by lecture id.
+  /// The `ai_course_weight` codes on [plan] (v10), by course id.
+  static Map<String, double> _courseWeightsOf(StudyPlanRow? plan) => {
+    if (plan != null)
+      for (final a in _adjustments(plan.adjustments))
+        if (a.code == 'ai_course_weight' &&
+            a.fields['course_id'] is String &&
+            a.fields['factor'] is num)
+          a.fields['course_id']! as String: (a.fields['factor']! as num)
+              .toDouble()
+              .clamp(minAiWeight, maxAiWeight)
+              .toDouble(),
+  };
+
+  /// One weight per course for sharing days (§2.11): the average of that course's
+  /// `ai_course_weight` codes over every plan that has one, so all devices agree.
+  static Map<String, double> _sharedCourseWeights(
+    List<Map<String, double>> perPlan,
+  ) {
+    final sums = <String, (double, int)>{};
+    for (final weights in perPlan) {
+      for (final MapEntry(key: id, value: f) in weights.entries) {
+        final (sum, n) = sums[id] ?? (0.0, 0);
+        sums[id] = (sum + f, n + 1);
+      }
+    }
+    return {
+      for (final MapEntry(key: id, value: (sum, n)) in sums.entries)
+        id: sum / n,
+    };
+  }
+
+  Future<StudyPlanRow?> _planRow(String planId) => (_db.select(
+    _db.studyPlans,
+  )..where((p) => p.id.equals(planId))).getSingleOrNull();
+
   static Map<String, double> _aiWeightsOf(StudyPlanRow? plan) => {
     if (plan != null)
       for (final a in _adjustments(plan.adjustments))
@@ -1222,7 +1351,7 @@ class _PlanArgs {
   final CalendarDate? examDate;
   final CalendarDate? targetDate;
   final WeeklyHours hoursPerDay;
-  final ({Map<String, double> weights, String text})? advice;
+  final _Advice? advice;
 
   bool get hasEndDate =>
       (goal == PlanGoal.exam && examDate != null) || targetDate != null;
@@ -1238,3 +1367,11 @@ class _PlanArgs {
     _ => today.addDays(keepUpDays - 1),
   };
 }
+
+/// AI advice to apply to a plan (contracts §3.3): lecture weights, course weights (v10) and
+/// the advice text.
+typedef _Advice = ({
+  Map<String, double> weights,
+  Map<String, double> courseWeights,
+  String text,
+});

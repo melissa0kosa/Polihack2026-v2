@@ -105,6 +105,7 @@ class PlanAdvisor {
           await _plans.applyAdvice(
             plan.courseId,
             weights: advice.weights,
+            courseWeights: advice.courseWeights,
             text: advice.text,
           );
         } on WorkerException catch (e) {
