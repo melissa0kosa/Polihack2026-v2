@@ -58,7 +58,8 @@ class TaskTile extends StatelessWidget {
             : IconButton(
                 tooltip: 'Open',
                 icon: const Icon(Icons.arrow_forward),
-                onPressed: () => context.go(route),
+                // Push, so the back arrow returns to the plan (#240).
+                onPressed: () => context.push(route),
               ),
       ),
     );
