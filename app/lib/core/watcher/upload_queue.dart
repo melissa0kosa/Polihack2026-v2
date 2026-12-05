@@ -12,6 +12,7 @@ import '../models/quiz.dart';
 import '../worker_client/lecture_processor.dart';
 import '../worker_client/worker_models.dart';
 import '../worker_client/worker_providers.dart';
+import 'processing_selection.dart';
 
 /// Worker error codes that mean "try again later", not "this file failed".
 const transientErrorCodes = {'network_error', 'timeout', 'unauthorized'};
@@ -33,6 +34,7 @@ class LectureUploadQueue {
     required LectureProcessor Function(ProcessedLectureSink sink) processor,
     required ProcessedLectureSink sink,
     required FutureOr<bool> Function() canUpload,
+    this.selection,
     this.concurrency = 2,
     this.retryInterval = const Duration(minutes: 1),
     DateTime Function()? clock,
@@ -49,6 +51,9 @@ class LectureUploadQueue {
   final DateTime Function() _clock;
   late final LectureProcessor _processor;
 
+  /// Moodle courses chosen for processing; without it every course is processed.
+  final ProcessingSelection? selection;
+
   final int concurrency;
   final Duration retryInterval;
 
@@ -59,6 +64,7 @@ class LectureUploadQueue {
   final _waiting = <String>{};
 
   StreamSubscription<void>? _changes;
+  StreamSubscription<Set<String>>? _selectionChanges;
   Timer? _retry;
   bool _started = false;
   bool _disposed = false;
@@ -80,6 +86,7 @@ class LectureUploadQueue {
               (_) => kick(),
               onError: (Object e) => debugPrint('Queue: $e'),
             );
+    _selectionChanges = selection?.watch().listen((_) => kick());
     _retry = Timer.periodic(retryInterval, (_) {
       _waiting.clear();
       kick();
@@ -90,6 +97,7 @@ class LectureUploadQueue {
     _disposed = true;
     _retry?.cancel();
     await _changes?.cancel();
+    await _selectionChanges?.cancel();
   }
 
   /// Looks for work now.
@@ -131,6 +139,10 @@ class LectureUploadQueue {
               _db.sourceFiles,
               _db.sourceFiles.id.equalsExp(_db.lectures.sourceFileId),
             ),
+            leftOuterJoin(
+              _db.courses,
+              _db.courses.id.equalsExp(_db.lectures.courseId),
+            ),
           ])
           ..where(
             _db.lectures.status.equals('pending') &
@@ -141,10 +153,18 @@ class LectureUploadQueue {
             OrderingTerm(expression: _db.lectures.courseId),
             OrderingTerm(expression: _db.lectures.orderIndex),
           ]);
+    final chosen = await selection?.load();
     final result = <({LectureRow lecture, SourceFileRow file})>[];
     for (final row in await query.get()) {
       final lecture = row.readTable(_db.lectures);
       final file = row.readTable(_db.sourceFiles);
+      final course = row.readTableOrNull(_db.courses);
+      // Moodle courses wait until the student chooses them (#90).
+      if (chosen != null &&
+          course?.source == 'moodle' &&
+          !chosen.contains(lecture.courseId)) {
+        continue;
+      }
       if (_active.contains(lecture.id) || _waiting.contains(lecture.id)) {
         continue;
       }
@@ -270,6 +290,7 @@ final lectureUploadQueueProvider = Provider<LectureUploadQueue>((ref) {
     processor: (sink) => LectureProcessor(client: client, sink: sink),
     sink: ref.watch(processedLectureSinkProvider),
     canUpload: () async => (await token()) != null,
+    selection: ref.watch(processingSelectionProvider),
   )..start();
   ref.onDispose(queue.dispose);
   return queue;

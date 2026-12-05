@@ -6,6 +6,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/drift_lecture_sink.dart';
+import 'package:study_app/core/watcher/processing_selection.dart';
 import 'package:study_app/core/watcher/upload_queue.dart';
 import 'package:study_app/core/worker_client/lecture_processor.dart';
 import 'package:study_app/core/worker_client/worker_client.dart';
@@ -273,5 +274,88 @@ void main() {
     await lecture('l1');
     await tick(250);
     expect(processor.uploads, isEmpty);
+  });
+
+  group('Moodle courses wait until chosen (#90)', () {
+    late ProcessingSelection selection;
+    setUp(() async {
+      selection = ProcessingSelection(directory: () async => dir);
+      await queue.dispose();
+      queue = LectureUploadQueue(
+        db: db,
+        processor: (sink) => processor = FakeProcessor(sink),
+        sink: DriftLectureSink(db),
+        canUpload: () => signedIn,
+        selection: selection,
+        retryInterval: const Duration(milliseconds: 150),
+      );
+      Future<void> course(String id, String source) => db
+          .into(db.courses)
+          .insert(CoursesCompanion.insert(id: id, name: id, source: source));
+      await course('c1', 'moodle');
+    });
+    tearDown(() => selection.dispose());
+
+    test('a Moodle course that was not chosen is not uploaded', () async {
+      await lecture('l1');
+      queue.start();
+      await tick();
+      expect(processor.uploads, isEmpty);
+      expect((await row('l1')).status, 'pending');
+    });
+
+    test('choosing the course starts its uploads at once', () async {
+      await lecture('l1');
+      queue.start();
+      await tick();
+      await selection.setChosen('c1', chosen: true);
+      await tick();
+      expect(processor.uploads.single.lectureId, 'l1');
+    });
+
+    test('watched-folder courses are always processed', () async {
+      await (db.update(db.courses)..where((c) => c.id.equals('c1'))).write(
+        const CoursesCompanion(source: Value('folder')),
+      );
+      await lecture('l1');
+      queue.start();
+      await tick();
+      expect(processor.uploads.single.lectureId, 'l1');
+    });
+  });
+
+  group('ProcessingSelection', () {
+    test('choices are saved, survive a restart and are announced', () async {
+      final a = ProcessingSelection(directory: () async => dir);
+      addTearDown(a.dispose);
+      final events = <Set<String>>[];
+      final sub = a.watch().listen(events.add);
+      await tick(20);
+      await a.setChosen('c1', chosen: true);
+      await a.setChosen('c2', chosen: true);
+      await a.setChosen('c1', chosen: false);
+      await a.setChosen('c1', chosen: false); // no change, no event
+      await tick(20);
+      await sub.cancel();
+      expect(events, [
+        <String>{},
+        {'c1'},
+        {'c1', 'c2'},
+        {'c2'},
+      ]);
+
+      final b = ProcessingSelection(directory: () async => dir);
+      addTearDown(b.dispose);
+      expect(await b.load(), {'c2'});
+      expect(await b.isChosen('c2'), isTrue);
+    });
+
+    test('a corrupt file means nothing chosen', () async {
+      File('${dir.path}${Platform.pathSeparator}processing_courses.json')
+          .writeAsStringSync('nope');
+      final s = ProcessingSelection(directory: () async => dir);
+      addTearDown(s.dispose);
+      expect(await s.load(), isEmpty);
+    });
   });
 }
