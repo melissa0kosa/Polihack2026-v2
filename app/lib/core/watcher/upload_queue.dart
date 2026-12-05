@@ -17,10 +17,37 @@ import 'processing_selection.dart';
 /// Worker error codes that mean "try again later", not "this file failed".
 const transientErrorCodes = {'network_error', 'timeout', 'unauthorized'};
 
+/// Worker failures that mean "the AI quota is used up", not "this lecture failed" (#117).
+///
+/// The worker reports them as `generation_failed`; only the message tells them apart. Daily
+/// quotas ("... used up; try tomorrow") reset once a day, per-minute limits ("quota reached;
+/// try later", "rate limited") within minutes.
+enum QuotaError {
+  daily,
+  shortTerm;
+
+  static QuotaError? of(WorkerException error) {
+    if (error.code != 'generation_failed') return null;
+    final message = error.message.toLowerCase();
+    if (!message.contains('quota') && !message.contains('rate limit')) {
+      return null;
+    }
+    return message.contains('daily') || message.contains('tomorrow')
+        ? daily
+        : shortTerm;
+  }
+}
+
 /// Uploads `pending` lectures that have a file on this device to the worker and follows their
 /// jobs until the results are stored (issue #14).
 ///
-/// - Runs [concurrency] lectures at a time, in course and lecture order.
+/// - Runs [concurrency] lectures at a time and starts the next when one finishes. The order
+///   (#117): lectures the student opened ([prioritize]) first, then lectures by the date of
+///   their next unfinished study-plan task, then the rest in course and lecture order. So a
+///   bulk import does not spend the daily AI quota on lectures needed weeks from now.
+/// - When a job fails because the AI quota is used up, the lecture goes back to `pending` and
+///   the queue pauses ([pausedUntil]): until [dailyQuotaReset] for a daily quota, for
+///   [shortQuotaPause] for a per-minute limit.
 /// - On start it first resumes lectures that are `queued` / `processing` with a job id (the
 ///   app was closed while the worker was busy).
 /// - Network problems and a missing sign-in leave the lecture as it is; it is retried after
@@ -37,11 +64,14 @@ class LectureUploadQueue {
     this.selection,
     this.concurrency = 2,
     this.retryInterval = const Duration(minutes: 1),
+    this.shortQuotaPause = const Duration(minutes: 10),
+    DateTime Function(DateTime now)? dailyQuotaReset,
     DateTime Function()? clock,
   }) : _db = db, // ignore: prefer_initializing_formals
        _sink = sink, // ignore: prefer_initializing_formals
        _canUpload = canUpload, // ignore: prefer_initializing_formals
-       _clock = clock ?? DateTime.now {
+       _clock = clock ?? DateTime.now,
+       _dailyQuotaReset = dailyQuotaReset ?? nextGeminiQuotaReset {
     _processor = processor(_QueueSink(this));
   }
 
@@ -49,6 +79,7 @@ class LectureUploadQueue {
   final ProcessedLectureSink _sink;
   final FutureOr<bool> Function() _canUpload;
   final DateTime Function() _clock;
+  final DateTime Function(DateTime now) _dailyQuotaReset;
   late final LectureProcessor _processor;
 
   /// Moodle courses chosen for processing; without it every course is processed.
@@ -56,6 +87,17 @@ class LectureUploadQueue {
 
   final int concurrency;
   final Duration retryInterval;
+
+  /// How long to wait after a per-minute quota error.
+  final Duration shortQuotaPause;
+
+  /// Set while the AI quota is used up: no new uploads until then. Running jobs continue. For
+  /// a "processing resumes at ..." hint.
+  ValueListenable<DateTime?> get pausedUntil => _pausedUntil;
+  final _pausedUntil = ValueNotifier<DateTime?>(null);
+
+  /// Lectures the student opened, most recent first: they jump the queue.
+  final _priority = <String>[];
 
   /// Lectures being uploaded or followed right now.
   final _active = <String>{};
@@ -94,10 +136,24 @@ class LectureUploadQueue {
   }
 
   Future<void> dispose() async {
+    if (_disposed) return;
     _disposed = true;
     _retry?.cancel();
+    _pausedUntil.dispose();
     await _changes?.cancel();
     await _selectionChanges?.cancel();
+  }
+
+  /// Uploads [lectureId] before every other pending lecture, e.g. when the student opens a
+  /// lecture that is not processed yet. It waits for a free slot; running jobs are not
+  /// stopped. Does nothing for lectures that are not pending.
+  void prioritize(String lectureId) {
+    if (_disposed) return;
+    _priority
+      ..remove(lectureId)
+      ..insert(0, lectureId);
+    if (_priority.length > 20) _priority.removeLast();
+    kick();
   }
 
   /// Looks for work now.
@@ -115,6 +171,7 @@ class LectureUploadQueue {
     try {
       do {
         _pumpAgain = false;
+        if (_paused) return;
         if (!await _canUpload()) return;
         final free = concurrency - _active.length;
         if (free <= 0) return;
@@ -128,6 +185,47 @@ class LectureUploadQueue {
     } finally {
       _pumping = false;
     }
+  }
+
+  bool get _paused {
+    if (_disposed) return true;
+    final until = _pausedUntil.value;
+    if (until == null) return false;
+    if (_clock().isBefore(until)) return true;
+    _pausedUntil.value = null;
+    return false;
+  }
+
+  void _pauseUntil(DateTime until) {
+    if (_disposed) return;
+    final current = _pausedUntil.value;
+    if (current == null || until.isAfter(current)) _pausedUntil.value = until;
+  }
+
+  /// Lecture id -> date (`YYYY-MM-DD`) of its first unfinished task in a live study plan.
+  Future<Map<String, String>> _planDates() async {
+    final query =
+        _db.select(_db.studyTasks).join([
+          innerJoin(
+            _db.studyPlans,
+            _db.studyPlans.id.equalsExp(_db.studyTasks.planId),
+            useColumns: false,
+          ),
+        ])..where(
+          _db.studyTasks.lectureId.isNotNull() &
+              _db.studyTasks.doneAt.isNull() &
+              _db.studyTasks.deletedAt.isNull() &
+              _db.studyPlans.deletedAt.isNull(),
+        );
+    final dates = <String, String>{};
+    for (final row in await query.get()) {
+      final task = row.readTable(_db.studyTasks);
+      final known = dates[task.lectureId!];
+      if (known == null || task.date.compareTo(known) < 0) {
+        dates[task.lectureId!] = task.date;
+      }
+    }
+    return dates;
   }
 
   Future<List<({LectureRow lecture, SourceFileRow file})>> _nextPending(
@@ -154,8 +252,33 @@ class LectureUploadQueue {
             OrderingTerm(expression: _db.lectures.orderIndex),
           ]);
     final chosen = await selection?.load();
+    final planDates = await _planDates();
+    // Stable sort on top of the course / lecture order of the query.
+    final rows = await query.get();
+    final rank = <String, int>{
+      for (final (i, row) in rows.indexed) row.readTable(_db.lectures).id: i,
+    };
+    int priorityOf(String id) {
+      final i = _priority.indexOf(id);
+      return i < 0 ? _priority.length : i;
+    }
+
+    rows.sort((a, b) {
+      final x = a.readTable(_db.lectures).id;
+      final y = b.readTable(_db.lectures).id;
+      var c = priorityOf(x).compareTo(priorityOf(y));
+      if (c != 0) return c;
+      final dx = planDates[x], dy = planDates[y];
+      if (dx != dy) {
+        if (dx == null) return 1;
+        if (dy == null) return -1;
+        c = dx.compareTo(dy);
+        if (c != 0) return c;
+      }
+      return rank[x]!.compareTo(rank[y]!);
+    });
     final result = <({LectureRow lecture, SourceFileRow file})>[];
-    for (final row in await query.get()) {
+    for (final row in rows) {
       final lecture = row.readTable(_db.lectures);
       final file = row.readTable(_db.sourceFiles);
       final course = row.readTableOrNull(_db.courses);
@@ -177,6 +300,7 @@ class LectureUploadQueue {
   }
 
   Future<void> _upload(LectureRow lecture, SourceFileRow file) async {
+    _priority.remove(lecture.id);
     try {
       await _processor.process(
         filePath: file.localPath!,
@@ -228,9 +352,28 @@ class LectureUploadQueue {
       _waiting.add(lectureId);
       return;
     }
+    final quota = QuotaError.of(error);
+    if (quota != null) {
+      // Not the lecture's fault: wait for the quota, then upload it again.
+      final now = _clock();
+      _pauseUntil(switch (quota) {
+        QuotaError.daily => _dailyQuotaReset(now),
+        QuotaError.shortTerm => now.add(shortQuotaPause),
+      });
+      debugPrint('Queue: AI quota used up, paused until ${_pausedUntil.value}');
+      await _backToPending(lectureId);
+      return;
+    }
     if (error.code == 'not_found') {
       // The worker lost the job: upload again.
-      await (_db.update(_db.lectures)..where(
+      await _backToPending(lectureId);
+      return;
+    }
+    await _sink.lectureFailed(lectureId, error);
+  }
+
+  Future<void> _backToPending(String lectureId) =>
+      (_db.update(_db.lectures)..where(
             (l) =>
                 l.id.equals(lectureId) &
                 l.status.isIn(['queued', 'processing']),
@@ -242,10 +385,16 @@ class LectureUploadQueue {
               dirty: const Value(true),
             ),
           );
-      return;
-    }
-    await _sink.lectureFailed(lectureId, error);
-  }
+}
+
+/// When a used-up Gemini daily quota is available again: Gemini resets it at midnight Pacific
+/// time, which is 07:00 or 08:00 UTC. Returns the next 08:00 UTC after [now], so the reset
+/// has happened in both summer and winter time.
+DateTime nextGeminiQuotaReset(DateTime now) {
+  final utc = now.toUtc();
+  var reset = DateTime.utc(utc.year, utc.month, utc.day, 8);
+  if (!reset.isAfter(utc)) reset = reset.add(const Duration(days: 1));
+  return reset;
 }
 
 /// Passes results to the real sink, but decides itself what a failure means.
