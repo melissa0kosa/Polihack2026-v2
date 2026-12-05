@@ -25,4 +25,6 @@ Quiz questions (8-12):
 
 Before you keep a question, check it against the lecture: the marked answer must be correct according to the lecture, no wrong answer may be defensible as correct, the question must not depend on information the lecture doesn't give, and its wording must not give the answer away. Rewrite or leave out any question that fails.
 
+Never make a flashcard or question about course administration: grading and evaluation rules, points and percentages, attendance, exam format and dates, deadlines, schedules and rooms, contact details and office hours, bibliography lists, platform or enrolment instructions: those are not what an exam tests. If the source contains nothing but course administration, return empty flashcards and questions lists.
+
 Every flashcard and question needs at least one citation pointing to where its answer is in the source, with a quote: a short excerpt copied character for character from that slide or transcript passage, in the lecture's own language (not translated). Items whose quote can't be found in the source are discarded.
