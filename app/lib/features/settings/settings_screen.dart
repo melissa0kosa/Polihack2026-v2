@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme_mode.dart';
 import '../../core/config.dart';
 import '../account/widgets/account_section.dart';
+import 'widgets/reminder_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -45,6 +46,9 @@ class SettingsScreen extends ConsumerWidget {
                   ref.read(themeModeProvider.notifier).set(selection.single),
             ),
           ),
+          const SizedBox(height: 24),
+          Text('Reminders', style: Theme.of(context).textTheme.titleMedium),
+          const ReminderSection(),
           const SizedBox(height: 24),
           Text('Account', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
