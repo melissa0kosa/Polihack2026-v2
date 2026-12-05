@@ -17,7 +17,7 @@ from uuid import UUID
 import httpx
 
 from app.config import settings
-from app.models import Flashcard, Note, QuizQuestion
+from app.models import ConceptLink, Flashcard, Note, QuizQuestion
 from app.store import LectureRecord
 
 log = logging.getLogger(__name__)
@@ -109,6 +109,24 @@ class SupabaseWriter:
         self._upsert("flashcards", [{**c.model_dump(mode="json"), **user} for c in flashcards])
         self._upsert("quiz_questions", [{**q.model_dump(mode="json"), **user} for q in questions])
 
+    def replace_concept_links(
+        self, user_id: UUID, record: LectureRecord, links: list[ConceptLink]
+    ) -> None:
+        """Soft-delete this lecture's old links, then upsert the new ones (#173)."""
+        response = self.client.patch(
+            f"{self.base}/concept_links",
+            params={
+                "from_lecture_id": f"eq.{record.id}",
+                "user_id": f"eq.{user_id}",
+                "deleted_at": "is.null",
+            },
+            headers={**self.headers, "Prefer": "return=minimal"},
+            json={"deleted_at": datetime.now(UTC).isoformat()},
+        )
+        self._check(response, "soft-delete old concept_links")
+        user = {"user_id": str(user_id), "deleted_at": None}
+        self._upsert("concept_links", [{**link.model_dump(mode="json"), **user} for link in links])
+
     def _upsert(self, table: str, rows: list[dict]) -> None:
         if not rows:
             return
@@ -151,6 +169,7 @@ def sync_lecture(
     sleep=time.sleep,
     delays: list[int] = RETRY_DELAYS,
     still_current=lambda: True,
+    links: list[ConceptLink] | None = None,
 ) -> bool:
     """Write the lecture status (and results) to Supabase, retrying while the row is missing.
 
@@ -170,6 +189,7 @@ def sync_lecture(
             if results is not None:
                 writer.replace_results(record.user_id, record, *results)
             writer.update_lecture(record)
+            _sync_links(writer, record, links)
             return True
         except LectureNotSynced:
             log.info("Lecture %s not in Supabase yet (attempt %d)", record.id, attempt + 1)
@@ -179,13 +199,24 @@ def sync_lecture(
     return False
 
 
-def sync_in_background(record: LectureRecord, results, still_current) -> None:
+def _sync_links(writer, record: LectureRecord, links: list[ConceptLink] | None) -> None:
+    """Concept links (#173) are optional: a failure here never undoes the lecture's sync.
+    Off until the `concept_links` table exists in Supabase (SYNC_CONCEPT_LINKS)."""
+    if links is None or not settings.sync_concept_links:
+        return
+    try:
+        writer.replace_concept_links(record.user_id, record, links)
+    except (SupabaseError, LectureNotSynced, httpx.HTTPError) as exc:
+        log.warning("Concept links for lecture %s not written: %s", record.id, exc)
+
+
+def sync_in_background(record: LectureRecord, results, still_current, links=None) -> None:
     if get_writer() is None:
         return
     threading.Thread(
         target=sync_lecture,
         args=(record, results),
-        kwargs={"still_current": still_current},
+        kwargs={"still_current": still_current, "links": links},
         name=f"supabase-sync-{record.id}",
         daemon=True,
     ).start()

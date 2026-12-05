@@ -32,6 +32,7 @@ from app.models import Flashcard, Note, QuizQuestion
 
 if TYPE_CHECKING:
     from app.chat.index import LectureIndex
+    from app.graph import LectureGraph
 
 
 class JobStatus(StrEnum):
@@ -156,7 +157,14 @@ class Store:
         """New upload for this lecture: drop previous results and slide images."""
         with self._lock:
             directory = self.lecture_dir(record.user_id, record.id)
-            for name in ("notes.json", "flashcards.json", "quiz.json", "index.json", "text.json"):
+            for name in (
+                "notes.json",
+                "flashcards.json",
+                "quiz.json",
+                "index.json",
+                "text.json",
+                "graph.json",
+            ):
                 (directory / name).unlink(missing_ok=True)
             shutil.rmtree(directory / "slides", ignore_errors=True)
             self.save_lecture(record)
@@ -170,12 +178,14 @@ class Store:
         slides_src: Path | None = None,
         index: "LectureIndex | None" = None,
         text: list[str] | None = None,
+        graph: "LectureGraph | None" = None,
     ) -> bool:
         """Store results unless a newer upload replaced this job. Returns False if stale.
 
         `slides_src`: the job's extracted slide images; they replace the lecture's slides.
         `index`: the lecture's chat search index (#72).
         `text`: the texts compared for duplicates (#140), see `app.dedupe.units`.
+        `graph`: the lecture's concept links and concept vectors (#173).
         """
         with self._lock:
             current = self.get_lecture(record.user_id, record.id)
@@ -197,6 +207,10 @@ class Store:
                 (directory / "index.json").unlink(missing_ok=True)
             if text is not None:
                 _write_json(directory / "text.json", text)
+            if graph is not None:
+                _write_json(directory / "graph.json", graph.model_dump(mode="json"))
+            else:
+                (directory / "graph.json").unlink(missing_ok=True)
             self.save_lecture(record)
             return True
 
@@ -237,6 +251,14 @@ class Store:
         if data is None or data.get("version") != INDEX_VERSION:
             return None
         return LectureIndex.model_validate(data)
+
+    def get_graph(self, user_id: UUID, lecture_id: UUID) -> "LectureGraph | None":
+        from app.graph import GRAPH_VERSION, LectureGraph
+
+        data = _read_json(self.lecture_dir(user_id, lecture_id) / "graph.json")
+        if data is None or data.get("version") != GRAPH_VERSION:
+            return None
+        return LectureGraph.model_validate(data)
 
     def course_lectures(self, user_id: UUID, course_id: UUID) -> list[LectureRecord]:
         """This user's lectures in the course, in course order."""

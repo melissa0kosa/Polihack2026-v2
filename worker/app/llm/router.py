@@ -18,6 +18,8 @@ TASK_TIER = {
     Task.CHAT_REWRITE: Tier.FAST,
     Task.CHAT_RERANK: Tier.FAST,
     Task.CHAT_ANSWER: Tier.STANDARD,
+    # Knowledge graph (#173): naming links between known concepts is mechanical.
+    Task.CONCEPT_LINKS: Tier.FAST,
 }
 # Tasks that move to premium for hard lectures. Checks stay fast: they are simple yes/no.
 ESCALATABLE = {Task.NOTES, Task.CARDS}

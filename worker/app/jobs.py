@@ -20,6 +20,7 @@ from app.dedupe import find_duplicate, units
 from app.extract import ExtractionError, SourceKind, extract_file
 from app.generate.cards import generate_cards
 from app.generate.notes import generate_notes
+from app.graph import build_lecture_graph
 from app.llm import GenerationError
 from app.store import Job, JobError, JobStatus, LectureRecord, Stage, Store, get_store
 from app.supabase import sync_in_background
@@ -110,6 +111,7 @@ class JobRunner:
         record.estimated_minutes = extraction.estimated_minutes
         record.processed_at = now()
         index = _build_index(extraction, record)
+        graph = _build_graph(extraction, notes.note, record, store)
         saved = store.save_results(
             record,
             notes.note,
@@ -118,6 +120,7 @@ class JobRunner:
             slides_src=work_dir / "slides",
             index=index,
             text=text,
+            graph=graph,
         )
         if not saved:
             log.info(
@@ -125,7 +128,12 @@ class JobRunner:
             )
         else:
             results = (notes.note, cards.flashcards, cards.questions)
-            sync_in_background(record.model_copy(), results, self._current(record))
+            sync_in_background(
+                record.model_copy(),
+                results,
+                self._current(record),
+                links=graph.links if graph is not None else None,
+            )
         job.status = JobStatus.READY
         self._stage(job, Stage.DONE)
 
@@ -272,4 +280,22 @@ def _build_index(extraction, record: LectureRecord):
         )
     except Exception:
         log.exception("Lecture %s: building the chat index failed", record.id)
+        return None
+
+
+def _build_graph(extraction, note, record: LectureRecord, store: Store):
+    """Concept links (#173). Never fails the job: without them the lecture is still ready."""
+
+    def earlier():
+        for other in store.course_lectures(record.user_id, record.course_id):
+            if other.id == record.id or other.status != JobStatus.READY:
+                continue
+            graph = store.get_graph(record.user_id, other.id)
+            if graph is not None:
+                yield other.id, graph.concepts
+
+    try:
+        return build_lecture_graph(extraction, note, record.course_id, get_embedder(), earlier)
+    except Exception:
+        log.exception("Lecture %s: building the concept links failed", record.id)
         return None
