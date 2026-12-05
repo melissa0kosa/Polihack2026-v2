@@ -80,3 +80,18 @@ Every model call goes through `llm.generate(request, extraction=..., gate=...)`.
 - **Cost:** `app.llm.pricing.ledger.summary()` shows calls, dedup hits, batched calls, calls per tier and the estimated USD. The free profile costs $0.
 
 The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, a Groq key in `TRANSCRIPTION_API_KEY`. Free tiers are rate-limited; 429s are retried with backoff.
+
+## HTTP API (`app/api/`, contracts §3)
+
+| Endpoint | What it does |
+|---|---|
+| `POST /v1/lectures` | multipart `file` + `metadata` JSON → `202 {job_id, lecture_id, status: "queued"}`. Same `lecture_id` again = re-process (replaces results) |
+| `GET /v1/jobs/{job_id}` | `status`, `stage` (`extracting`/`transcribing` → `generating_notes` → `generating_cards` → `saving` → `done`), `progress`, `error` |
+| `GET /v1/lectures/{id}/notes` | `{lecture: {...worker metadata}, note}`; `409 not_ready` until the job is ready |
+| `GET /v1/lectures/{id}/flashcards`, `/quiz` | results |
+| `GET /v1/lectures/{id}/slides/{n}` | slide PNG for citation previews; `404` if missing |
+
+- **Auth:** `Authorization: Bearer <Supabase access token>`. Checked against the project's JWKS (ES256/RS256) with `aud=authenticated`, `iss=<SUPABASE_URL>/auth/v1` and `exp`; `sub` is the user id. Another user's job or lecture is always `404`. HS256 is accepted only when `SUPABASE_JWT_SECRET` is set (local stack).
+- **Errors** use the contract format `{"error": {"code", "message"}}`. Bad metadata or a missing part gives `400`, an unsupported type `415`, and anything over 50 MB (documents) or 200 MB (media) `413`. Processing failures appear on the job as `extraction_failed`, `transcription_failed`, `generation_failed` or `internal_error`.
+- **Jobs** run in a small thread pool (`JOB_WORKERS`). Uploads are deleted after processing; text results and slide PNGs are kept under `DATA_DIR/users/{user_id}/`. On restart, jobs that were running are marked `failed` (upload again).
+- **Supabase:** with `SUPABASE_SERVICE_KEY` set, results are also written to Supabase. Only the worker-owned `lectures` columns are updated, old notes and cards are soft-deleted, and new ones are upserted. If the app has not synced the `lectures` row yet, the write is retried in the background for about 10 minutes.

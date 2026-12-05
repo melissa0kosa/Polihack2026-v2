@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 import pymupdf
@@ -16,14 +17,19 @@ MAX_IMAGE_WIDTH = 1600
 TARGET_DPI = 150
 
 
+log = logging.getLogger(__name__)
+
+
 def extract_pdf(path: Path, slides_dir: Path | None) -> ExtractionResult:
     """Text per page, plus a PNG per page when `slides_dir` is given."""
     try:
         doc = pymupdf.open(path)
     except Exception as exc:  # corrupt or not a PDF
+        log.info("Could not open PDF: %s", exc)  # detail (with server paths) stays in the log
         raise ExtractionError(
-            ExtractionErrorCode.EXTRACTION_FAILED, f"Could not open PDF: {exc}"
-        ) from exc
+            ExtractionErrorCode.EXTRACTION_FAILED,
+            "The file could not be opened as a PDF. It may be corrupt.",
+        ) from None
 
     with doc:
         if doc.needs_pass:

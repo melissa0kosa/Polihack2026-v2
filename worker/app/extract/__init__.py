@@ -72,7 +72,10 @@ def extract_file(
             result = _extract_recording(path, work_dir / "audio", language, transcriber)
     finally:
         if delete_source:
-            path.unlink(missing_ok=True)
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:  # e.g. still open on Windows: never hide the real error
+                log.warning("Could not delete %s: %s", path.name, exc)
 
     if result.is_empty:
         what = "speech" if result.kind == SourceKind.RECORDING else "slide content"

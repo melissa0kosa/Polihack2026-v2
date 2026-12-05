@@ -10,9 +10,18 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     anthropic_api_key: str = ""
+
+    # Supabase. Tokens are verified against <SUPABASE_URL>/auth/v1/.well-known/jwks.json
+    # (ES256/RS256). SUPABASE_JWT_SECRET is optional, for the local `supabase start` stack only:
+    # when set, HS256 tokens signed with it are accepted too. Leave it empty in production.
     supabase_url: str = ""
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""
+
+    # Where the worker keeps results, slide images and job records.
+    data_dir: str = "data"
+    # Lectures processed in parallel. Free-tier model quotas are per minute: keep this low.
+    job_workers: int = 2
 
     # Speech-to-text: any OpenAI-compatible /audio/transcriptions endpoint.
     # Groq (free tier, default): https://api.groq.com/openai/v1 + whisper-large-v3-turbo
