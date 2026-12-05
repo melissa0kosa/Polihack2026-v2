@@ -99,8 +99,15 @@ class UpdateChecker {
        _currentVersion = currentVersion ?? _platformVersion,
        _directory = directory ?? getApplicationSupportDirectory,
        _clock = clock ?? DateTime.now,
-       // Only Windows has an installer for now.
-       _supported = supported ?? (!kIsWeb && Platform.isWindows);
+       _supported = supported ?? defaultSupported;
+
+  /// Only Windows has an installer for now, and only release builds ask (so tests and
+  /// `flutter run` never call GitHub). `--dart-define=UPDATE_CHECK=true` turns it on in a debug
+  /// build, to try the banner.
+  static bool get defaultSupported =>
+      !kIsWeb &&
+      Platform.isWindows &&
+      (kReleaseMode || const bool.fromEnvironment('UPDATE_CHECK'));
 
   static const releasesUrl =
       'https://api.github.com/repos/melissa0kosa/Polihack2026-v2/releases/latest';

@@ -229,6 +229,10 @@ void main() {
     });
   });
 
+  test('debug builds and tests never ask by default', () {
+    expect(UpdateChecker.defaultSupported, isFalse);
+  });
+
   test('not on Windows: never asks', () async {
     expect(await checker(supported: false).check(), isNull);
     expect(github.requests, isEmpty);
