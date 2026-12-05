@@ -25,6 +25,15 @@ const minPlannedDaysPerWeekday = 3;
 /// Below this share of planned days with something done, a weekday counts as skipped.
 const skippedWeekdayDoneRate = 0.3;
 
+/// Days looked back for the hours actually studied.
+const hoursMismatchLookback = 28;
+
+/// The hours are judged only after this many days of measured study.
+const minHoursMismatchDays = 7;
+
+/// Measured time this far (as a share) from the hours set counts as a mismatch.
+const hoursMismatchTolerance = 0.3;
+
 /// Weak / strong lectures.
 const weakQuizScore = 0.6;
 const strongQuizScore = 0.85;
@@ -52,6 +61,13 @@ class PlanAdjustment {
       PlanAdjustment('rest_day', {'weekday': weekdayKey(weekday)});
   static PlanAdjustment behind(int minutes, {String? lectureId}) =>
       PlanAdjustment('behind', {'minutes': minutes, 'lecture_id': ?lectureId});
+  static PlanAdjustment hoursMismatch({
+    required int plannedMinutes,
+    required int actualMinutes,
+  }) => PlanAdjustment('hours_mismatch', {
+    'planned_minutes': plannedMinutes,
+    'actual_minutes': actualMinutes,
+  });
   static PlanAdjustment weakLecture(String lectureId) =>
       PlanAdjustment('weak_lecture', {'lecture_id': lectureId});
   static PlanAdjustment strongLecture(String lectureId) =>
@@ -203,4 +219,41 @@ enum StudyMix {
   /// Unknown or missing values fall back to the default (§2.15).
   static StudyMix parse(String? value) =>
       values.firstWhere((v) => v.value == value, orElse: () => balanced);
+}
+
+/// `hours_mismatch` (contracts §2.11): the plan's weekly hours against the time actually
+/// measured on its tasks (`actual_minutes`), both per week. [measured] is the date and
+/// minutes of every task with `actual_minutes` from the last [hoursMismatchLookback] days
+/// (before today). [since] is the plan's first task date: a younger plan is judged over the
+/// days it has existed, and not before [minHoursMismatchDays] days.
+///
+/// Null when there is too little to judge (fewer than [minPaceTasks] measured tasks, or no
+/// hours set) or when the time studied is within [hoursMismatchTolerance] of the hours set.
+PlanAdjustment? hoursMismatch({
+  required WeeklyHours hours,
+  required List<(CalendarDate date, int minutes)> measured,
+  required CalendarDate since,
+  required CalendarDate today,
+}) {
+  final plannedPerWeek = [
+    for (var w = DateTime.monday; w <= DateTime.sunday; w++)
+      hours.forWeekday(w),
+  ].fold<double>(0, (a, h) => a + h * 60).round();
+  if (plannedPerWeek <= 0) return null;
+  final days = min(hoursMismatchLookback, max(0, since.daysUntil(today)));
+  if (days < minHoursMismatchDays) return null;
+  final start = today.addDays(-days);
+  final inWindow = [
+    for (final (date, minutes) in measured)
+      if (date.compareTo(start) >= 0 && date.compareTo(today) < 0) minutes,
+  ];
+  if (inWindow.length < minPaceTasks) return null;
+  final actualPerWeek = (inWindow.fold(0, (a, m) => a + max(0, m)) * 7 / days)
+      .round();
+  final off = (actualPerWeek - plannedPerWeek).abs() / plannedPerWeek;
+  if (off <= hoursMismatchTolerance) return null;
+  return PlanAdjustment.hoursMismatch(
+    plannedMinutes: plannedPerWeek,
+    actualMinutes: actualPerWeek,
+  );
 }

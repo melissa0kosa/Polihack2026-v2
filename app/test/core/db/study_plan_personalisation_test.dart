@@ -235,6 +235,43 @@ void main() {
     expect(learnMinutes, 3 * 60 * 2);
   });
 
+  test('hours_mismatch: far less measured time than the hours set', () async {
+    await save();
+    final planId = (await db.select(db.studyPlans).getSingle()).id;
+    // 10 measured tasks of 20 min over the last 4 weeks: 50 min a week against 14 h.
+    for (var i = 0; i < 10; i++) {
+      final date = monday.addDays(-28 + i * 2);
+      await db
+          .into(db.studyTasks)
+          .insert(
+            StudyTasksCompanion.insert(
+              id: 'past$i',
+              planId: planId,
+              date: date.toString(),
+              phase: 'review',
+              type: 'quiz',
+              estimatedMinutes: 15,
+              doneAt: Value(DateTime.utc(date.year, date.month, date.day, 18)),
+              actualMinutes: const Value(20),
+            ),
+          );
+    }
+    final plan = await save();
+    expect(
+      plan.adjustments,
+      contains(
+        PlanAdjustment.hoursMismatch(plannedMinutes: 840, actualMinutes: 50),
+      ),
+    );
+
+    await prefs.save(const StudyPreferences(adaptToActivity: false));
+    final plain = await save();
+    expect(
+      plain.adjustments.map((a) => a.code),
+      isNot(contains('hours_mismatch')),
+    );
+  });
+
   test(
     'adapt to activity off: no pace or weak lectures, rest days still apply',
     () async {

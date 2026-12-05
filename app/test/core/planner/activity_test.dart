@@ -224,4 +224,110 @@ void main() {
       }
     });
   });
+
+  group('hours_mismatch', () {
+    final today = CalendarDate(2026, 12, 7);
+    const hours = WeeklyHours(mon: 2, wed: 2, fri: 2); // 360 min a week
+
+    List<(CalendarDate, int)> everyOtherDay(int minutes, {int days = 28}) => [
+      for (var i = 1; i <= days; i += 2) (today.addDays(-i), minutes),
+    ];
+
+    test('studying much less than set: planned and actual per week', () {
+      // 14 tasks x 20 min over 28 days = 70 min a week.
+      final a = hoursMismatch(
+        hours: hours,
+        measured: everyOtherDay(20),
+        since: today.addDays(-60),
+        today: today,
+      );
+      expect(
+        a,
+        PlanAdjustment.hoursMismatch(plannedMinutes: 360, actualMinutes: 70),
+      );
+      expect(a!.toJson(), {
+        'code': 'hours_mismatch',
+        'planned_minutes': 360,
+        'actual_minutes': 70,
+      });
+    });
+
+    test('studying much more than set', () {
+      // 14 tasks x 60 min over 28 days = 210 min a week, against 120 set.
+      final a = hoursMismatch(
+        hours: const WeeklyHours(mon: 1, wed: 1),
+        measured: everyOtherDay(60),
+        since: today.addDays(-60),
+        today: today,
+      );
+      expect(a!.fields, {'planned_minutes': 120, 'actual_minutes': 210});
+    });
+
+    test('within 30% of the hours set: nothing', () {
+      expect(
+        hoursMismatch(
+          hours: hours,
+          measured: everyOtherDay(90), // 315 a week, 12.5% off
+          since: today.addDays(-60),
+          today: today,
+        ),
+        isNull,
+      );
+    });
+
+    test('too little to judge: few tasks, a young plan, no hours', () {
+      expect(
+        hoursMismatch(
+          hours: hours,
+          measured: [(today.addDays(-1), 5), (today.addDays(-2), 5)],
+          since: today.addDays(-60),
+          today: today,
+        ),
+        isNull,
+      );
+      expect(
+        hoursMismatch(
+          hours: hours,
+          measured: everyOtherDay(5, days: 6),
+          since: today.addDays(-6),
+          today: today,
+        ),
+        isNull,
+      );
+      expect(
+        hoursMismatch(
+          hours: const WeeklyHours(),
+          measured: everyOtherDay(5),
+          since: today.addDays(-60),
+          today: today,
+        ),
+        isNull,
+      );
+    });
+
+    test('a young plan is judged over the days it has existed', () {
+      // 10 days old, 5 tasks x 20 min = 100 min in 10 days = 70 a week.
+      final a = hoursMismatch(
+        hours: hours,
+        measured: everyOtherDay(20, days: 10),
+        since: today.addDays(-10),
+        today: today,
+      );
+      expect(a!.fields['actual_minutes'], 70);
+    });
+
+    test('only the last 28 days before today count', () {
+      final a = hoursMismatch(
+        hours: hours,
+        measured: [
+          ...everyOtherDay(20),
+          (today, 500), // today: not yet
+          (today.addDays(-40), 500), // too long ago
+        ],
+        since: today.addDays(-60),
+        today: today,
+      );
+      expect(a!.fields['actual_minutes'], 70);
+    });
+  });
 }
