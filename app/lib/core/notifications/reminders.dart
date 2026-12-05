@@ -74,7 +74,7 @@ class LocalReminderNotifier implements ReminderNotifier {
     final ok = await _plugin.initialize(
       settings: const InitializationSettings(
         windows: WindowsInitializationSettings(
-          appName: 'Study App',
+          appName: 'Sparq',
           appUserModelId: 'Polihack.StudyApp.Desktop.1',
           guid: '8f3c2b1e-4d5a-4e6f-9a7b-1c2d3e4f5a6b',
         ),
