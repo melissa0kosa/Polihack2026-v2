@@ -190,7 +190,7 @@ def pdf(tmp_path):
 
 
 def test_health_needs_no_token(client):
-    assert client.get("/health").json() == {"status": "ok", "contract_version": 5}
+    assert client.get("/health").json() == {"status": "ok", "contract_version": 9}
 
 
 @pytest.mark.parametrize(
@@ -517,7 +517,7 @@ def test_only_final_states_are_synced_to_supabase(client, pdf, fake_generation, 
     monkeypatch.setattr(
         jobs,
         "sync_in_background",
-        lambda record, results, current: synced.append(
+        lambda record, results, current, links=None: synced.append(
             (record.status, results is not None, current())
         ),
     )
@@ -580,3 +580,50 @@ def test_without_compare_ids_nothing_is_compared(client, tmp_path, fake_generati
 def test_compare_ids_limit_is_400(client, pdf):
     meta = metadata(compare_lecture_ids=[str(uuid4()) for _ in range(201)])
     assert upload(client, pdf, meta=meta).status_code == 400
+
+
+def test_concept_links_are_stored_and_served_and_never_fail_the_lecture(
+    client, pdf, fake_generation, monkeypatch
+):
+    """#173: links come from the job; a failure leaves the lecture ready with no links."""
+    from app import jobs
+    from app.graph import LectureGraph
+    from app.graph.links import ConceptVector
+    from app.models import ConceptLink, ConceptLinkType
+
+    seen = []
+
+    def fake_graph(extraction, note, course_id, embedder, earlier):
+        seen.append(list(earlier()))
+        link = ConceptLink(
+            id=uuid4(),
+            course_id=course_id,
+            from_lecture_id=note.lecture_id,
+            from_concept_id="k1",
+            to_lecture_id=note.lecture_id,
+            to_concept_id="k2",
+            type=ConceptLinkType.RELATED,
+        )
+        return LectureGraph(links=[link], concepts=[ConceptVector(id="k1", term="Heap")])
+
+    monkeypatch.setattr(jobs, "build_lecture_graph", fake_graph)
+    first, course_id = uuid4(), uuid4()
+    upload(client, pdf, meta=metadata(first, course_id))
+    r = client.get(f"/v1/lectures/{first}/concept-links", headers=bearer())
+    assert r.status_code == 200
+    assert [x["type"] for x in r.json()["links"]] == ["related"]
+    assert seen == [[]]  # no earlier lectures yet
+
+    second = uuid4()
+    upload(client, pdf, meta=metadata(second, course_id, order_index=1))
+    assert [lid for lid, _ in seen[1]] == [first]  # earlier ready lectures of the course
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("model down")
+
+    monkeypatch.setattr(jobs, "build_lecture_graph", broken)
+    third = uuid4()
+    body = upload(client, pdf, meta=metadata(third, course_id)).json()
+    assert client.get(f"/v1/jobs/{body['job_id']}", headers=bearer()).json()["status"] == "ready"
+    r = client.get(f"/v1/lectures/{third}/concept-links", headers=bearer())
+    assert r.status_code == 200 and r.json()["links"] == []

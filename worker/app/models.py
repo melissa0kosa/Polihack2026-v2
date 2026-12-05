@@ -142,3 +142,28 @@ class QuizQuestion(BaseModel):
         if [o.id for o in self.options] != ["a", "b", "c", "d"]:
             raise ValueError("options must have ids a, b, c, d in order")
         return self
+
+
+class ConceptLinkType(StrEnum):
+    """docs/contracts.md (knowledge graph, #173)."""
+
+    PREREQUISITE = "prerequisite"  # `from` must be understood before `to`
+    RELATED = "related"
+    PART_OF = "part_of"  # `from` is a part of `to`
+    SAME_AS = "same_as"  # the same concept in two lectures
+
+
+class ConceptLink(BaseModel):
+    """A link between two key concepts (`Note.content.key_concepts[].id`) of one course.
+
+    Owned by `from_lecture_id`: reprocessing that lecture replaces its links.
+    """
+
+    id: UUID
+    course_id: UUID
+    from_lecture_id: UUID
+    from_concept_id: str
+    to_lecture_id: UUID
+    to_concept_id: str
+    type: ConceptLinkType
+    evidence: Citation | None = None

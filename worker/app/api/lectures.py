@@ -182,6 +182,19 @@ def lecture_quiz(lecture_id: UUID, user_id: CurrentUser):
     }
 
 
+@router.get("/lectures/{lecture_id}/concept-links")
+def lecture_concept_links(lecture_id: UUID, user_id: CurrentUser):
+    """Links owned by this lecture (#173). Empty when the lecture has none (older lectures,
+    or building the links failed): links are optional, the lecture is still ready."""
+    _ready_lecture(user_id, lecture_id)
+    graph = get_store().get_graph(user_id, lecture_id)
+    links = graph.links if graph is not None else []
+    return {
+        "lecture_id": str(lecture_id),
+        "links": [link.model_dump(mode="json") for link in links],
+    }
+
+
 @router.get("/lectures/{lecture_id}/slides/{slide}")
 def lecture_slide(lecture_id: UUID, slide: int, user_id: CurrentUser):
     if slide < 1:

@@ -1,7 +1,7 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Version of docs/contracts.md this worker implements.
-CONTRACT_VERSION = 5
+CONTRACT_VERSION = 9
 
 
 class Settings(BaseSettings):
@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""
+    # Write concept links (#173) to Supabase. Off until the `concept_links` migration exists.
+    sync_concept_links: bool = False
 
     # Where the worker keeps results, slide images and job records.
     data_dir: str = "data"

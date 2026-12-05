@@ -188,3 +188,57 @@ def test_sync_without_configuration_does_nothing(monkeypatch):
 
     monkeypatch.setattr(settings, "supabase_url", "")
     assert sync_lecture(record(), None) is False
+
+
+def _link(r):
+    from app.models import ConceptLink, ConceptLinkType
+
+    return ConceptLink(
+        id=uuid4(),
+        course_id=r.course_id,
+        from_lecture_id=r.id,
+        from_concept_id="k1",
+        to_lecture_id=r.id,
+        to_concept_id="k2",
+        type=ConceptLinkType.PREREQUISITE,
+    )
+
+
+def _tables(pg):
+    return [(q.method, q.url.path.rsplit("/", 1)[-1]) for q in pg.requests]
+
+
+def test_concept_links_are_not_written_until_the_table_exists(monkeypatch):
+    """#173: off by default (SYNC_CONCEPT_LINKS), so a missing table can't break sync."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "sync_concept_links", False)
+    pg = FakePostgrest()
+    r = record()
+    assert sync_lecture(r, (fake_note(r.id), [], []), writer=pg.writer(), links=[_link(r)])
+    assert all(table != "concept_links" for _, table in _tables(pg))
+
+
+def test_concept_links_replace_this_lectures_links_and_failures_are_ignored(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "sync_concept_links", True)
+    pg = FakePostgrest()
+    r = record()
+    assert sync_lecture(r, (fake_note(r.id), [], []), writer=pg.writer(), links=[_link(r)])
+    soft = [q for q in pg.requests if q.url.path.endswith("/concept_links") and q.method == "PATCH"]
+    assert soft[0].url.params["from_lecture_id"] == f"eq.{r.id}"
+    (insert,) = [
+        q for q in pg.requests if q.url.path.endswith("/concept_links") and q.method == "POST"
+    ]
+    (row,) = json.loads(insert.content)
+    assert row["user_id"] == str(USER) and row["type"] == "prerequisite"
+
+    def broken(request):  # e.g. the table doesn't exist yet: 404 from PostgREST
+        if request.url.path.endswith("/concept_links"):
+            return httpx.Response(404, json={"code": "42P01"})
+        return pg.handler(request)
+
+    client = httpx.Client(transport=httpx.MockTransport(broken))
+    writer = SupabaseWriter("https://proj.supabase.co", "service-key", client=client)
+    assert sync_lecture(r, (fake_note(r.id), [], []), writer=writer, links=[_link(r)])
