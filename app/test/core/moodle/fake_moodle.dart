@@ -124,7 +124,7 @@ class FakeMoodle {
       }
     } else if (path.startsWith('/webservice/pluginfile.php')) {
       downloads.add(request.uri);
-      final bytes = files[path];
+      final bytes = files['/${request.uri.pathSegments.join('/')}'];
       if (request.uri.queryParameters['token'] != token) {
         json({'error': 'Invalid token', 'errorcode': 'invalidtoken'});
       } else if (bytes == null) {
@@ -161,7 +161,8 @@ class FakeMoodle {
           'filename': fileName,
           'filepath': '/',
           'filesize': files[path]!.length,
-          'fileurl': '$url$path?forcedownload=1',
+          'fileurl':
+              '$url${path.split('/').map(Uri.encodeComponent).join('/')}?forcedownload=1',
           'timemodified': timeModified,
           'mimetype': mime,
         },
