@@ -53,6 +53,17 @@ void main() {
   Future<void> wait([int ms = 80]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
+  /// Waits until [done] holds (#187): a fixed wait was too short under full-suite load.
+  Future<void> until(
+    bool Function() done, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final end = DateTime.now().add(timeout);
+    while (!done() && DateTime.now().isBefore(end)) {
+      await wait(10);
+    }
+  }
+
   group('triggers', () {
     late RecordingRepository repo;
     late PlanRefresher refresher;
@@ -72,6 +83,7 @@ void main() {
     tearDown(() => refresher.dispose());
 
     test('every plan is regenerated once at start', () async {
+      await until(() => repo.calls.isNotEmpty);
       await wait();
       expect(repo.calls, ['*']);
     });
@@ -86,7 +98,8 @@ void main() {
         }
         await wait(20);
         expect(repo.calls, isEmpty, reason: 'still collecting');
-        await wait(120);
+        await until(() => repo.calls.isNotEmpty);
+        await wait();
         expect(repo.calls, ['c1']);
       },
     );
@@ -97,10 +110,11 @@ void main() {
         await wait();
         repo.calls.clear();
         Future<void> change(LecturesCompanion c) async {
+          final before = repo.calls.length;
           await (db.update(
             db.lectures,
           )..where((l) => l.id.equals('x'))).write(c);
-          await wait(150);
+          await until(() => repo.calls.length > before);
         }
 
         await change(const LecturesCompanion(estimatedMinutes: Value(45)));
@@ -130,7 +144,7 @@ void main() {
       await wait();
       expect(repo.calls, isEmpty);
       now = DateTime(2026, 12, 8, 0, 1);
-      await wait();
+      await until(() => repo.calls.isNotEmpty);
       expect(repo.calls, ['*']);
     });
 
