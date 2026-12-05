@@ -364,7 +364,9 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           total == 0
               ? 'Looking for lectures…'
               : done == total
-              ? 'All ${total == 1 ? 'lecture' : '$total lectures'} processed'
+              ? total == 1
+                    ? 'The lecture is processed'
+                    : 'All $total lectures processed'
               : 'Processing $total lectures… ${ready.length} ready',
           style: theme.textTheme.headlineSmall,
         ),
