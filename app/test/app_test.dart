@@ -1,8 +1,11 @@
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
+import 'package:study_app/core/db/database.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
@@ -13,7 +16,23 @@ Future<void> pumpApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    ProviderScope(child: StudyApp(initialLocation: initialLocation)),
+    ProviderScope(
+      overrides: [
+        // In memory instead of a file in the app support directory.
+        appDatabaseProvider.overrideWith((ref) {
+          final db = AppDatabase(
+            // Widget tests fail on timers left after dispose.
+            DatabaseConnection(
+              NativeDatabase.memory(),
+              closeStreamsSynchronously: true,
+            ),
+          );
+          ref.onDispose(db.close);
+          return db;
+        }),
+      ],
+      child: StudyApp(initialLocation: initialLocation),
+    ),
   );
   await tester.pumpAndSettle();
 }

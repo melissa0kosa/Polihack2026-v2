@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'tables.dart';
 
@@ -26,8 +27,17 @@ part 'database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
-  /// The database file in the app's support directory.
-  factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'study_app'));
+  /// The database file in the app's support directory (on Windows under %APPDATA%). Not the
+  /// default Documents folder, which is often synced by OneDrive: syncing an open SQLite file
+  /// can corrupt it.
+  factory AppDatabase.open() => AppDatabase(
+    driftDatabase(
+      name: 'study_app',
+      native: const DriftNativeOptions(
+        databaseDirectory: getApplicationSupportDirectory,
+      ),
+    ),
+  );
 
   @override
   int get schemaVersion => 1;
