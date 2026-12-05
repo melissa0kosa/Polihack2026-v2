@@ -5,13 +5,15 @@ import '../../../core/db/database.dart';
 import '../../../core/db/repositories/drift_courses_repository.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/lecture.dart';
+import '../../demo/data/demo_pack_providers.dart';
 import 'courses_repository.dart';
 import 'demo_data.dart';
 
-/// The data source for courses and lectures: the local database (#13), or
-/// demo data with `--dart-define=DEMO_DATA=true`.
+/// The data source for courses and lectures: the local database (#13). With
+/// `--dart-define=DEMO_DATA=true` the demo pack is loaded into it (#121), or
+/// the built-in samples are shown when there is no pack.
 final coursesRepositoryProvider = Provider<CoursesRepository>((ref) {
-  if (!AppConfig.fromEnvironment().demoData) {
+  if (usesDemoPack(ref) || !AppConfig.fromEnvironment().demoData) {
     return DriftCoursesRepository(ref.watch(appDatabaseProvider));
   }
   final repository = demoCoursesRepository();

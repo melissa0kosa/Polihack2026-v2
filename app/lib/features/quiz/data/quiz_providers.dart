@@ -6,13 +6,14 @@ import '../../../core/config.dart';
 import '../../../core/db/database.dart';
 import '../../../core/db/repositories/drift_quiz_repository.dart';
 import '../../../core/models/quiz.dart';
+import '../../demo/data/demo_pack_providers.dart';
 import 'demo_quiz.dart';
 import 'quiz_repository.dart';
 
 /// Questions and attempts from the local database (#13), or demo questions
 /// with `--dart-define=DEMO_DATA=true`.
 final quizRepositoryProvider = Provider<QuizRepository>((ref) {
-  if (!AppConfig.fromEnvironment().demoData) {
+  if (usesDemoPack(ref) || !AppConfig.fromEnvironment().demoData) {
     return DriftQuizRepository(ref.watch(appDatabaseProvider));
   }
   final repository = demoQuizRepository();
