@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
 import 'package:study_app/core/moodle/moodle_client.dart';
+import 'package:study_app/core/moodle/moodle_sync.dart';
 
 /// Opt-in test against a real Moodle, e.g. the public sandbox:
 ///
@@ -51,5 +54,42 @@ void main() {
     },
     skip: skip,
     timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'syncs courses and files into the local database',
+    () async {
+      final accounts = MoodleAccountService(store: InMemoryMoodleTokenStore());
+      addTearDown(accounts.dispose);
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final dir = Directory.systemTemp.createTempSync('moodle_live_sync');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      await accounts.signIn(
+        siteUrl: url!,
+        username: user!,
+        password: password!,
+      );
+
+      final sync = MoodleSyncService(
+        db,
+        accounts,
+        downloadDirectory: () async => dir,
+      );
+      final result = await sync.syncOnce();
+      // ignore: avoid_print
+      print(
+        'synced ${result.courses} courses, ${result.newLectures} new lectures',
+      );
+      expect(result.error, isNull);
+      expect(await db.select(db.courses).get(), hasLength(result.courses));
+      expect(
+        (await sync.syncOnce()).newLectures,
+        0,
+        reason: 'nothing new the second time',
+      );
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 5)),
   );
 }

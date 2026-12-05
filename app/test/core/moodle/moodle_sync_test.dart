@@ -1,0 +1,292 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/moodle/moodle_account.dart';
+import 'package:study_app/core/moodle/moodle_sync.dart';
+import 'package:study_app/features/sources/data/moodle_auth.dart';
+
+import 'fake_moodle.dart';
+
+void main() {
+  late FakeMoodle moodle;
+  late AppDatabase db;
+  late Directory dir;
+  late MoodleAccountService accounts;
+  late MoodleSyncService sync;
+
+  setUp(() async {
+    moodle = await FakeMoodle.start();
+    db = AppDatabase(NativeDatabase.memory());
+    dir = Directory.systemTemp.createTempSync('moodle_sync');
+    accounts = MoodleAccountService(store: InMemoryMoodleTokenStore());
+    sync = MoodleSyncService(
+      db,
+      accounts,
+      downloadDirectory: () async => dir,
+      random: Random(5),
+    );
+    moodle.contents[2] = [
+      {
+        'section': 0,
+        'modules': [moodle.resource(10, 'Syllabus.pdf')],
+      },
+      {
+        'section': 1,
+        'modules': [
+          moodle.resource(11, 'Lecture 1.pdf'),
+          moodle.resource(12, 'Lecture 1 recording.mp3', mime: 'audio/mpeg'),
+          moodle.resource(13, 'Exercises.docx'),
+        ],
+      },
+    ];
+  });
+
+  tearDown(() async {
+    await accounts.dispose();
+    await moodle.close();
+    await db.close();
+    dir.deleteSync(recursive: true);
+  });
+
+  Future<void> signIn() =>
+      accounts.signInWithToken(siteUrl: moodle.url, token: moodle.token);
+
+  Future<List<LectureRow>> lectures() =>
+      (db.select(db.lectures)
+            ..where((l) => l.deletedAt.isNull())
+            ..orderBy([(l) => OrderingTerm(expression: l.orderIndex)]))
+          .get();
+
+  test('signed out: nothing happens', () async {
+    final r = await sync.syncOnce();
+    expect(r.courses, 0);
+    expect(moodle.requests, isEmpty);
+  });
+
+  test(
+    'Moodle courses become courses, lecture files become pending lectures',
+    () async {
+      await signIn();
+      final r = await sync.syncOnce();
+      expect(r.error, isNull);
+      expect(r.courses, 1);
+      expect(r.newLectures, 3);
+
+      final course = await db.select(db.courses).getSingle();
+      expect(course.name, 'Algorithms & Data');
+      expect(course.code, 'ALG');
+      expect(course.source, 'moodle');
+      expect(course.moodleSiteUrl, moodle.url);
+      expect(course.moodleCourseId, 2);
+      expect(course.dirty, isTrue);
+
+      final ls = await lectures();
+      expect(ls.map((l) => l.title), [
+        'Syllabus.pdf',
+        'Lecture 1.pdf',
+        'Lecture 1 recording.mp3',
+      ]);
+      expect(
+        ls.every(
+          (l) => l.status == 'pending' && l.dirty && l.courseId == course.id,
+        ),
+        isTrue,
+      );
+
+      final files = await db.select(db.sourceFiles).get();
+      final lecture1 = files.singleWhere((f) => f.fileName == 'Lecture 1.pdf');
+      expect(lecture1.origin, 'moodle');
+      expect(
+        lecture1.moodleFileUrl,
+        contains('/webservice/pluginfile.php/11/'),
+      );
+      expect(lecture1.moodleFileUrl, isNot(contains(moodle.token)));
+      expect(lecture1.mimeType, 'application/pdf');
+      expect(lecture1.sha256, sha256Hex('content of Lecture 1.pdf'));
+      expect(
+        File(lecture1.localPath!).readAsStringSync(),
+        'content of Lecture 1.pdf',
+      );
+      expect(lecture1.localPath, startsWith(dir.path));
+      expect(
+        files.singleWhere((f) => f.fileName.endsWith('.mp3')).mimeType,
+        'audio/mpeg',
+      );
+    },
+  );
+
+  test('a second sync downloads nothing and creates nothing', () async {
+    await signIn();
+    await sync.syncOnce();
+    moodle.downloads.clear();
+    final r = await sync.syncOnce();
+    expect(r.newLectures, 0);
+    expect(moodle.downloads, isEmpty);
+    expect(await db.select(db.courses).get(), hasLength(1));
+    expect(await lectures(), hasLength(3));
+  });
+
+  test('a new file on Moodle is added after the existing ones', () async {
+    await signIn();
+    await sync.syncOnce();
+    (moodle.contents[2]![1]['modules']! as List).add(
+      moodle.resource(14, 'Lecture 2.pptx'),
+    );
+    moodle.downloads.clear();
+    final r = await sync.syncOnce();
+    expect(r.newLectures, 1);
+    expect(moodle.downloads, hasLength(1));
+    expect((await lectures()).last.title, 'Lecture 2.pptx');
+    expect((await lectures()).last.orderIndex, 3);
+  });
+
+  test('a file changed on Moodle is downloaded again and reprocessed', () async {
+    await signIn();
+    await sync.syncOnce();
+    await db
+        .update(db.lectures)
+        .write(
+          const LecturesCompanion(status: Value('ready'), dirty: Value(false)),
+        );
+    final modules = moodle.contents[2]![1]['modules']! as List;
+    moodle.files['/webservice/pluginfile.php/11/mod_resource/content/1/Lecture 1.pdf'] =
+        utf8.encode('v2');
+    modules[0] = moodle.resource(11, 'Lecture 1.pdf', timeModified: 1800000000);
+
+    final r = await sync.syncOnce();
+    expect(r.updated, 1);
+    final l = (await lectures()).singleWhere((l) => l.title == 'Lecture 1.pdf');
+    expect(l.status, 'pending');
+    final f = (await db.select(db.sourceFiles).get()).singleWhere(
+      (f) => f.fileName == 'Lecture 1.pdf',
+    );
+    expect(f.sizeBytes, 2);
+    expect(
+      f.fileModifiedAt,
+      DateTime.fromMillisecondsSinceEpoch(1800000000 * 1000, isUtc: true),
+    );
+    expect((await lectures()).where((l) => l.status == 'ready'), hasLength(2));
+  });
+
+  test('a re-uploaded file with a new time but the same content is not reprocessed', () async {
+    await signIn();
+    await sync.syncOnce();
+    await db
+        .update(db.lectures)
+        .write(const LecturesCompanion(status: Value('ready')));
+    final modules = moodle.contents[2]![1]['modules']! as List;
+    modules[0] = moodle.resource(11, 'Lecture 1.pdf', timeModified: 1800000000);
+    final r = await sync.syncOnce();
+    expect(r.updated, 0);
+    expect((await lectures()).every((l) => l.status == 'ready'), isTrue);
+  });
+
+  test('the same file twice on Moodle is one lecture', () async {
+    final modules = moodle.contents[2]![1]['modules']! as List;
+    moodle.files['/webservice/pluginfile.php/15/mod_resource/content/1/Copy.pdf'] =
+        utf8.encode('content of Lecture 1.pdf');
+    modules.add(moodle.resource(15, 'Copy.pdf'));
+    await signIn();
+    final r = await sync.syncOnce();
+    expect(r.newLectures, 3);
+    expect(
+      dir.listSync(recursive: true).whereType<File>().map((f) => f.path),
+      isNot(anyElement(endsWith('Copy.pdf'))),
+    );
+  });
+
+  test(
+    'a renamed course keeps its user name; courses are matched by Moodle id',
+    () async {
+      await signIn();
+      await sync.syncOnce();
+      await db
+          .update(db.courses)
+          .write(const CoursesCompanion(name: Value('My Algo')));
+      moodle.courses = [
+        {'id': 2, 'shortname': 'ALG', 'fullname': 'Renamed on Moodle'},
+        {'id': 3, 'shortname': 'BIO', 'fullname': 'Biology'},
+      ];
+      final r = await sync.syncOnce();
+      expect(r.courses, 2);
+      final names = (await db.select(db.courses).get()).map((c) => c.name);
+      expect(names, unorderedEquals(['My Algo', 'Biology']));
+    },
+  );
+
+  test(
+    'a file that cannot be downloaded is skipped; the rest still syncs',
+    () async {
+      moodle.files.remove(
+        '/webservice/pluginfile.php/10/mod_resource/content/1/Syllabus.pdf',
+      );
+      await signIn();
+      final r = await sync.syncOnce();
+      expect(r.error, isNull);
+      expect((await lectures()).map((l) => l.title), [
+        'Lecture 1.pdf',
+        'Lecture 1 recording.mp3',
+      ]);
+    },
+  );
+
+  test('a revoked token stops the sync with invalidLogin', () async {
+    await signIn();
+    moodle.token = 'rotated-token-000000000';
+    final r = await sync.syncOnce();
+    expect(r.error, MoodleErrorCode.invalidLogin);
+    expect(await db.select(db.courses).get(), isEmpty);
+  });
+
+  test('offline: stops with network, keeps what was synced', () async {
+    await signIn();
+    await sync.syncOnce();
+    await moodle.close();
+    final r = await sync.syncOnce();
+    expect(r.error, MoodleErrorCode.network);
+    expect(await lectures(), hasLength(3));
+  });
+
+  test('concurrent syncs share one run', () async {
+    await signIn();
+    final results = await Future.wait([sync.syncOnce(), sync.syncOnce()]);
+    expect(results[0], same(results[1]));
+    expect(await lectures(), hasLength(3));
+  });
+
+  test('the controller syncs on sign-in', () async {
+    final controller = MoodleSyncController(
+      sync,
+      accounts,
+      interval: const Duration(hours: 1),
+    );
+    addTearDown(controller.dispose);
+    controller.start();
+    final next = controller.results.firstWhere((r) => r.courses > 0);
+    await signIn();
+    expect((await next).newLectures, 3);
+  });
+
+  test('unsafe file names are stored safely', () async {
+    moodle.contents[2] = [
+      {
+        'section': 1,
+        'modules': [moodle.resource(20, 'What? A: lecture.pdf')],
+      },
+    ];
+    await signIn();
+    await sync.syncOnce();
+    final f = await db.select(db.sourceFiles).getSingle();
+    expect(f.fileName, 'What? A: lecture.pdf');
+    expect(f.localPath, endsWith('20_What_ A_ lecture.pdf'));
+    expect(File(f.localPath!).existsSync(), isTrue);
+  });
+}
+
+String sha256Hex(String text) => sha256.convert(utf8.encode(text)).toString();
