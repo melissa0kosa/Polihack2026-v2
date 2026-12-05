@@ -68,8 +68,10 @@ def note(language="en") -> Note:
     )
 
 
-def cite(slide=2):
-    return DraftCitation(slide=slide, start_sec=None, end_sec=None, quote=None)
+def cite(slide=2, quote=None):
+    # The fixture slides read "Slide N Slide N ...", so this quote is really in slide N.
+    quote = f"Slide {slide}" if quote is None else quote
+    return DraftCitation(slide=slide, start_sec=None, end_sec=None, quote=quote)
 
 
 def card(front="What is a heap?", back="A complete tree with the heap property.", **kw):
@@ -125,7 +127,7 @@ def test_cards_and_questions_end_to_end():
     assert (result.dropped, result.rejected) == (0, 0)
 
 
-def test_prompt_contains_concepts_topics_language_and_uses_cached_source(monkeypatch):
+def test_prompt_contains_concepts_topics_language_and_uses_cached_source(model_passes):
     claude = FakeClaude(
         reply(DraftCards(flashcards=[card()], questions=[question()])), reply(review_all_ok(1))
     )
@@ -214,7 +216,7 @@ def test_nothing_usable_is_an_error():
 # --- review pass ---------------------------------------------------------------------------
 
 
-def test_review_rejects_flagged_questions():
+def test_review_rejects_flagged_questions(model_passes):
     draft = DraftCards(flashcards=[], questions=[question(text="Q1?"), question(text="Q2?")])
     review = QuestionReview(
         checks=[
@@ -226,7 +228,7 @@ def test_review_rejects_flagged_questions():
     assert [q.question for q in result.questions] == ["Q2?"] and result.rejected == 1
 
 
-def test_review_failure_keeps_questions():
+def test_review_failure_keeps_questions(model_passes):
     draft = DraftCards(flashcards=[], questions=[question()])
     claude = FakeClaude(reply(draft), reply(None, stop_reason="refusal"))
     result = run_cards(slides(), note(), COURSE, client=claude)
@@ -243,3 +245,46 @@ def test_review_can_be_disabled(monkeypatch):
 def test_generation_refusal_raises():
     with pytest.raises(GenerationError):
         run_cards(slides(), note(), COURSE, client=FakeClaude(reply(None, stop_reason="refusal")))
+
+
+# --- code checks instead of the review pass (#112) -------------------------------------------
+
+
+def test_by_default_one_model_call_and_quotes_are_checked():
+    draft = DraftCards(
+        flashcards=[
+            card(front="Kept?"),
+            card(front="Quote elsewhere?", citations=[cite(2, quote="Slide 4")]),
+            card(
+                front="No quote?",
+                citations=[DraftCitation(slide=2, start_sec=None, end_sec=None, quote=None)],
+            ),
+        ],
+        questions=[
+            question(text="Kept question?"),
+            question(text="Invented quote?", citations=[cite(3, quote="heaps are sorted arrays")]),
+        ],
+    )
+    claude = FakeClaude(reply(draft))
+    result = run_cards(slides(), note(), COURSE, client=claude)
+    assert len(claude.calls) == 1  # no review call
+    assert [c.front for c in result.flashcards] == ["Kept?"]
+    assert [q.question for q in result.questions] == ["Kept question?"]
+    assert result.dropped == 3 and result.rejected == 0
+
+
+def test_slides_without_text_cannot_be_checked_so_items_are_kept():
+    scanned = ExtractionResult(
+        kind=SourceKind.SLIDES, slides=[ExtractedSlide(slide=i, text="") for i in range(1, 6)]
+    )
+    draft = DraftCards(flashcards=[card()], questions=[question()])
+    result = run_cards(scanned, note(), COURSE, client=FakeClaude(reply(draft)))
+    assert len(result.flashcards) == 1 and len(result.questions) == 1
+
+
+def test_a_citation_with_a_real_quote_saves_an_item_with_a_bad_one():
+    q = question(citations=[cite(3, quote="not there"), cite(3)])
+    result = run_cards(
+        slides(), note(), COURSE, client=FakeClaude(reply(DraftCards(flashcards=[], questions=[q])))
+    )
+    assert len(result.questions) == 1

@@ -86,3 +86,22 @@ def llm_test_env(monkeypatch):
     llm.set_providers(None)
     set_embedder(None)
     ledger.entries.clear()
+
+
+@pytest.fixture(autouse=True)
+def _model_passes_off(monkeypatch):
+    """Tests never depend on a developer's worker/.env: the optional model verification and
+    review passes start off, as in the defaults (#112). Tests of those passes use
+    `model_passes`."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "verify_notes", False)
+    monkeypatch.setattr(settings, "review_questions", False)
+
+
+@pytest.fixture
+def model_passes(monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "verify_notes", True)
+    monkeypatch.setattr(settings, "review_questions", True)

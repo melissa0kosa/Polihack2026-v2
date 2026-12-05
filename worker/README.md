@@ -41,10 +41,10 @@ Slide numbers are 1-based and times are in seconds, matching `Citation` in docs/
 
 `generate_notes(extraction, lecture_id, output_language)` returns a contract `Note` (docs/contracts.md §2.5) plus a suggested title:
 
-1. The lecture becomes provider-neutral content blocks (`source.py`): slide text + speaker notes (images attached for slides with little text, max 20), or the transcript with `[t=start-end]` markers. Runs of animation-build slides are sent once. The source is prompt-cached, so the verification pass and card generation reuse it cheaply.
+1. The lecture becomes provider-neutral content blocks (`source.py`): slide text + speaker notes (images attached for slides with little text, max 20), or the transcript with `[t=start-end]` markers. Runs of animation-build slides are sent once. The source is prompt-cached, so card generation (and the optional model passes) reuse it cheaply.
 2. One structured-output call through the LLM router (prompt in `prompts/notes.txt`) returns summary, sections/bullets, key concepts, glossary and exam topics, all with citations, written in `output_language`.
 3. Citations are checked: slide numbers must exist, times are snapped to the transcript line they fall in. Items with no valid citation are dropped; ids (`s1`, `s1b2`, `k1`, `e1`) are assigned by code.
-4. A verification pass marks each bullet `verified` if the source supports it (`VERIFY_NOTES=false` to skip). If it fails, notes are kept unverified.
+4. Code marks each bullet `verified` when one of its quotes really is in the cited slide or transcript passage (`app/textmatch.py`: ignores case, accents, punctuation; allows `...` and skipped slide lines). No model call. `VERIFY_NOTES=true` adds a model pass that can overrule it (one more call per lecture).
 
 Models come from the router (below). Failures raise `GenerationError` (contract code `generation_failed`).
 
@@ -55,8 +55,10 @@ Models come from the router (below). Failures raise `GenerationError` (contract 
 `generate_cards(extraction, note, course_id)` returns contract `Flashcard`s and `QuizQuestion`s (docs/contracts.md §2.6, §2.9). Run it after `generate_notes`: it reuses the same cached source and the note's key concepts (for `concept_id`) and exam topics (asked about more).
 
 - One structured-output call (prompt in `prompts/cards.txt`): 10-20 flashcards and 8-12 questions, with mixed difficulty and at least a third at Bloom level *apply* or higher.
-- Code checks: valid citations, no duplicates, exactly 3 distinct distractors, unknown `concept_id`s cleared. Options are shuffled (seeded by the question id) so the correct answer isn't always `a`.
-- A review pass rejects questions whose marked answer is wrong, that have two defensible answers, are ambiguous or give the answer away (`REVIEW_QUESTIONS=false` to skip; non-fatal if it fails).
+- Code checks: valid citations whose quote really is in the source (items citing slides without text can't be checked and are kept), no duplicates, exactly 3 distinct distractors, unknown `concept_id`s cleared. Options are shuffled (seeded by the question id) so the correct answer isn't always `a`.
+- The prompt asks the model to check each question itself (correct answer, one defensible option, no missing information, no give-away). `REVIEW_QUESTIONS=true` adds a separate model review pass (one more call per lecture; non-fatal if it fails).
+
+So a lecture costs **2 model calls** by default (notes, then flashcards and quiz), plus free embeddings for chat.
 
 Models come from the router (below).
 

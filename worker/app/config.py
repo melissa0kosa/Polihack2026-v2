@@ -57,8 +57,8 @@ class Settings(BaseSettings):
     llm_cache: bool = True
     llm_cache_dir: str = "data/llm_cache"
 
-    verify_notes: bool = True
-    review_questions: bool = True
+    verify_notes: bool = False  # extra model pass; code checks quotes anyway (#112)
+    review_questions: bool = False  # extra model pass; code checks quotes anyway (#112)
 
     # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
     ffmpeg_path: str = ""

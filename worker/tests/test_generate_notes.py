@@ -5,7 +5,6 @@ import anthropic
 import httpx2
 import pytest
 
-from app.config import settings
 from app.extract import ExtractedSlide, ExtractionResult, SourceKind, TranscriptSegment
 from app.generate.notes import (
     BulletCheck,
@@ -59,7 +58,10 @@ def draft(**overrides) -> DraftNotes:
             DraftSection(
                 heading="What is a heap",
                 bullets=[
-                    DraftBullet(text="A heap is a complete tree.", citations=[cite(slide=2)]),
+                    DraftBullet(
+                        text="A heap is a complete tree.",
+                        citations=[cite(slide=2, quote="Slide 2 text")],
+                    ),
                     DraftBullet(
                         text="Root is the minimum.", citations=[cite(slide=3, quote="min")]
                     ),
@@ -87,7 +89,7 @@ def all_verified(*ids):
 # --- happy paths ---------------------------------------------------------------------------
 
 
-def test_slide_notes_end_to_end():
+def test_slide_notes_end_to_end(model_passes):
     claude = FakeClaude(reply(draft()), reply(all_verified("s1b1", "s1b2")))
 
     result = run_notes(slides(), LECTURE, "en", client=claude)
@@ -107,7 +109,7 @@ def test_slide_notes_end_to_end():
     assert len(claude.calls) == 2
 
 
-def test_request_uses_settings_fallback_and_structured_output(monkeypatch):
+def test_request_uses_settings_fallback_and_structured_output(model_passes):
     claude = FakeClaude(reply(draft()), reply(all_verified("s1b1", "s1b2")))
 
     run_notes(slides(), LECTURE, "ro", client=claude)
@@ -213,7 +215,7 @@ def test_long_quotes_are_truncated_to_contract_limit():
 # --- verification --------------------------------------------------------------------------
 
 
-def test_unsupported_bullet_makes_note_unverified():
+def test_unsupported_bullet_makes_note_unverified(model_passes):
     checks = VerificationResult(
         checks=[BulletCheck(id="s1b1", supported=True), BulletCheck(id="s1b2", supported=False)]
     )
@@ -223,17 +225,48 @@ def test_unsupported_bullet_makes_note_unverified():
     assert note.verified is False
 
 
-def test_verification_failure_is_not_fatal():
+def test_verification_failure_is_not_fatal(model_passes):
     claude = FakeClaude(reply(draft()), reply(None, stop_reason="max_tokens"))
     note = run_notes(slides(), LECTURE, "en", client=claude).note
     assert note.verified is False and note.content.sections
 
 
-def test_verification_can_be_disabled(monkeypatch):
-    monkeypatch.setattr(settings, "verify_notes", False)
+def test_by_default_code_checks_quotes_with_one_model_call():
+    """#112: no verification call; a bullet is verified when its quote is in the cited slide."""
     claude = FakeClaude(reply(draft()))
     note = run_notes(slides(), LECTURE, "en", client=claude).note
-    assert len(claude.calls) == 1 and note.verified is False
+    assert len(claude.calls) == 1
+    # "Slide 2 text" is on slide 2; "min" is not on slide 3.
+    assert [b.verified for b in note.content.sections[0].bullets] == [True, False]
+    assert note.verified is False
+
+
+def test_transcript_quotes_are_checked_against_the_cited_lines():
+    draft_notes = draft(
+        summary_citations=[cite(start=0, end=10)],
+        sections=[
+            DraftSection(
+                heading="Heaps",
+                bullets=[
+                    # spans a line break: segment 10-25 and the next one
+                    DraftBullet(
+                        text="Complete tree, log insert.",
+                        citations=[cite(start=12, quote="arbore complet. Inserarea")],
+                    ),
+                    DraftBullet(
+                        text="Wrong place.",
+                        citations=[cite(start=0, end=9, quote="Inserarea costa O(log n)")],
+                    ),
+                ],
+            )
+        ],
+        key_concepts=[],
+        glossary=[],
+        exam_topics=[],
+    )
+    claude = FakeClaude(reply(draft_notes))
+    note = run_notes(transcript(), LECTURE, "ro", client=claude).note
+    assert [b.verified for b in note.content.sections[0].bullets] == [True, False]
 
 
 # --- failures ------------------------------------------------------------------------------
