@@ -380,6 +380,65 @@ void main() {
     });
   });
 
+  group('quota_exceeded (#154, contract v5)', () {
+    test('a failed job carries retry_at', () {
+      final failed = WorkerJob.fromJson(
+        job(
+          'failed',
+          stage: 'generating_notes',
+          error: {
+            'code': 'quota_exceeded',
+            'message': 'The AI daily limit is used up.',
+            'retry_at': '2026-12-06T08:00:00Z',
+          },
+        ),
+      );
+      expect(failed.error!.code, 'quota_exceeded');
+      expect(failed.error!.retryAt, DateTime.utc(2026, 12, 6, 8));
+    });
+
+    test('retry_at is absent or unreadable: null', () {
+      for (final retryAt in [null, 'soon', 42]) {
+        final failed = WorkerJob.fromJson(
+          job(
+            'failed',
+            error: {
+              'code': 'quota_exceeded',
+              'message': 'm',
+              'retry_at': retryAt,
+            },
+          ),
+        );
+        expect(failed.error!.retryAt, isNull);
+      }
+    });
+
+    test('an HTTP quota_exceeded is not retried and keeps retry_at', () async {
+      final worker = FakeWorker(
+        (o, _) => json({
+          'error': {
+            'code': 'quota_exceeded',
+            'message': 'limit',
+            'retry_at': '2026-12-06T08:00:00Z',
+          },
+        }, 503),
+      );
+      await expectLater(
+        clientFor(worker).getJob(jobId),
+        throwsA(
+          isA<WorkerException>()
+              .having((e) => e.code, 'code', 'quota_exceeded')
+              .having(
+                (e) => e.retryAt,
+                'retryAt',
+                DateTime.utc(2026, 12, 6, 8),
+              ),
+        ),
+      );
+      expect(worker.requests, hasLength(1));
+    });
+  });
+
   group('WorkerClient.chat', () {
     final answerJson = {
       'answer': 'Breaking one condition prevents deadlock [1].',

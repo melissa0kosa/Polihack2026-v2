@@ -280,7 +280,11 @@ class WorkerClient {
         if (status >= 200 && status < 300) return response;
         if (allowNotFound && status == 404) return response;
         final error = _errorFrom(response);
-        if (retry && status >= 500 && attempt < retries) {
+        // A used-up AI quota does not come back within seconds: retrying only spends calls.
+        if (retry &&
+            status >= 500 &&
+            error.code != 'quota_exceeded' &&
+            attempt < retries) {
           await Future<void>.delayed(retryDelay * (attempt + 1));
           continue;
         }
@@ -326,10 +330,9 @@ class WorkerClient {
         body = null;
       }
     }
-    if (body case {
-      'error': {'code': final String code, 'message': final String message},
-    }) {
-      return WorkerException(code, message, statusCode: status);
+    if (body case {'error': final Map<Object?, Object?> error}
+        when error['code'] is String && error['message'] is String) {
+      return WorkerException.fromErrorJson(error, statusCode: status);
     }
     return WorkerException(
       status != null && status >= 500 ? 'internal_error' : 'invalid_response',

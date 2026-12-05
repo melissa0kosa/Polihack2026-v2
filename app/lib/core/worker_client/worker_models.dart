@@ -17,7 +17,26 @@ enum WorkerJobStage {
 /// A failure reported by the worker (contracts §3.6), or by the client itself
 /// for network problems (`code` = `network_error` / `timeout`).
 class WorkerException implements Exception {
-  const WorkerException(this.code, this.message, {this.statusCode});
+  const WorkerException(
+    this.code,
+    this.message, {
+    this.statusCode,
+    this.retryAt,
+  });
+
+  /// From a contract error object (§3.6): `{code, message, retry_at?}`.
+  factory WorkerException.fromErrorJson(
+    Map<Object?, Object?> error, {
+    int? statusCode,
+    String fallbackMessage = 'Processing failed.',
+  }) => WorkerException(
+    error['code'] is String ? error['code']! as String : 'internal_error',
+    error['message'] is String ? error['message']! as String : fallbackMessage,
+    statusCode: statusCode,
+    retryAt: error['retry_at'] is String
+        ? DateTime.tryParse(error['retry_at']! as String)
+        : null,
+  );
 
   /// Contract error code, e.g. `unsupported_file_type`, `generation_failed`.
   final String code;
@@ -25,6 +44,9 @@ class WorkerException implements Exception {
 
   /// HTTP status, null for network errors and failed jobs.
   final int? statusCode;
+
+  /// For `quota_exceeded`: when the worker expects the AI quota back (contracts §3.6, v5).
+  final DateTime? retryAt;
 
   /// True for problems that may go away by trying again later.
   bool get isRetryable => switch (code) {
@@ -76,16 +98,7 @@ class WorkerJob {
       ),
       stage: _parseStage(json['stage']),
       progress: ((json['progress'] as num?) ?? 0).toDouble().clamp(0.0, 1.0),
-      error: error is Map
-          ? WorkerException(
-              error['code'] is String
-                  ? error['code'] as String
-                  : 'internal_error',
-              error['message'] is String
-                  ? error['message'] as String
-                  : 'Processing failed.',
-            )
-          : null,
+      error: error is Map ? WorkerException.fromErrorJson(error) : null,
     );
   }
 

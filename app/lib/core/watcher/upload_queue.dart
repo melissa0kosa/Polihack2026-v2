@@ -21,22 +21,35 @@ const transientErrorCodes = {'network_error', 'timeout', 'unauthorized'};
 
 /// Worker failures that mean "the AI quota is used up", not "this lecture failed" (#117).
 ///
-/// The worker reports them as `generation_failed`; only the message tells them apart. Daily
-/// quotas ("... used up; try tomorrow") reset once a day, per-minute limits ("quota reached;
-/// try later", "rate limited") within minutes.
+/// Since contract v5 the worker says `quota_exceeded`, with `retry_at` (#154). Older workers
+/// say `generation_failed`, and only the message tells them apart. Daily quotas ("... used
+/// up; try tomorrow") reset once a day, per-minute limits ("quota reached; try later",
+/// "rate limited") within minutes.
 enum QuotaError {
   daily,
   shortTerm;
 
-  static QuotaError? of(WorkerException error) {
-    if (error.code != 'generation_failed') return null;
+  /// A `retry_at` further away than this is a daily quota.
+  static const _shortLimit = Duration(hours: 1);
+
+  /// [now] is used to tell a daily from a short `retry_at`.
+  static QuotaError? of(WorkerException error, {DateTime? now}) {
     final message = error.message.toLowerCase();
+    final dailyWords =
+        message.contains('daily') || message.contains('tomorrow');
+    if (error.code == 'quota_exceeded') {
+      // A retry_at already past says nothing about the kind of limit: use the message.
+      final wait = error.retryAt?.difference(now ?? DateTime.now());
+      if (wait != null && wait > Duration.zero) {
+        return wait > _shortLimit ? daily : shortTerm;
+      }
+      return dailyWords ? daily : shortTerm;
+    }
+    if (error.code != 'generation_failed') return null;
     if (!message.contains('quota') && !message.contains('rate limit')) {
       return null;
     }
-    return message.contains('daily') || message.contains('tomorrow')
-        ? daily
-        : shortTerm;
+    return dailyWords ? daily : shortTerm;
   }
 }
 
@@ -175,6 +188,7 @@ class LectureUploadQueue {
 
   StreamSubscription<void>? _changes;
   StreamSubscription<Set<String>>? _selectionChanges;
+  StreamSubscription<List<LectureRow>>? _quotaFailures;
   Timer? _retry;
   bool _started = false;
   bool _disposed = false;
@@ -197,6 +211,19 @@ class LectureUploadQueue {
               onError: (Object e) => debugPrint('Queue: $e'),
             );
     _selectionChanges = selection?.watch().listen((_) => kick());
+    // Lectures stored as failed with quota_exceeded (by the worker, through sync, or by an
+    // app version before #154) are not the file's fault: back to the queue (contracts §3.6).
+    _quotaFailures =
+        (_db.select(_db.lectures)..where(
+              (l) =>
+                  l.status.equals('failed') &
+                  l.errorCode.equals('quota_exceeded') &
+                  l.deletedAt.isNull(),
+            ))
+            .watch()
+            .listen((rows) {
+              if (rows.isNotEmpty) unawaited(_requeue(rows));
+            }, onError: (Object e) => debugPrint('Queue: $e'));
     _retry = Timer.periodic(retryInterval, (_) {
       _waiting.clear();
       kick();
@@ -209,6 +236,7 @@ class LectureUploadQueue {
     _retry?.cancel();
     await _changes?.cancel();
     await _selectionChanges?.cancel();
+    await _quotaFailures?.cancel();
     if (_started) await _pauseLoaded;
     await _saving;
     _pause.dispose();
@@ -465,14 +493,21 @@ class LectureUploadQueue {
       _waiting.add(lectureId);
       return;
     }
-    final quota = QuotaError.of(error);
+    final now = _clock();
+    final quota = QuotaError.of(error, now: now);
     if (quota != null) {
-      // Not the lecture's fault: wait for the quota, then upload it again.
-      final now = _clock();
-      _pauseUntil(switch (quota) {
-        QuotaError.daily => _dailyQuotaReset(now),
-        QuotaError.shortTerm => now.add(shortQuotaPause),
-      }, quota);
+      // Not the lecture's fault: wait for the quota, then upload it again. The worker's
+      // retry_at wins; without it (older workers) the queue estimates the reset.
+      final retryAt = error.retryAt;
+      _pauseUntil(
+        retryAt != null && retryAt.isAfter(now)
+            ? retryAt
+            : switch (quota) {
+                QuotaError.daily => _dailyQuotaReset(now),
+                QuotaError.shortTerm => now.add(shortQuotaPause),
+              },
+        quota,
+      );
       debugPrint('Queue: AI quota used up: ${_pause.value}');
       await _backToPending(lectureId);
       return;
@@ -483,6 +518,27 @@ class LectureUploadQueue {
       return;
     }
     await _sink.lectureFailed(lectureId, error);
+  }
+
+  Future<void> _requeue(List<LectureRow> lectures) async {
+    try {
+      await (_db.update(_db.lectures)..where(
+            (l) =>
+                l.id.isIn(lectures.map((l) => l.id)) &
+                l.status.equals('failed') &
+                l.errorCode.equals('quota_exceeded'),
+          ))
+          .write(
+            LecturesCompanion(
+              status: const Value('pending'),
+              errorCode: const Value(null),
+              updatedAt: Value(_clock().toUtc()),
+              dirty: const Value(true),
+            ),
+          );
+    } catch (e) {
+      debugPrint('Queue: could not requeue quota failures: $e');
+    }
   }
 
   Future<void> _backToPending(String lectureId) =>

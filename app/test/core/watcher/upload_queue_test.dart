@@ -539,6 +539,104 @@ void main() {
     });
   });
 
+  group('quota_exceeded from the worker (#154, contract v5)', () {
+    var now = DateTime.utc(2026, 12, 5, 10);
+
+    setUp(() async {
+      now = DateTime.utc(2026, 12, 5, 10);
+      await queue.dispose();
+      queue = LectureUploadQueue(
+        db: db,
+        processor: (sink) => processor = FakeProcessor(sink),
+        sink: DriftLectureSink(db),
+        canUpload: () => signedIn,
+        retryInterval: const Duration(milliseconds: 150),
+        dailyQuotaReset: (at) => at.add(const Duration(hours: 22)),
+        clock: () => now,
+      );
+    });
+
+    Future<QueuePause?> failWith(WorkerException error) async {
+      await lecture('a', status: 'queued', jobId: 'j1');
+      processor.failWith = error;
+      queue.start();
+      await tick();
+      expect((await row('a')).status, 'pending', reason: 'not failed');
+      expect((await row('a')).errorCode, isNull);
+      return queue.pause.value;
+    }
+
+    test('pauses until retry_at; far away is the daily limit', () async {
+      final pause = await failWith(
+        WorkerException(
+          'quota_exceeded',
+          'The AI daily limit is used up.',
+          retryAt: DateTime.utc(2026, 12, 6, 8),
+        ),
+      );
+      expect(pause?.until.toUtc(), DateTime.utc(2026, 12, 6, 8));
+      expect(pause?.reason, QuotaError.daily);
+    });
+
+    test('a close retry_at is a short pause, until exactly then', () async {
+      final pause = await failWith(
+        WorkerException(
+          'quota_exceeded',
+          'Rate limited.',
+          retryAt: DateTime.utc(2026, 12, 5, 10, 1),
+        ),
+      );
+      expect(pause?.until.toUtc(), DateTime.utc(2026, 12, 5, 10, 1));
+      expect(pause?.reason, QuotaError.shortTerm);
+    });
+
+    test('without retry_at (or one in the past) the queue estimates', () async {
+      final pause = await failWith(
+        WorkerException(
+          'quota_exceeded',
+          'Daily quota used up.',
+          retryAt: DateTime.utc(2026, 12, 5, 9),
+        ),
+      );
+      expect(pause?.until.toUtc(), now.add(const Duration(hours: 22)));
+      expect(pause?.reason, QuotaError.daily);
+    });
+
+    test(
+      'lectures stored as failed with quota_exceeded go back to the queue',
+      () async {
+        await lecture('a', status: 'failed');
+        await (db.update(db.lectures)..where((l) => l.id.equals('a'))).write(
+          const LecturesCompanion(errorCode: Value('quota_exceeded')),
+        );
+        await lecture('b', order: 1, status: 'failed');
+        await (db.update(db.lectures)..where((l) => l.id.equals('b'))).write(
+          const LecturesCompanion(errorCode: Value('extraction_failed')),
+        );
+        queue.start();
+        await tick();
+        final a = await row('a');
+        expect(a.status, isNot('failed'));
+        expect(a.errorCode, isNull);
+        expect(a.dirty, isTrue);
+        expect(processor.uploads.map((m) => m.lectureId), ['a']);
+        expect(
+          (await row('b')).status,
+          'failed',
+          reason: 'a real failure stays',
+        );
+
+        // Arriving later (e.g. pulled by sync) works too.
+        await lecture('c', order: 2, status: 'failed');
+        await (db.update(db.lectures)..where((l) => l.id.equals('c'))).write(
+          const LecturesCompanion(errorCode: Value('quota_exceeded')),
+        );
+        await tick();
+        expect((await row('c')).status, isNot('failed'));
+      },
+    );
+  });
+
   group('the pause is saved and shown (#126)', () {
     var now = DateTime.utc(2026, 12, 5, 10);
     final quota = const WorkerException(
@@ -666,6 +764,20 @@ void main() {
   });
 
   group('quota helpers (#117)', () {
+    test('quota_exceeded: retry_at decides daily or short', () {
+      final now = DateTime.utc(2026, 12, 5, 10);
+      QuotaError? of(DateTime? retryAt, [String message = 'limit']) =>
+          QuotaError.of(
+            WorkerException('quota_exceeded', message, retryAt: retryAt),
+            now: now,
+          );
+      expect(of(DateTime.utc(2026, 12, 6, 8)), QuotaError.daily);
+      expect(of(DateTime.utc(2026, 12, 5, 10, 2)), QuotaError.shortTerm);
+      expect(of(null), QuotaError.shortTerm);
+      expect(of(null, 'daily limit'), QuotaError.daily);
+      expect(of(DateTime.utc(2026, 12, 5, 9), 'daily limit'), QuotaError.daily);
+    });
+
     test('QuotaError tells quota messages apart', () {
       QuotaError? of(String code, String message) =>
           QuotaError.of(WorkerException(code, message));
