@@ -8,11 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/models/course.dart';
-import 'package:study_app/core/moodle/moodle_sync.dart';
+import 'package:study_app/core/models/lecture.dart';
 import 'package:study_app/features/courses/data/course_resync.dart';
 import 'package:study_app/features/courses/data/courses_providers.dart';
 import 'package:study_app/features/courses/data/in_memory_courses_repository.dart';
-import 'package:study_app/features/sources/data/moodle_auth.dart';
 
 const folderCourse = Course(
   id: 'f',
@@ -20,108 +19,63 @@ const folderCourse = Course(
   source: CourseSource.folder,
   folderPath: r'C:\Teams\Algorithms',
 );
-const moodleCourse = Course(
-  id: 'm',
-  name: 'Linear Algebra',
-  source: CourseSource.moodle,
-);
 const manualCourse = Course(id: 'x', name: 'Notes');
 
 void main() {
-  group('AppCourseResync', () {
-    late Map<String, int> lectures;
-    late List<String> calls;
-    late bool folderThere;
-    late bool signedIn;
-    late MoodleSyncResult moodleResult;
+  group('messages', () {
+    String course(ResyncResult r) => resyncMessage(r, lecture: false);
 
-    AppCourseResync resync() => AppCourseResync(
-      countLectures: (id) async => lectures[id] ?? 0,
-      scanFolder: (id) async {
-        calls.add('scan $id');
-        lectures[id] = (lectures[id] ?? 0) + 3;
-        return 3;
-      },
-      folderExists: (_) => folderThere,
-      moodleSignedIn: () async => signedIn,
-      syncMoodle: () async {
-        calls.add('moodle');
-        lectures['m'] = (lectures['m'] ?? 0) + 1;
-        // New files in other Moodle courses don't count for this one.
-        lectures['other'] = (lectures['other'] ?? 0) + 5;
-        return moodleResult;
-      },
-      syncCloud: () async => calls.add('cloud'),
-    );
-
-    setUp(() {
-      lectures = {'f': 2, 'm': 4};
-      calls = [];
-      folderThere = true;
-      signedIn = true;
-      moodleResult = const MoodleSyncResult(courses: 2, newLectures: 6);
-    });
-
-    test('folder course: rescan, then sync', () async {
-      final r = await resync().resync(folderCourse);
-      expect(calls, ['scan f', 'cloud']);
-      expect(r.message, '3 new lectures found.');
-    });
-
-    test('folder missing or not on this PC', () async {
-      folderThere = false;
+    test('found, changed, retried, up to date', () {
+      expect(course(const ResyncResult()), 'Up to date.');
       expect(
-        (await resync().resync(folderCourse)).message,
-        r'Folder not found: C:\Teams\Algorithms',
+        course(const ResyncResult(newLectures: 1)),
+        '1 new lecture found.',
       );
-      final unlinked = await resync().resync(
-        const Course(id: 'f', name: 'A', source: CourseSource.folder),
-      );
-      expect(unlinked.message, contains('no folder on this PC'));
-      expect(calls, isEmpty);
-    });
-
-    test('Moodle course counts only its own new lectures', () async {
-      final r = await resync().resync(moodleCourse);
-      expect(calls, ['moodle', 'cloud']);
-      expect(r.message, '1 new lecture found.');
-    });
-
-    test('Moodle signed out or failing', () async {
-      signedIn = false;
       expect(
-        (await resync().resync(moodleCourse)).message,
-        'Moodle: sign in again in Sources.',
+        course(const ResyncResult(newLectures: 3, updatedLectures: 2)),
+        '3 new lectures found. 2 lectures changed, processing again.',
       );
-      signedIn = true;
-      moodleResult = const MoodleSyncResult(error: MoodleErrorCode.network);
       expect(
-        (await resync().resync(moodleCourse)).message,
-        'Moodle: No connection. Check your internet and try again.',
+        resyncMessage(const ResyncResult(retried: true), lecture: true),
+        'Processing again.',
       );
-      expect(calls, ['moodle']);
     });
 
-    test('nothing new is up to date', () async {
-      final r = AppCourseResync(
-        countLectures: (_) async => 7,
-        scanFolder: (_) async => 0,
-        folderExists: (_) => true,
-        moodleSignedIn: () async => true,
-        syncMoodle: () async => const MoodleSyncResult(),
-        syncCloud: () async {},
+    test('every problem has its own message', () {
+      final messages = {
+        for (final p in ResyncProblem.values)
+          p: course(ResyncResult(problem: p)),
+      };
+      expect(messages.values.toSet(), hasLength(ResyncProblem.values.length));
+      expect(messages[ResyncProblem.moodleSignIn], contains('Sign in'));
+      expect(
+        messages[ResyncProblem.notOnThisDevice],
+        contains('another computer'),
       );
-      expect((await r.resync(folderCourse)).message, 'Up to date.');
+      expect(
+        resyncMessage(
+          const ResyncResult(problem: ResyncProblem.notFound),
+          lecture: true,
+        ),
+        'This lecture no longer exists.',
+      );
     });
 
-    test('only folder and Moodle courses can resync', () {
-      expect(resync().canResync(folderCourse), isTrue);
-      expect(resync().canResync(moodleCourse), isTrue);
-      expect(resync().canResync(manualCourse), isFalse);
+    test('a cloud problem keeps what was found', () {
+      expect(
+        course(
+          const ResyncResult(
+            newLectures: 2,
+            problem: ResyncProblem.cloudFailed,
+          ),
+        ),
+        '2 new lectures found. Could not sync with your account; it will '
+        'try again by itself.',
+      );
     });
   });
 
-  group('Resync button', () {
+  group('Resync buttons', () {
     late InMemoryCoursesRepository courses;
     late AppDatabase db;
 
@@ -134,6 +88,18 @@ void main() {
       );
       courses = InMemoryCoursesRepository(
         courses: const [folderCourse, manualCourse],
+        lectures: const [
+          Lecture(
+            id: 'l1',
+            courseId: 'f',
+            sourceFileId: 's1',
+            title: 'Heaps.pdf',
+            orderIndex: 0,
+            status: LectureStatus.failed,
+            outputLanguage: 'en',
+            errorCode: 'extraction_failed',
+          ),
+        ],
       );
     });
     tearDown(() async {
@@ -165,9 +131,14 @@ void main() {
       }
     }
 
-    testWidgets('runs, shows progress, then the result', (tester) async {
+    Future<void> finish(WidgetTester tester) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    testWidgets('course: progress, then the result', (tester) async {
       final done = Completer<ResyncResult>();
-      final fake = _FakeResync((_) => done.future);
+      final fake = _FakeResync(course: (_) => done.future);
       await pumpAt(tester, '/courses/f', fake);
 
       await tester.tap(find.text('Resync'));
@@ -176,72 +147,89 @@ void main() {
       // Disabled while running: a second tap does nothing.
       await tester.tap(find.text('Checking…'));
       await tester.pump();
-      expect(fake.runs, 1);
+      expect(fake.courses, ['f']);
 
       done.complete(const ResyncResult(newLectures: 2));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+      await finish(tester);
       expect(find.text('2 new lectures found.'), findsOneWidget);
       expect(find.text('Resync'), findsOneWidget);
     });
 
-    testWidgets('a problem is shown as it is', (tester) async {
+    testWidgets('course: a problem is explained', (tester) async {
       await pumpAt(
         tester,
         '/courses/f',
         _FakeResync(
-          (_) async => const ResyncResult(problem: 'Folder not found: X'),
+          course: (_) async =>
+              const ResyncResult(problem: ResyncProblem.fileMissing),
         ),
       );
       await tester.tap(find.text('Resync'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('Folder not found: X'), findsOneWidget);
+      await finish(tester);
+      expect(find.textContaining('Folder or file not found'), findsOneWidget);
+    });
+
+    testWidgets('lecture page resyncs that lecture', (tester) async {
+      final fake = _FakeResync(
+        lecture: (_) async => const ResyncResult(retried: true),
+      );
+      await pumpAt(tester, '/courses/f/lectures/l1', fake);
+      await tester.tap(find.text('Resync'));
+      await finish(tester);
+      expect(fake.lectures, ['l1']);
+      expect(fake.courses, isEmpty);
+      expect(find.text('Processing again.'), findsOneWidget);
     });
 
     testWidgets('an unexpected error says so', (tester) async {
       await pumpAt(
         tester,
         '/courses/f',
-        _FakeResync((_) async => throw StateError('db')),
+        _FakeResync(course: (_) async => throw StateError('db')),
       );
       await tester.tap(find.text('Resync'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(
-        find.text('Could not check for new files. Try again.'),
-        findsOneWidget,
-      );
+      await finish(tester);
+      expect(find.text('Could not resync. Try again.'), findsOneWidget);
     });
 
     testWidgets('hidden for a course without a source', (tester) async {
-      await pumpAt(
-        tester,
-        '/courses/x',
-        _FakeResync((_) async => const ResyncResult()),
-      );
+      await pumpAt(tester, '/courses/x', _FakeResync());
       expect(find.text('Resync'), findsNothing);
     });
 
     testWidgets('hidden in demo mode (no resync)', (tester) async {
       await pumpAt(tester, '/courses/f', null);
       expect(find.text('Resync'), findsNothing);
+      await pumpAt(tester, '/courses/f/lectures/l1', null);
+      expect(find.text('Resync'), findsNothing);
     });
   });
 }
 
 class _FakeResync implements CourseResync {
-  _FakeResync(this._run);
+  _FakeResync({
+    Future<ResyncResult> Function(String)? course,
+    Future<ResyncResult> Function(String)? lecture,
+  }) : _course = course ?? ((_) async => const ResyncResult()),
+       _lecture = lecture ?? ((_) async => const ResyncResult());
 
-  final Future<ResyncResult> Function(Course) _run;
-  int runs = 0;
+  final Future<ResyncResult> Function(String) _course;
+  final Future<ResyncResult> Function(String) _lecture;
+  final courses = <String>[];
+  final lectures = <String>[];
 
   @override
   bool canResync(Course course) => course.source != CourseSource.manual;
 
   @override
-  Future<ResyncResult> resync(Course course) {
-    runs++;
-    return _run(course);
+  Future<ResyncResult> resyncCourse(String courseId) {
+    courses.add(courseId);
+    return _course(courseId);
+  }
+
+  @override
+  Future<ResyncResult> resyncLecture(String lectureId) {
+    lectures.add(lectureId);
+    return _lecture(lectureId);
   }
 }

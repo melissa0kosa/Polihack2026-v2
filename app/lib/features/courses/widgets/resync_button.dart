@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/models/course.dart';
 import '../data/course_resync.dart';
 
-/// "Resync": look for new files of this course now (#143). Hidden when the
-/// course has no source to check, or in demo mode.
+/// "Resync": look for new or changed files of a course, or of one lecture
+/// when [lectureId] is set, now (#143). Hidden when the course has no source
+/// to check, or in demo mode.
 class ResyncButton extends ConsumerStatefulWidget {
-  const ResyncButton({super.key, required this.course});
+  const ResyncButton({super.key, required this.course, this.lectureId});
 
   final Course course;
+  final String? lectureId;
 
   @override
   ConsumerState<ResyncButton> createState() => _ResyncButtonState();
@@ -21,11 +23,16 @@ class _ResyncButtonState extends ConsumerState<ResyncButton> {
   Future<void> _resync(CourseResync resync) async {
     setState(() => _running = true);
     final messenger = ScaffoldMessenger.of(context);
+    final lectureId = widget.lectureId;
     String message;
     try {
-      message = (await resync.resync(widget.course)).message;
+      final result = lectureId == null
+          ? await resync.resyncCourse(widget.course.id)
+          : await resync.resyncLecture(lectureId);
+      message = resyncMessage(result, lecture: lectureId != null);
     } catch (_) {
-      message = 'Could not check for new files. Try again.';
+      // The service never throws; this is only a safety net.
+      message = 'Could not resync. Try again.';
     }
     if (mounted) setState(() => _running = false);
     messenger
@@ -42,10 +49,13 @@ class _ResyncButtonState extends ConsumerState<ResyncButton> {
     final from = widget.course.source == CourseSource.moodle
         ? 'Moodle'
         : 'the course folder';
+    final what = widget.lectureId == null
+        ? 'Look for new files in $from now'
+        : "Read this lecture's file again from $from";
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Tooltip(
-        message: 'Look for new files in $from now',
+        message: what,
         child: TextButton.icon(
           onPressed: _running ? null : () => _resync(resync),
           icon: _running
