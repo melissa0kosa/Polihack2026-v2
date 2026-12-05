@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/db/study_preferences_repository.dart';
 import 'package:study_app/core/notifications/reminder_settings.dart';
 import 'package:study_app/core/notifications/reminders.dart';
 
@@ -335,5 +336,129 @@ void main() {
       expect(notifier.scheduled, isEmpty);
       expect(notifier.cancels, 0);
     });
+  });
+
+  group('time from the synced study preferences (#174)', () {
+    late AppDatabase db;
+    late Directory dir;
+    late StudyPreferencesRepository prefs;
+    late ReminderSettingsStore store;
+
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      dir = Directory.systemTemp.createTempSync('reminders');
+      prefs = StudyPreferencesRepository(db);
+      store = ReminderSettingsStore(
+        directory: () async => dir,
+        preferences: prefs,
+      );
+    });
+    tearDown(() async {
+      await store.dispose();
+      await db.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    test('nothing saved anywhere: 18:00 and no preferences row', () async {
+      expect(await store.load(), const ReminderSettings());
+      expect(await db.select(db.studyPreferences).get(), isEmpty);
+    });
+
+    test('saving in Settings stores the time in the preferences; on/off stays local', () async {
+      await store.save(
+        const ReminderSettings(enabled: false, hour: 7, minute: 30),
+      );
+      final row = await db.select(db.studyPreferences).getSingle();
+      expect(row.preferredTime, '07:30');
+      expect(row.dirty, isTrue);
+      expect(
+        (await prefs.load()).aiAdvice,
+        isFalse,
+        reason: 'other fields untouched',
+      );
+      expect(
+        await store.load(),
+        const ReminderSettings(enabled: false, hour: 7, minute: 30),
+      );
+    });
+
+    test('a time chosen on this device before v7 is shared once', () async {
+      File('${dir.path}${Platform.pathSeparator}reminders.json')
+          .writeAsStringSync('{"enabled":true,"hour":6,"minute":45}');
+      expect((await store.load()).hour, 6);
+      expect((await prefs.load()).preferredTime, const TimeOfDayValue(6, 45));
+    });
+
+    test('a synced time wins over this device\'s file', () async {
+      File('${dir.path}${Platform.pathSeparator}reminders.json')
+          .writeAsStringSync('{"enabled":true,"hour":6,"minute":45}');
+      await prefs.save(
+        const StudyPreferences(preferredTime: TimeOfDayValue(20, 15)),
+      );
+      final s = await store.load();
+      expect((s.hour, s.minute), (20, 15));
+      expect((await prefs.load()).preferredTime, const TimeOfDayValue(20, 15));
+    });
+
+    test(
+      'a time changed on another device reaches watch and the scheduler',
+      () async {
+        final notifier = FakeNotifier();
+        final scheduler = ReminderScheduler(
+          db,
+          store,
+          notifier,
+          debounce: const Duration(milliseconds: 30),
+          clock: () => DateTime(2026, 12, 7, 9),
+        );
+        addTearDown(scheduler.dispose);
+        await db
+            .into(db.studyPlans)
+            .insert(
+              StudyPlansCompanion.insert(
+                id: 'p1',
+                courseId: 'c1',
+                examDate: const Value('2026-12-20'),
+                hoursPerDay: '{}',
+                startDate: '2026-12-07',
+                fits: true,
+                requiredHoursPerDay: 1,
+                generatedAt: DateTime.utc(2026, 12, 7),
+              ),
+            );
+        await db
+            .into(db.studyTasks)
+            .insert(
+              StudyTasksCompanion.insert(
+                id: 't1',
+                planId: 'p1',
+                date: '2026-12-07',
+                phase: 'learn',
+                type: 'learn_lecture',
+                estimatedMinutes: 30,
+              ),
+            );
+        final hours = <int>[];
+        final sub = store.watch().listen((s) => hours.add(s.hour));
+        addTearDown(sub.cancel);
+
+        await scheduler.start();
+        expect(notifier.scheduled[18000]!.$1, DateTime(2026, 12, 7, 18));
+
+        // As sync stores a row pulled from the server.
+        await db
+            .into(db.studyPreferences)
+            .insert(
+              StudyPreferencesCompanion.insert(
+                id: 'from-other-pc',
+                preferredTime: const Value('21:00'),
+              ),
+            );
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await scheduler.idle;
+        expect(notifier.scheduled[18000]!.$1, DateTime(2026, 12, 7, 21));
+        expect(hours, containsAllInOrder([18, 21]));
+      },
+    );
   });
 }
