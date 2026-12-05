@@ -41,3 +41,5 @@ In the hosted dashboard, enable **Authentication → Providers → Email**. The 
 - Nobody deletes rows through the API: set `deleted_at` instead (soft delete, contracts §1).
 - `user_id` defaults to the logged-in user. Child rows reference parents by `(user_id, id)`, so a row can never point at another user's data.
 - Anonymous (`anon`) has no access to any table.
+- `server_updated_at` is set by a trigger on every insert and update and cannot be set by clients. Sync pulls use it as the cursor (contracts §1).
+- `lectures`: the app cannot write worker-owned columns, and can set `status` only to `pending` or `queued` (contracts §2.3). Pushing an unchanged value is fine, so sync can upsert whole rows of its own columns.
