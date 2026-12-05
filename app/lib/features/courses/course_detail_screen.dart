@@ -58,7 +58,23 @@ class CourseDetailScreen extends ConsumerWidget {
     };
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: [
+          if (lectures case AsyncData(value: final list)
+              when list.any((l) => l.status == LectureStatus.ready))
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}/quiz',
+                ),
+                icon: const Icon(Icons.quiz_outlined),
+                label: const Text('Course quiz'),
+              ),
+            ),
+        ],
+      ),
       body: body,
     );
   }

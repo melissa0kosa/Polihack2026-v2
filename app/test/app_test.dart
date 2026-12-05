@@ -120,10 +120,13 @@ void main() {
     expect(appBarTitle('Settings'), findsOneWidget);
   });
 
-  for (final location in ['/courses/c/quiz', '/courses/c/lectures/l/quiz']) {
+  for (final (location, title) in [
+    ('/courses/c/quiz', 'Course quiz'),
+    ('/courses/c/lectures/l/quiz', 'Quiz'),
+  ]) {
     testWidgets('quiz route $location opens the quiz', (tester) async {
       await pumpApp(tester, size: large, initialLocation: location);
-      expect(appBarTitle('Quiz'), findsOneWidget);
+      expect(appBarTitle(title), findsOneWidget);
       expect(find.text('Page not found'), findsNothing);
     });
   }
