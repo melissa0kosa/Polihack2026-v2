@@ -307,6 +307,9 @@ class StudyPlanRepository {
             .fold(0, (sum, t) => sum + t.estimatedMinutes),
         pace: pace ?? 1.0,
         sessionMinutes: prefs.sessionMinutes,
+        breakMinutes: prefs.breakMinutes,
+        taskOrder: prefs.taskOrder,
+        mix: prefs.mix,
       ),
     );
 
