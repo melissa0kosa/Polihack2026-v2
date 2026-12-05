@@ -5,7 +5,8 @@ import '../../../core/planner/planner.dart';
 
 /// The live plan of a course, or null when none was set up yet.
 final studyPlanProvider = StreamProvider.family<StudyPlanView?, String>(
-  (ref, courseId) => ref.watch(studyPlanRepositoryProvider).watchPlan(courseId),
+  (ref, courseId) =>
+      ref.watch(studyPlanRepositoryProvider).watchPlan(courseId, anyGoal: true),
 );
 
 /// Local clock for "today"; tests override it.

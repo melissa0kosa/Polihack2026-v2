@@ -11,6 +11,7 @@ import '../courses/widgets/state_views.dart';
 import 'data/plan_format.dart';
 import 'data/study_plan_providers.dart';
 import 'widgets/plan_calendar.dart';
+import 'widgets/goal_picker.dart';
 import 'widgets/plan_form.dart';
 import 'widgets/task_tile.dart';
 
@@ -119,8 +120,11 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
     if (_refreshed) return;
     _refreshed = true;
     final generatedOn = CalendarDate.of(plan.generatedAt.toLocal());
-    if (generatedOn.compareTo(today) < 0 &&
-        plan.examDate.compareTo(today) > 0) {
+    final exam = plan.examDateOrNull;
+    final examPassed =
+        plan.goal == PlanGoal.exam &&
+        (exam == null || exam.compareTo(today) <= 0);
+    if (generatedOn.compareTo(today) < 0 && !examPassed) {
       ref
           .read(studyPlanRepositoryProvider)
           .regenerate(_courseId)
@@ -203,9 +207,9 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
   Widget _setUp() => _card(
     title: 'Plan ${widget.course.name}',
     intro:
-        'Tell us when the exam is and how much time you have. The plan '
-        'spreads learning, review and a mock exam over the days left, and '
-        'adjusts as you go.',
+        'Pick your goal and how much time you have. The plan spreads '
+        'learning, review and practice over your days, and adjusts as you '
+        'go.',
     child: PlanForm(courseId: _courseId, onSaved: _reload),
   );
 
@@ -213,7 +217,9 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
     final theme = Theme.of(context);
     final today = planToday(ref);
     _refreshIfStale(plan, today);
-    final daysLeft = today.daysUntil(plan.examDate);
+    final deadline = planDeadline(plan);
+    final passed = deadline != null && today.daysUntil(deadline) <= 0;
+    final examPassed = passed && plan.goal == PlanGoal.exam;
     final lectureTitles = <String, String>{
       for (final l
           in ref.watch(lecturesProvider(_courseId)).value ?? const <Lecture>[])
@@ -252,15 +258,11 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
       children: [
         Card(
           child: ListTile(
-            leading: Icon(Icons.event, color: theme.colorScheme.primary),
-            title: Text(
-              'Exam ${formatDate(plan.examDate, thisYear: today.year)} · '
-              '${switch (daysLeft) {
-                <= 0 => 'passed',
-                1 => 'tomorrow',
-                _ => 'in $daysLeft days',
-              }}',
+            leading: Icon(
+              GoalPicker.icon(plan.goal),
+              color: theme.colorScheme.primary,
             ),
+            title: Text(planHeadline(plan, today)),
             subtitle: Text(describeHours(plan.hoursPerDay)),
             trailing: TextButton(
               onPressed: () => setState(() => _editing = true),
@@ -268,20 +270,38 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
             ),
           ),
         ),
-        if (daysLeft <= 0)
+        if (passed)
           _Banner(
             icon: Icons.event_busy,
-            text:
-                'This exam date has passed. Edit the plan to set the next '
-                'exam.',
+            text: examPassed
+                ? 'This exam date has passed. Edit the plan to set the next '
+                      'exam.'
+                : 'The date you set has passed. Edit the plan to set a new '
+                      'one, or remove it.',
           )
         else if (!plan.fits)
           _Banner(
             icon: Icons.warning_amber,
-            text:
-                'This does not fit in the time you have: you would need about '
-                '${formatHours(plan.requiredHoursPerDay)} a day. Add study '
-                'time, or focus on the weakest lectures first.',
+            text: switch (plan.goal) {
+              PlanGoal.exam =>
+                'This does not fit in the time you have: you would need '
+                    'about ${formatHours(plan.requiredHoursPerDay)} a day. '
+                    'Add study time, or focus on the weakest lectures first.',
+              PlanGoal.keepUp =>
+                "This week's new lectures do not fit in your study time: "
+                    'you would need about '
+                    '${formatHours(plan.requiredHoursPerDay)} a day. Add '
+                    'study time.',
+              _ when deadline != null =>
+                'This does not fit by '
+                    '${formatDate(deadline, thisYear: today.year)}: you '
+                    'would need about ${formatHours(plan.requiredHoursPerDay)} '
+                    'a day. Add study time, or pick a later date.',
+              _ =>
+                'This does not fit in your study time: you would need about '
+                    '${formatHours(plan.requiredHoursPerDay)} a day. Add '
+                    'study time.',
+            },
           ),
         const SizedBox(height: 16),
         Row(
@@ -297,9 +317,7 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
         const SizedBox(height: 8),
         tasks(
           todayTasks,
-          daysLeft <= 0
-              ? 'No tasks.'
-              : 'Nothing planned today. Enjoy the break.',
+          examPassed ? 'No tasks.' : 'Nothing planned today. Enjoy the break.',
         ),
         const SizedBox(height: 16),
         Text('Calendar', style: theme.textTheme.titleLarge),
@@ -321,7 +339,9 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
           const SizedBox(height: 8),
           tasks(
             plan.tasksOn(selected),
-            selected == plan.examDate ? 'Exam day. Good luck!' : 'No tasks.',
+            selected == plan.examDateOrNull
+                ? 'Exam day. Good luck!'
+                : 'No tasks.',
           ),
         ],
       ],
