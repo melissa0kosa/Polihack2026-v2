@@ -203,9 +203,28 @@ void main() {
       await watcher.addFolder(algo);
       await settle();
       final id = (await watcher.watchFolders().first).single.id;
+      await db
+          .into(db.courseSources)
+          .insert(
+            CourseSourcesCompanion.insert(
+              id: 'src',
+              courseId: id,
+              kind: 'folder',
+              name: 'Algorithms',
+              folderPath: Value(algo),
+            ),
+          );
 
       await watcher.removeFolder(id);
       expect(await watcher.watchFolders().first, isEmpty);
+      final source = await db.select(db.courseSources).getSingle();
+      expect(
+        source.folderPath,
+        isNull,
+        reason: 'unlinked on this device (#140)',
+      );
+      expect(source.deletedAt, isNull);
+      expect(source.dirty, isFalse, reason: 'nothing to sync');
       expect(await lectures(), hasLength(1));
       expect((await db.select(db.courses).getSingle()).deletedAt, isNull);
 

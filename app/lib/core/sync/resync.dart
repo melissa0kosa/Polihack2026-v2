@@ -134,22 +134,35 @@ class ResyncService {
       }
       final before = await _fileHashes(courseId);
       ResyncProblem? problem;
-      switch (course.source) {
-        case 'folder':
-          final folder = course.folderPath;
-          if (folder == null) {
-            problem = ResyncProblem.notOnThisDevice;
-          } else if (!Directory(folder).existsSync()) {
-            problem = ResyncProblem.fileMissing;
-          } else {
-            await _scanFolder(courseId);
-          }
-        case 'moodle':
-          // Also downloads files this device has no copy of yet, e.g. lectures
-          // that came from another device through sync (#266).
-          problem = _moodleProblem(
-            await _syncMoodleCourse(courseId, fetchMissing: true),
-          );
+      // Every source of the course (contracts §2.13): after a merge (#140) a folder course can
+      // also have a Moodle source, and the other way round. A course without source rows
+      // (local-only build, or not synced since contract v6) uses its own `source`.
+      final sources = await (_db.select(
+        _db.courseSources,
+      )..where((s) => s.courseId.equals(courseId))).get();
+      final kinds = sources.isEmpty
+          ? {course.source}
+          : {
+              for (final s in sources)
+                if (s.deletedAt == null) s.kind,
+            };
+      if (kinds.contains('folder')) {
+        final folder = course.folderPath;
+        if (folder == null) {
+          problem = ResyncProblem.notOnThisDevice;
+        } else if (!Directory(folder).existsSync()) {
+          problem = ResyncProblem.fileMissing;
+        } else {
+          await _scanFolder(courseId);
+        }
+      }
+      if (kinds.contains('moodle')) {
+        // Also downloads files this device has no copy of yet, e.g. lectures
+        // that came from another device through sync (#266).
+        final moodle = _moodleProblem(
+          await _syncMoodleCourse(courseId, fetchMissing: true),
+        );
+        problem ??= moodle;
       }
       problem = await _cloud(problem);
       final after = await _fileHashes(courseId);
