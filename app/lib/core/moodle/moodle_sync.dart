@@ -54,7 +54,7 @@ class MoodleSyncService {
     DateTime Function()? clock,
     Random? random,
   }) : _client = client ?? MoodleClient.new,
-       _downloadDirectory = downloadDirectory ?? _defaultDirectory,
+       _downloadDirectory = downloadDirectory ?? defaultDirectory,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
 
@@ -70,7 +70,8 @@ class MoodleSyncService {
 
   Future<MoodleSyncResult>? _running;
 
-  static Future<Directory> _defaultDirectory() async => Directory(
+  /// Where downloaded Moodle files are kept: `<app support>/moodle`.
+  static Future<Directory> defaultDirectory() async => Directory(
     '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}moodle',
   );
 

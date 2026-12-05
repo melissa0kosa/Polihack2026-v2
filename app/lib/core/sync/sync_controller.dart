@@ -35,6 +35,7 @@ class SyncController {
   int _failures = 0;
   bool _started = false;
   bool _busy = false;
+  final _rounds = <Future<SyncResult?>>{};
 
   final _results = StreamController<SyncResult>.broadcast();
 
@@ -59,6 +60,14 @@ class SyncController {
   /// Runs a round now (e.g. after sign-in or a "sync now" button).
   Future<SyncResult?> syncNow() => _tick();
 
+  /// Completes when no round is running, e.g. before wiping the database on sign-out, so a
+  /// round in progress cannot write the previous user's rows back.
+  Future<void> idle() async {
+    while (_rounds.isNotEmpty) {
+      await Future.wait(_rounds.toList());
+    }
+  }
+
   void dispose() {
     _started = false;
     _timer?.cancel();
@@ -70,7 +79,13 @@ class SyncController {
     _timer = Timer(delay, _tick);
   }
 
-  Future<SyncResult?> _tick() async {
+  Future<SyncResult?> _tick() {
+    final round = _runRound(); // never throws
+    _rounds.add(round);
+    return round.whenComplete(() => _rounds.remove(round));
+  }
+
+  Future<SyncResult?> _runRound() async {
     _timer?.cancel();
     if (!canSync()) {
       if (_started) _schedule(interval);
