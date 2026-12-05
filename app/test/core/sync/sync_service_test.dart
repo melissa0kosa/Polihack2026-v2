@@ -6,6 +6,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
+import 'package:study_app/core/db/study_preferences_repository.dart';
 import 'package:study_app/core/sync/remote_store.dart';
 import 'package:study_app/core/sync/sync_controller.dart';
 import 'package:study_app/core/sync/sync_service.dart';
@@ -18,6 +19,9 @@ class FakeRemote implements RemoteStore {
   bool offline = false;
   Set<String> rejectIds = {};
   void Function(String table)? onUpsert;
+
+  /// Tables with one live row per user, like Supabase's `study_preferences_one_per_user`.
+  Set<String> oneLivePerUser = {};
 
   String _stamp() => DateTime.utc(
     2026,
@@ -71,6 +75,25 @@ class FakeRemote implements RemoteStore {
     final key = onConflict == 'id' ? 'id' : 'card_id';
     if (rows.any((r) => rejectIds.contains(r[key]))) {
       throw Exception('row rejected');
+    }
+    if (oneLivePerUser.contains(table)) {
+      final live = {
+        for (final r in tables[table]?.values ?? const <Map<String, Object?>>[])
+          if (r['deleted_at'] == null) r[key],
+      };
+      for (final row in rows) {
+        final merged = {...?tables[table]?[row[key]], ...row};
+        if (merged['deleted_at'] == null) live.add(row[key]);
+      }
+      final deleted = {
+        for (final row in rows)
+          if (row['deleted_at'] != null) row[key],
+      };
+      if (live.difference(deleted).length > 1) {
+        throw Exception(
+          'duplicate key value violates unique constraint (code: 23505)',
+        );
+      }
     }
     upserts.putIfAbsent(table, () => []).add(rows);
     for (final row in rows) {
@@ -650,5 +673,126 @@ void main() {
         controller.dispose();
       });
     });
+  });
+  group('study preferences made on two devices (#247)', () {
+    Map<String, Object?> serverPrefs(String id, {int breakMinutes = 10}) => {
+      'id': id,
+      'session_minutes': 45,
+      'break_minutes': breakMinutes,
+      'rest_days': <Object?>[],
+      'preferred_time': null,
+      'task_order': 'course_order',
+      'mix': 'balanced',
+      'adapt_to_activity': true,
+      'ai_advice': false,
+      'updated_at': '2026-12-05T09:00:00Z',
+    };
+
+    Future<void> localPrefs(String id, {required DateTime updatedAt}) => db
+        .into(db.studyPreferences)
+        .insert(
+          StudyPreferencesCompanion.insert(
+            id: id,
+            breakMinutes: const Value(0),
+            restDays: const Value('["sun"]'),
+            updatedAt: Value(updatedAt),
+            dirty: const Value(true),
+          ),
+        );
+
+    Future<StudyPreferencesRow> prefs(String id) => (db.select(
+      db.studyPreferences,
+    )..where((r) => r.id.equals(id))).getSingle();
+
+    setUp(() => remote.oneLivePerUser = {'study_preferences'});
+
+    test(
+      'a newer local row is merged into the server row, not rejected',
+      () async {
+        remote.put('study_preferences', serverPrefs('server'));
+        await localPrefs('local', updatedAt: t0);
+
+        final result = await sync.syncOnce();
+        expect(result.failed, 0);
+
+        final kept = await prefs('server');
+        expect(kept.breakMinutes, 0, reason: 'the later edit wins');
+        expect(kept.restDays, '["sun"]');
+        expect(kept.deletedAt, isNull);
+        expect(kept.dirty, isFalse);
+        final dropped = await prefs('local');
+        expect(dropped.deletedAt, isNotNull);
+        expect(dropped.dirty, isFalse);
+
+        final onServer = remote.tables['study_preferences']!;
+        expect(onServer['server']!['break_minutes'], 0);
+        expect(onServer['server']!['rest_days'], ['sun']);
+        expect(onServer['local']!['deleted_at'], isNotNull);
+
+        final next = await sync.syncOnce();
+        expect(next.failed, 0);
+        expect(next.pushed, 0);
+      },
+    );
+
+    test('an older local row gives way to the server row', () async {
+      remote.put(
+        'study_preferences',
+        serverPrefs('server', breakMinutes: 20)
+          ..['updated_at'] = '2026-12-05T11:00:00Z',
+      );
+      await localPrefs('local', updatedAt: t0);
+
+      expect((await sync.syncOnce()).failed, 0);
+      expect((await prefs('server')).breakMinutes, 20);
+      expect((await prefs('local')).deletedAt, isNotNull);
+      expect(
+        remote.tables['study_preferences']!['server']!['break_minutes'],
+        20,
+      );
+    });
+
+    test(
+      'another device pushing between pull and push is resolved next round',
+      () async {
+        await localPrefs('local', updatedAt: t0);
+        var raced = false;
+        remote.onUpsert = (table) {
+          if (table == 'study_preferences' && !raced) {
+            raced = true;
+            remote.put('study_preferences', serverPrefs('server'));
+          }
+        };
+
+        expect(
+          (await sync.syncOnce()).failed,
+          1,
+          reason: 'rejected, stays dirty',
+        );
+        expect((await prefs('local')).dirty, isTrue);
+
+        expect((await sync.syncOnce()).failed, 0);
+        expect((await prefs('server')).breakMinutes, 0);
+        expect((await prefs('local')).deletedAt, isNotNull);
+        final live = remote.tables['study_preferences']!.values.where(
+          (r) => r['deleted_at'] == null,
+        );
+        expect(live.map((r) => r['id']), ['server']);
+      },
+    );
+
+    test(
+      'a single row, or rows the server never saw, are left alone',
+      () async {
+        await localPrefs('a', updatedAt: t0);
+        await StudyPreferencesRepository.mergeDuplicates(db);
+        expect((await prefs('a')).deletedAt, isNull);
+
+        await localPrefs('b', updatedAt: t0);
+        await StudyPreferencesRepository.mergeDuplicates(db);
+        expect((await prefs('a')).deletedAt, isNull);
+        expect((await prefs('b')).deletedAt, isNull);
+      },
+    );
   });
 }

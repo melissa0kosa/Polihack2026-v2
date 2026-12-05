@@ -170,6 +170,7 @@ class SyncService {
 
   Future<(int, int)> _push(SyncTable spec) async {
     final table = spec.table(_db);
+    await spec.beforePush?.call(_db);
     final dirty = table.columnsByName['dirty']! as GeneratedColumn<bool>;
     final rows = await (_db.select(
       table,

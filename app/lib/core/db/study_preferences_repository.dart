@@ -212,16 +212,73 @@ class StudyPreferencesRepository {
     });
   }
 
-  /// The live row. If two devices each created one before syncing, the oldest wins, so every
-  /// device reads the same row.
-  Selectable<StudyPreferencesRow> _liveRow() =>
-      (_db.select(_db.studyPreferences)
-        ..where((r) => r.deletedAt.isNull())
-        ..orderBy([
-          (r) => OrderingTerm.asc(r.createdAt),
-          (r) => OrderingTerm.asc(r.id),
-        ])
-        ..limit(1));
+  /// The live row. If two devices each created one before syncing, the one the server holds
+  /// wins (it came back by pull), then the oldest, so every device reads and saves to the same
+  /// row. The other is folded into it by [mergeDuplicates] at the next sync.
+  Selectable<StudyPreferencesRow> _liveRow() => _liveRows(_db)..limit(1);
+
+  static SimpleSelectStatement<$StudyPreferencesTable, StudyPreferencesRow>
+  _liveRows(AppDatabase db) => db.select(db.studyPreferences)
+    ..where((r) => r.deletedAt.isNull())
+    ..orderBy([
+      (r) => OrderingTerm.asc(r.serverUpdatedAt.isNull()),
+      (r) => OrderingTerm.asc(r.createdAt),
+      (r) => OrderingTerm.asc(r.id),
+    ]);
+
+  /// Folds duplicate rows into the server's row before a push (#247).
+  ///
+  /// The server allows one live row per user. A device that created its row before pulling
+  /// another device's row (two devices, or a fresh database after signing in again) would have
+  /// its row rejected on every push, so its changes would never reach other devices. Here every
+  /// live row the server never accepted (no `server_updated_at`) is merged into the live row
+  /// that came from the server: its values win if it was edited later (last write wins,
+  /// contracts §1), and it is soft-deleted. The tombstone is pushed too, which the server
+  /// accepts because its unique index covers live rows only.
+  ///
+  /// Without a row from the server nothing changes: a row rejected because another device
+  /// pushed between this device's pull and push is resolved after the next pull.
+  static Future<void> mergeDuplicates(
+    AppDatabase db, {
+    DateTime Function()? clock,
+  }) => db.transaction(() async {
+    final rows = await _liveRows(db).get();
+    if (rows.length < 2 || rows.first.serverUpdatedAt == null) return;
+    var winner = rows.first;
+    final now = (clock ?? DateTime.now)().toUtc();
+    for (final duplicate in rows.skip(1)) {
+      if (duplicate.serverUpdatedAt != null) continue;
+      if (duplicate.updatedAt.isAfter(winner.updatedAt)) {
+        // Every preference column, including ones added later: only the identity and sync
+        // columns stay the winner's.
+        await (db.update(
+          db.studyPreferences,
+        )..where((r) => r.id.equals(winner.id))).write(
+          duplicate
+              .toCompanion(false)
+              .copyWith(
+                id: const Value.absent(),
+                createdAt: const Value.absent(),
+                deletedAt: const Value.absent(),
+                serverUpdatedAt: const Value.absent(),
+                dirty: const Value(true),
+              ),
+        );
+        winner = await (db.select(
+          db.studyPreferences,
+        )..where((r) => r.id.equals(winner.id))).getSingle();
+      }
+      await (db.update(
+        db.studyPreferences,
+      )..where((r) => r.id.equals(duplicate.id))).write(
+        StudyPreferencesCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+          dirty: const Value(true),
+        ),
+      );
+    }
+  });
 
   static StudyPreferences _fromRow(StudyPreferencesRow? row) {
     if (row == null) return const StudyPreferences();

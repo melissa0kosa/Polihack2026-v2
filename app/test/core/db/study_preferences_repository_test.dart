@@ -178,6 +178,43 @@ void main() {
     },
   );
 
+  test(
+    'a row pulled from the server wins over an older local one (#247)',
+    () async {
+      await db
+          .into(db.studyPreferences)
+          .insert(
+            StudyPreferencesCompanion.insert(
+              id: 'local',
+              breakMinutes: const Value(0),
+              createdAt: Value(DateTime.utc(2026, 12, 5)),
+            ),
+          );
+      await db
+          .into(db.studyPreferences)
+          .insert(
+            StudyPreferencesCompanion.insert(
+              id: 'server',
+              breakMinutes: const Value(20),
+              createdAt: Value(DateTime.utc(2026, 12, 6)),
+              serverUpdatedAt: Value(DateTime.utc(2026, 12, 6, 1)),
+            ),
+          );
+      expect((await repo.load()).breakMinutes, 20);
+
+      await repo.save(const StudyPreferences(breakMinutes: 25));
+      final server = await (db.select(
+        db.studyPreferences,
+      )..where((r) => r.id.equals('server'))).getSingle();
+      expect(
+        server.breakMinutes,
+        25,
+        reason: 'saved to the row the server has',
+      );
+      expect(server.dirty, isTrue);
+    },
+  );
+
   test('watch emits defaults first, then every change', () async {
     final seen = <int>[];
     final sub = repo.watch().listen((p) => seen.add(p.sessionMinutes));
