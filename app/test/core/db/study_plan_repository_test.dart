@@ -51,7 +51,18 @@ void main() {
     expect(plan.examDate, exam);
     expect(plan.startDate, monday);
     expect(plan.hoursPerDay.mon, 2);
-    expect(plan.tasks.where((t) => t.type == 'learn_lecture'), hasLength(3));
+    // Each 60-minute lecture is learned in study blocks of at most 45 min (the default).
+    final learn = plan.tasks.where((t) => t.type == 'learn_lecture');
+    for (final id in ['l0', 'l1', 'l2']) {
+      expect(
+        learn
+            .where((t) => t.lectureId == id)
+            .fold<int>(0, (s, t) => s + t.estimatedMinutes),
+        60,
+        reason: id,
+      );
+    }
+    expect(learn.every((t) => t.estimatedMinutes <= 45), isTrue);
     expect(plan.tasks.where((t) => t.type == 'mock_exam'), hasLength(1));
     expect(plan.tasksOn(monday), isNotEmpty);
 
@@ -175,13 +186,20 @@ void main() {
 
   test('ticking a task off keeps it and plans the rest around it', () async {
     final plan = await save();
-    final firstLearn = plan.tasks.firstWhere((t) => t.type == 'learn_lecture');
-    expect(firstLearn.lectureId, 'l0');
-    await repo.setTaskDone(firstLearn.id, done: true);
+    // l0 is learned in two blocks (45 + 15 min); tick both off.
+    final l0 = plan.tasks
+        .where((t) => t.type == 'learn_lecture' && t.lectureId == 'l0')
+        .toList();
+    expect(l0.map((t) => t.estimatedMinutes), [45, 15]);
+    await repo.setTaskDone(l0.first.id, done: true);
+    final second = (await repo.watchPlan('c1').first)!.tasks.firstWhere(
+      (t) => !t.isDone && t.type == 'learn_lecture' && t.lectureId == 'l0',
+    );
+    await repo.setTaskDone(second.id, done: true);
 
     final after = (await repo.watchPlan('c1').first)!;
     final done = after.tasks.where((t) => t.isDone).toList();
-    expect(done.single.id, firstLearn.id);
+    expect(done.map((t) => t.id), unorderedEquals([l0.first.id, second.id]));
     // l0 is learned: no new learn task for it.
     expect(
       after.tasks
