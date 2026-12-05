@@ -7,6 +7,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/watcher/folder_watcher.dart';
+import 'package:study_app/core/watcher/parent_folders.dart';
 import 'package:study_app/features/sources/data/watched_folders.dart';
 
 void main() {
@@ -15,19 +16,29 @@ void main() {
   late Map<String, StreamController<String>> events;
   late FolderWatcherService watcher;
 
-  FolderWatcherService create() => FolderWatcherService(
+  /// Libraries OneDrive "syncs" in a test (none by default).
+  late List<String> libraries;
+
+  /// Where the picked parent folders are kept (outside [root]).
+  late Directory state;
+
+  FolderWatcherService create({int seed = 7}) => FolderWatcherService(
     db,
     events: (folder) =>
         (events[folder] = StreamController<String>.broadcast()).stream,
     settleDelay: const Duration(milliseconds: 40),
     recheckInterval: const Duration(milliseconds: 100),
-    random: Random(7),
+    random: Random(seed),
+    syncedLibraries: () async => libraries,
+    parentFolders: ParentFolders(directory: () async => state),
   );
 
   setUp(() {
     root = Directory.systemTemp.createTempSync('watcher_test');
+    state = Directory.systemTemp.createTempSync('watcher_state');
     db = AppDatabase(NativeDatabase.memory());
     events = {};
+    libraries = [];
     watcher = create();
   });
 
@@ -35,6 +46,7 @@ void main() {
     await watcher.dispose();
     await db.close();
     root.deleteSync(recursive: true);
+    state.deleteSync(recursive: true);
   });
 
   String dir(String name) => (Directory(
@@ -390,6 +402,123 @@ void main() {
       await watcher.addFolder(algo);
       expect((await db.select(db.courses).getSingle()).folderPath, algo);
     });
+  });
+
+  group('the folder all Teams libraries are synced into (#148)', () {
+    final sep = Platform.pathSeparator;
+    late String teams, networks, ps;
+
+    setUp(() {
+      teams = dir('Teams');
+      networks = dir('Teams${sep}Computer Networks 2026-2027 - General');
+      ps = dir('Teams${sep}PS IE2 - General');
+      libraries = [networks, ps];
+      write(networks, 'Curs 1.pdf', 'n1');
+      write(ps, 'Curs 1.pdf', 'p1');
+      write(ps, 'Lab${sep}Lab 1.pdf', 'p2');
+    });
+
+    Future<Map<String, String?>> coursePaths() async => {
+      for (final c in await db.select(db.courses).get()) c.name: c.folderPath,
+    };
+
+    test('picking it makes one course per team folder', () async {
+      dir('Teams$sep.hidden');
+      write(dir('Teams${sep}Meetings'), 'notes.pdf', 'm'); // not a library
+      await watcher.start();
+      await watcher.addFolder(teams);
+      await settle();
+
+      expect(await coursePaths(), {
+        'Computer Networks 2026-2027 - General': networks,
+        'PS IE2 - General': ps,
+      });
+      final courses = {
+        for (final c in await db.select(db.courses).get()) c.id: c.name,
+      };
+      final byCourse = <String, List<String>>{};
+      for (final l in await lectures()) {
+        (byCourse[courses[l.courseId]!] ??= []).add(l.title);
+      }
+      expect(byCourse, {
+        'Computer Networks 2026-2027 - General': ['Curs 1.pdf'],
+        'PS IE2 - General': ['Curs 1.pdf', 'Lab 1.pdf'],
+      });
+    });
+
+    test('a team folder added later becomes a course by itself', () async {
+      await watcher.start();
+      await watcher.addFolder(teams);
+      await settle();
+
+      final os = dir('Teams${sep}Operating Systems - General');
+      write(os, 'Curs 1.pdf', 'o1');
+      libraries = [...libraries, os]; // OneDrive syncs a new team
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await settle();
+      expect((await coursePaths())['Operating Systems - General'], os);
+      expect(await lectures(), hasLength(4));
+    });
+
+    test('an unlinked team folder is not added back, until the parent is picked again', () async {
+      await watcher.start();
+      await watcher.addFolder(teams);
+      await settle();
+      final psCourse = (await watcher.watchFolders().first).firstWhere(
+        (f) => f.path == ps,
+      );
+
+      await watcher.removeFolder(psCourse.id);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await settle();
+      expect((await coursePaths())['PS IE2 - General'], isNull);
+
+      await watcher.addFolder(teams);
+      await settle();
+      expect((await coursePaths())['PS IE2 - General'], ps);
+      expect(
+        (await db.select(db.courses).get()).length,
+        2,
+        reason: 'the unlinked course is reused',
+      );
+    });
+
+    test('team folders already watched stay as they are', () async {
+      await watcher.start();
+      await watcher.addFolder(ps);
+      await settle();
+      final before = await db.select(db.courses).getSingle();
+
+      await watcher.addFolder(teams);
+      await settle();
+      final courses = await db.select(db.courses).get();
+      expect(courses, hasLength(2));
+      expect(courses.where((c) => c.id == before.id).single.folderPath, ps);
+      expect(await lectures(), hasLength(3));
+    });
+
+    test('the parent folder is remembered after a restart', () async {
+      await watcher.start();
+      await watcher.addFolder(teams);
+      await settle();
+      await watcher.dispose();
+
+      final os = dir('Teams${sep}Operating Systems - General');
+      libraries = [...libraries, os];
+      watcher = create(seed: 8); // a new app run makes new ids
+      await watcher.start();
+      await settle();
+      expect((await coursePaths())['Operating Systems - General'], os);
+    });
+
+    test(
+      'a folder that does not hold synced libraries is still one course',
+      () async {
+        libraries = [];
+        await watcher.addFolder(teams);
+        expect(await coursePaths(), {'Teams': teams});
+      },
+    );
   });
 
   test('nested watched folders own their own files', () async {

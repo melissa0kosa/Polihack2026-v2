@@ -10,7 +10,9 @@ import 'package:watcher/watcher.dart';
 
 import '../../features/sources/data/watched_folders.dart';
 import '../db/database.dart';
+import '../onboarding/course_finder.dart' show oneDriveLibraries;
 import 'lecture_files.dart';
+import 'parent_folders.dart';
 
 /// Paths of files that were added or changed below a folder.
 typedef FolderEventSource = Stream<String> Function(String folder);
@@ -32,6 +34,10 @@ Stream<String> _directoryEvents(String folder) =>
 ///   updates its path, and a changed file sends its lecture back to `pending`.
 /// - [start] rescans every folder (files added while the app was closed), then watches them.
 ///   Folders that are missing are checked again every [recheckInterval].
+/// - Picking the folder OneDrive syncs Teams libraries into (the parent of at least one
+///   library) makes each library in it its own course (#148); its other subfolders are not
+///   courses. The parent is remembered in [ParentFolders], so libraries that appear in it
+///   later become courses too, except ones the student unlinked.
 class FolderWatcherService implements WatchedFoldersService {
   FolderWatcherService(
     this._db, {
@@ -41,14 +47,22 @@ class FolderWatcherService implements WatchedFoldersService {
     this.outputLanguage = 'en',
     DateTime Function()? clock,
     Random? random,
+    Future<List<String>> Function()? syncedLibraries,
+    ParentFolders? parentFolders,
   }) : _events = events ?? _directoryEvents,
        _clock = clock ?? DateTime.now,
-       _random = random ?? Random.secure();
+       _random = random ?? Random.secure(),
+       _syncedLibraries = syncedLibraries ?? oneDriveLibraries,
+       _parents = parentFolders ?? ParentFolders();
 
   final AppDatabase _db;
   final FolderEventSource _events;
   final DateTime Function() _clock;
   final Random _random;
+
+  /// The Teams / SharePoint libraries OneDrive syncs to this PC.
+  final Future<List<String>> Function() _syncedLibraries;
+  final ParentFolders _parents;
 
   /// How long a file must stay unchanged before it is read.
   final Duration settleDelay;
@@ -177,8 +191,29 @@ class FolderWatcherService implements WatchedFoldersService {
       throw const FolderException(FolderErrorCode.notFound);
     }
 
+    final libraries = _librariesIn(normalized, await _syncedLibraries());
+    if (libraries.isNotEmpty) {
+      // One course per team folder, not one course for all of them (#148).
+      await _parents.add(normalized);
+      for (final child in libraries) {
+        await _addCourse(child, unlessWatched: true);
+      }
+    } else {
+      await _addCourse(normalized);
+    }
+    if (_started) unawaited(_refreshWatchers());
+  }
+
+  /// Makes [normalized] a watched course, reusing an unlinked course with its name. With
+  /// [unlessWatched], does nothing when it is already watched or inside a watched folder;
+  /// checked in the same transaction, so the recheck timer and a pick can't both add it.
+  Future<void> _addCourse(
+    String normalized, {
+    bool unlessWatched = false,
+  }) async {
     try {
       await _db.transaction(() async {
+        if (unlessWatched && await _isWatchedOrInside(normalized)) return;
         final reuse = await _reusableCourse(fileNameOf(normalized));
         final now = _now;
         if (reuse != null) {
@@ -207,11 +242,62 @@ class FolderWatcherService implements WatchedFoldersService {
       debugPrint('FolderWatcher: could not add $normalized: $e');
       throw const FolderException(FolderErrorCode.unknown);
     }
-    if (_started) unawaited(_refreshWatchers());
+  }
+
+  /// The synced [libraries] directly inside [folder], in natural name order. Other
+  /// subfolders are left out: the school OneDrive folder holds Teams shortcuts next to
+  /// "Meetings", "Recordings" and the student's own files, which are not courses.
+  List<String> _librariesIn(String folder, List<String> libraries) {
+    final key = _key(folder);
+    return [
+      for (final library in libraries)
+        if (_key(Directory(library).parent.path) == key &&
+            !isIgnoredFile(library) &&
+            Directory(library).existsSync())
+          normalizeFolderPath(library),
+    ]..sort((a, b) => naturalCompare(fileNameOf(a), fileNameOf(b)));
+  }
+
+  /// [folder] is watched, or inside a watched folder.
+  Future<bool> _isWatchedOrInside(String folder) async {
+    final key = _key(folder);
+    for (final course in await _watchedCourses()) {
+      final existing = _key(course.folderPath!);
+      if (key == existing ||
+          key.startsWith('$existing\\') ||
+          key.startsWith('$existing/')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// New team folders in the picked parent folders become courses.
+  Future<void> _addNewSubfolders() async {
+    final parents = await _parents.load();
+    if (parents.isEmpty) return;
+    final libraries = await _syncedLibraries();
+    for (final parent in parents) {
+      if (_disposed) return;
+      for (final child in _librariesIn(parent.path, libraries)) {
+        if (ParentFolders.isSkipped(parent, child)) continue;
+        if (await _isWatchedOrInside(child)) continue;
+        try {
+          await _addCourse(child, unlessWatched: true);
+        } on FolderException catch (e) {
+          debugPrint('FolderWatcher: could not add $child: $e');
+        }
+      }
+    }
   }
 
   @override
   Future<void> removeFolder(String id) async {
+    final course = await (_db.select(
+      _db.courses,
+    )..where((c) => c.id.equals(id))).getSingleOrNull();
+    // A team folder of a picked parent folder is not added back by itself (#148).
+    if (course?.folderPath case final path?) await _parents.skip(path);
     // Only the local link goes; the course and its lectures stay (and keep syncing).
     await (_db.update(_db.courses)..where((c) => c.id.equals(id))).write(
       const CoursesCompanion(folderPath: Value(null)),
@@ -306,6 +392,7 @@ class FolderWatcherService implements WatchedFoldersService {
 
   Future<void> _refreshWatchersUnsafe({required bool rescan}) async {
     if (_disposed) return;
+    await _addNewSubfolders();
     final courses = await _watchedCourses();
     final ids = {for (final c in courses) c.id};
 
@@ -341,7 +428,8 @@ class FolderWatcherService implements WatchedFoldersService {
     _notifyStatus();
 
     _recheck?.cancel();
-    if (!_disposed && courses.isNotEmpty) {
+    if (!_disposed &&
+        (courses.isNotEmpty || (await _parents.load()).isNotEmpty)) {
       _recheck = Timer(recheckInterval, () => _refreshWatchers());
     }
   }

@@ -78,33 +78,13 @@ class CourseFinder {
   /// Teams / SharePoint libraries OneDrive syncs (from the registry), and their first-level
   /// folders (channels). The personal OneDrive folder itself is left out.
   Future<List<String>> syncedFolders() async {
-    if (!_isWindows) return const [];
-    final String output;
-    try {
-      output = await _run('reg', [
-        'query',
-        r'HKCU\Software\SyncEngines\Providers\OneDrive',
-        '/s',
-        '/v',
-        'MountPoint',
-      ]);
-    } catch (e) {
-      debugPrint('CourseFinder: cannot read OneDrive libraries: $e');
-      return const [];
-    }
-    final personal = {
-      for (final v in ['OneDrive', 'OneDriveCommercial', 'OneDriveConsumer'])
-        if (_environment[v] case final p? when p.isNotEmpty) _key(p),
-    };
     final folders = <String>[];
-    for (final line in output.split(RegExp(r'\r?\n'))) {
-      final m = RegExp(r'^\s*MountPoint\s+REG_\w+\s+(.+?)\s*$')
-          .firstMatch(line);
-      if (m == null) continue;
-      final mount = m.group(1)!;
-      if (personal.contains(_key(mount))) continue;
+    for (final mount in await oneDriveLibraries(
+      run: _run,
+      environment: _environment,
+      isWindows: _isWindows,
+    )) {
       final dir = Directory(mount);
-      if (!dir.existsSync()) continue;
       folders.add(mount);
       try {
         for (final e in dir.listSync(followLinks: false)) {
@@ -144,6 +124,45 @@ class CourseFinder {
       path == folder ||
       path.startsWith('$folder\\') ||
       path.startsWith('$folder/');
+}
+
+/// The Teams / SharePoint libraries OneDrive syncs to this PC that exist on disk (their
+/// `MountPoint`s in the registry), without the personal OneDrive folder. Empty off Windows
+/// or when the registry cannot be read.
+Future<List<String>> oneDriveLibraries({
+  ProcessRunner? run,
+  Map<String, String>? environment,
+  bool? isWindows,
+}) async {
+  if (!(isWindows ?? Platform.isWindows)) return const [];
+  final env = environment ?? Platform.environment;
+  final String output;
+  try {
+    output = await (run ?? _runProcess)('reg', [
+      'query',
+      r'HKCU\Software\SyncEngines\Providers\OneDrive',
+      '/s',
+      '/v',
+      'MountPoint',
+    ]);
+  } catch (e) {
+    debugPrint('CourseFinder: cannot read OneDrive libraries: $e');
+    return const [];
+  }
+  final personal = {
+    for (final v in ['OneDrive', 'OneDriveCommercial', 'OneDriveConsumer'])
+      if (env[v] case final p? when p.isNotEmpty) CourseFinder._key(p),
+  };
+  final mounts = <String>[];
+  for (final line in output.split(RegExp(r'\r?\n'))) {
+    final m = RegExp(r'^\s*MountPoint\s+REG_\w+\s+(.+?)\s*$').firstMatch(line);
+    if (m == null) continue;
+    final mount = m.group(1)!;
+    if (personal.contains(CourseFinder._key(mount))) continue;
+    if (!Directory(mount).existsSync()) continue;
+    mounts.add(mount);
+  }
+  return mounts;
 }
 
 /// For the onboarding screen: `await ref.read(courseFinderProvider).find('algoritmi')`.
