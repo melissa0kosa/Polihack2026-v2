@@ -811,4 +811,48 @@ void main() {
       );
     });
   });
+
+  group('worker address (#252)', () {
+    test('a leading space or trailing slash is fine', () async {
+      final worker = happyWorker();
+      final dio = Dio()..httpClientAdapter = worker;
+      final client = WorkerClient(
+        baseUrl: '  http://worker.test/ ',
+        accessToken: () => 'tok',
+        dio: dio,
+      );
+      expect(client.configError, isNull);
+      await client.getQuiz(lectureId);
+      expect(
+        worker.requests.single.uri.toString(),
+        startsWith('http://worker.test/v1/'),
+      );
+    });
+
+    test(
+      'a bad address does not throw: every call is a network error',
+      () async {
+        for (final bad in ['not a url', 'localhost:8000', '://x', '']) {
+          final worker = happyWorker();
+          final client = WorkerClient(
+            baseUrl: bad,
+            accessToken: () => 'tok',
+            dio: Dio()..httpClientAdapter = worker,
+          );
+          expect(client.configError, contains('not valid'), reason: bad);
+          await expectLater(
+            client.getQuiz(lectureId),
+            throwsA(
+              isA<WorkerException>().having(
+                (e) => e.code,
+                'code',
+                'network_error',
+              ),
+            ),
+          );
+          expect(worker.requests, isEmpty, reason: bad);
+        }
+      },
+    );
+  });
 }

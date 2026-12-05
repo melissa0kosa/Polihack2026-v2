@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/chat.dart';
 import '../models/note.dart';
@@ -64,14 +64,33 @@ class WorkerClient {
                receiveTimeout: const Duration(seconds: 60),
              ),
            ) {
-    _dio.options.baseUrl = baseUrl.endsWith('/')
-        ? baseUrl.substring(0, baseUrl.length - 1)
-        : baseUrl;
+    final url = baseUrl.trim();
+    try {
+      final parsed = Uri.parse(url);
+      if (!parsed.hasScheme || parsed.host.isEmpty) {
+        throw FormatException('no scheme or host', url);
+      }
+      _dio.options.baseUrl = url.endsWith('/')
+          ? url.substring(0, url.length - 1)
+          : url;
+    } on Object catch (e) {
+      // A bad WORKER_URL must not stop the app from opening (#252): processing stays off
+      // and every call fails like an unreachable worker, so lectures wait instead of failing.
+      _configError =
+          'The worker address "$baseUrl" is not valid '
+          '(${e is FormatException ? e.message : e}).';
+      debugPrint('Worker: $_configError');
+    }
     // Errors are mapped by status code below, never thrown by dio for 4xx/5xx.
     _dio.options.validateStatus = (_) => true;
   }
 
   final Dio _dio;
+
+  /// Why the worker can't be used, when its address (`WORKER_URL`) is not a valid URL; null
+  /// when it is fine. Every call then throws `network_error` with this message (#252).
+  String? get configError => _configError;
+  String? _configError;
 
   /// Supplies the Supabase access token for each request.
   final AccessTokenProvider accessToken;
@@ -326,6 +345,8 @@ class WorkerClient {
     bool retry = true,
     bool allowNotFound = false,
   }) async {
+    final badConfig = _configError;
+    if (badConfig != null) throw WorkerException('network_error', badConfig);
     for (var attempt = 0; ; attempt++) {
       try {
         final response = await request();
