@@ -47,16 +47,16 @@ void main() {
     regOutput =
         '''
 
-HKEY_CURRENT_USER\Software\SyncEngines\Providers\OneDrive\Personal
+HKEY_CURRENT_USER\\Software\\SyncEngines\\Providers\\OneDrive\\Personal
     MountPoint    REG_SZ    $personal
 
-HKEY_CURRENT_USER\Software\SyncEngines\Providers\OneDrive\abc123
+HKEY_CURRENT_USER\\Software\\SyncEngines\\Providers\\OneDrive\\abc123
     MountPoint    REG_SZ    $teamLib
 
-HKEY_CURRENT_USER\Software\SyncEngines\Providers\OneDrive\def456
+HKEY_CURRENT_USER\\Software\\SyncEngines\\Providers\\OneDrive\\def456
     MountPoint    REG_SZ    $watchedLib
 
-HKEY_CURRENT_USER\Software\SyncEngines\Providers\OneDrive\gone
+HKEY_CURRENT_USER\\Software\\SyncEngines\\Providers\\OneDrive\\gone
     MountPoint    REG_SZ    ${root.path}${Platform.pathSeparator}Deleted - Documents
 
 End of search: 4 match(es) found.
