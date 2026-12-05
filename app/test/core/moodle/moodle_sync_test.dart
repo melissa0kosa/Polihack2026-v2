@@ -356,6 +356,21 @@ void main() {
       dir.listSync(recursive: true).whereType<File>().map((f) => f.path),
       isNot(anyElement(endsWith('Copy.pdf'))),
     );
+    // Recorded on the existing lecture (#140)...
+    final copy = await (db.select(
+      db.sourceFiles,
+    )..where((s) => s.fileName.equals('Copy.pdf'))).getSingle();
+    final original =
+        await (db.select(db.sourceFiles)..where(
+              (s) => s.sha256.equals(copy.sha256) & s.id.equals(copy.id).not(),
+            ))
+            .getSingle();
+    expect(copy.lectureId, original.lectureId);
+    expect(copy.localPath, isNull);
+    // ...so the next sync does not download it again.
+    final before = moodle.downloads.length;
+    await sync.syncOnce();
+    expect(moodle.downloads.length, before);
   });
 
   test(
