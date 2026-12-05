@@ -458,6 +458,51 @@ def test_gemini_daily_quota_fails_fast_without_retrying():
     assert not gemini_module.is_daily_quota(per_minute)
 
 
+def test_quota_errors_carry_code_and_retry_at():
+    """Issue #128: daily quota -> next midnight US Pacific; per-minute -> Gemini's delay."""
+    from datetime import UTC, datetime
+
+    from app.llm.errors import next_pacific_midnight
+
+    # Winter (PST, UTC-8) and summer (PDT, UTC-7); just before and after local midnight.
+    assert next_pacific_midnight(datetime(2026, 12, 5, 20, 0, tzinfo=UTC)) == datetime(
+        2026, 12, 6, 8, 0, tzinfo=UTC
+    )
+    assert next_pacific_midnight(datetime(2026, 12, 6, 7, 59, tzinfo=UTC)) == datetime(
+        2026, 12, 6, 8, 0, tzinfo=UTC
+    )
+    assert next_pacific_midnight(datetime(2026, 7, 1, 12, 0, tzinfo=UTC)) == datetime(
+        2026, 7, 2, 7, 0, tzinfo=UTC
+    )
+
+    with pytest.raises(llm.QuotaExhausted) as daily:
+        GeminiProvider(FakeGemini(daily_quota_error()), sleep=lambda s: None).run(
+            request(), "m", Tier.STANDARD
+        )
+    assert daily.value.code == "quota_exceeded"
+    assert daily.value.retry_at == next_pacific_midnight().replace(microsecond=0)
+
+    per_minute = genai_errors.ClientError(
+        429,
+        {
+            "error": {
+                "details": [
+                    {"violations": [{"quotaId": "PerMinutePerProject"}]},
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "37s"},
+                ]
+            }
+        },
+    )
+    gemini = FakeGemini(*[per_minute] * gemini_module.MAX_ATTEMPTS)
+    before = datetime.now(UTC)
+    with pytest.raises(llm.QuotaExceeded) as minute:
+        GeminiProvider(gemini, sleep=lambda s: None).run(request(), "m", Tier.STANDARD)
+    assert not isinstance(minute.value, llm.QuotaExhausted)  # no switch to a lighter model
+    assert minute.value.code == "quota_exceeded"
+    wait = (minute.value.retry_at - before).total_seconds()
+    assert 35 <= wait <= 40
+
+
 def test_daily_quota_on_one_model_falls_back_to_the_fast_model(monkeypatch):
     monkeypatch.setattr(settings, "llm_profile", "free")
     monkeypatch.setattr(settings, "gemini_fast_model", "lite")
@@ -474,7 +519,7 @@ def test_daily_quota_on_one_model_falls_back_to_the_fast_model(monkeypatch):
     # the error reaches the caller.
     gemini = FakeGemini(daily_quota_error(), daily_quota_error())
     llm.set_providers({"gemini": GeminiProvider(gemini, sleep=lambda s: None)})
-    with pytest.raises(GenerationError, match="daily quota"):
+    with pytest.raises(llm.QuotaExceeded, match="daily quota"):
         llm.generate(request(task=Task.VERIFY_NOTES))
     assert [c["model"] for c in gemini.calls] == ["lite", "flash"]
 
@@ -509,3 +554,29 @@ def test_a_closed_gemini_client_is_rebuilt_and_the_request_retried(monkeypatch):
         GeminiProvider(FakeGemini(RuntimeError("other")), sleep=lambda s: None).run(
             request(), "m", Tier.FAST
         )
+
+
+def test_claude_rate_limit_is_quota_exceeded_with_retry_after(tiers):
+    """Issue #128: Claude's 429 -> quota_exceeded, retry_at from the retry-after header."""
+    from datetime import UTC, datetime
+
+    import anthropic
+    import httpx
+
+    def rate_limited(headers):
+        response = httpx.Response(
+            429, headers=headers, request=httpx.Request("POST", "https://api.anthropic.com")
+        )
+        return anthropic.RateLimitError("rate limited", response=response, body=None)
+
+    before = datetime.now(UTC)
+    with pytest.raises(llm.QuotaExceeded) as err:
+        ClaudeProvider(FakeClaude(rate_limited({"retry-after": "120"}))).run(
+            request(), "claude-haiku-5-5", Tier.FAST
+        )
+    assert err.value.code == "quota_exceeded"
+    assert 115 <= (err.value.retry_at - before).total_seconds() <= 125
+
+    with pytest.raises(llm.QuotaExceeded) as err:  # no header: about a minute
+        ClaudeProvider(FakeClaude(rate_limited({}))).run(request(), "claude-haiku-5-5", Tier.FAST)
+    assert 55 <= (err.value.retry_at - before).total_seconds() <= 65

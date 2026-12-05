@@ -17,7 +17,7 @@ from pathlib import Path
 from app.config import settings
 from app.extract import ExtractionResult
 from app.llm.cache import NullCache, ResponseCache, request_key
-from app.llm.errors import GenerationError, QuotaExhausted
+from app.llm.errors import GenerationError, QuotaExceeded, QuotaExhausted
 from app.llm.pricing import ledger
 from app.llm.providers.base import Provider
 from app.llm.router import Route, lighter_tier, next_tier, route, starting_tier
@@ -26,6 +26,7 @@ from app.llm.types import Block, Image, LLMRequest, LLMResult, Task, Text, Tier,
 __all__ = [
     "Block",
     "GenerationError",
+    "QuotaExceeded",
     "QuotaExhausted",
     "Image",
     "LLMRequest",

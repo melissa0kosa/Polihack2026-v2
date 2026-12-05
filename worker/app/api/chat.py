@@ -12,7 +12,7 @@ from app.api.errors import ApiError
 from app.auth import current_user
 from app.chat.answer import ChatRequest, ChatResponse, answer_question
 from app.chat.embed import get_embedder
-from app.llm import GenerationError
+from app.llm import GenerationError, QuotaExceeded
 from app.store import JobStatus, get_store
 
 log = logging.getLogger(__name__)
@@ -46,6 +46,11 @@ def chat(course_id: UUID, body: ChatRequest, user_id: CurrentUser) -> ChatRespon
     except FutureTimeout as exc:
         log.warning("Chat for course %s took longer than %ss", course_id, DEADLINE_SEC)
         raise ApiError(502, "generation_failed", "The answer took too long; try again.") from exc
+    except QuotaExceeded as exc:
+        log.warning("Chat for course %s: quota used up until %s", course_id, exc.retry_at)
+        raise ApiError(
+            502, "quota_exceeded", "The AI's limit is used up; try again later.", exc.retry_at
+        ) from exc
     except GenerationError as exc:
         log.warning("Chat for course %s failed: %s", course_id, exc.message)
         raise ApiError(502, "generation_failed", "The model is unavailable; try again.") from exc

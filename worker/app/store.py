@@ -54,6 +54,7 @@ class Stage(StrEnum):
 class JobError(BaseModel):
     code: str
     message: str
+    retry_at: datetime | None = None  # only for quota_exceeded (contracts 3.6, #128)
 
 
 class Job(BaseModel):

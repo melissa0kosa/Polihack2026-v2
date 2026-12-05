@@ -88,7 +88,7 @@ class JobRunner:
             self._stage(job, Stage.GENERATING_CARDS)
             cards = generate_cards(extraction, notes.note, record.course_id)
         except GenerationError as exc:
-            self._fail(job, record, exc.code, exc.message)
+            self._fail(job, record, exc.code, exc.message, getattr(exc, "retry_at", None))
             return
 
         self._stage(job, Stage.SAVING)
@@ -149,10 +149,17 @@ class JobRunner:
                 raise
             log.warning("Job %s: could not save stage %s; continuing", job.job_id, stage)
 
-    def _fail(self, job: Job, record: LectureRecord, code: str, message: str) -> None:
+    def _fail(
+        self,
+        job: Job,
+        record: LectureRecord,
+        code: str,
+        message: str,
+        retry_at: datetime | None = None,
+    ) -> None:
         log.warning("Job %s failed: %s (%s)", job.job_id, code, message)
         job.status = JobStatus.FAILED
-        job.error = JobError(code=code, message=message)
+        job.error = JobError(code=code, message=message, retry_at=retry_at)
         job.updated_at = now()
         self.store.save_job(job)
         record.status = JobStatus.FAILED
