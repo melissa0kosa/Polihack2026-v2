@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/courses/course_detail_screen.dart';
+import '../features/chat/chat_screen.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/flashcards/flashcard_review_screen.dart';
 import '../features/notes/lecture_notes_screen.dart';
@@ -43,6 +44,14 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
                         path: 'quiz',
                         builder: (context, state) => QuizScreen(
                           courseId: state.pathParameters['courseId']!,
+                        ),
+                      ),
+                      GoRoute(
+                        // `?lecture=<id>` asks one lecture.
+                        path: 'chat',
+                        builder: (context, state) => ChatScreen(
+                          courseId: state.pathParameters['courseId']!,
+                          lectureId: state.uri.queryParameters['lecture'],
                         ),
                       ),
                       GoRoute(
