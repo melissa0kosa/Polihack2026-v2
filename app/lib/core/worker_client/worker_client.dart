@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
+import '../models/chat.dart';
 import '../models/note.dart';
 import '../models/quiz.dart';
 import 'worker_models.dart';
@@ -191,6 +192,66 @@ class WorkerClient {
     if (response.statusCode == 404) return null;
     final data = response.data;
     return data is List<int> ? Uint8List.fromList(data) : null;
+  }
+
+  /// Asks a question about the course's lectures
+  /// (`POST /v1/courses/{course_id}/chat`, contracts §3.3).
+  ///
+  /// [messages] is the conversation so far, oldest first, ending with the
+  /// user's question. It is trimmed with [ChatTurn.forRequest] (last 12 turns,
+  /// each at most 4000 characters), so normal use never gets a 400 for length.
+  /// [lectureIds]: the course's live, ready lectures (or one, for "ask this
+  /// lecture"); the app always sends them so deleted lectures are never cited.
+  ///
+  /// Not retried: the worker already retries the model for up to 50 s, so the
+  /// caller shows a retry button instead. Errors: `not_found` (no processed
+  /// lectures), `not_ready` (lectures need re-processing for chat),
+  /// `generation_failed` (model unavailable or too slow), plus the client's
+  /// `network_error` / `timeout` / `unauthorized`.
+  Future<ChatReply> chat(
+    String courseId, {
+    required List<ChatTurn> messages,
+    List<String>? lectureIds,
+    String outputLanguage = 'en',
+    CancelToken? cancelToken,
+  }) async {
+    final turns = ChatTurn.forRequest(messages);
+    if (turns.isEmpty || turns.last.role != ChatRole.user) {
+      throw const WorkerException(
+        'invalid_request',
+        'The last chat message must be a question from the user.',
+      );
+    }
+    final response = await _send(
+      () async => _dio.post<Object?>(
+        '/v1/courses/$courseId/chat',
+        data: {
+          'messages': [for (final turn in turns) turn.toJson()],
+          'lecture_ids': lectureIds,
+          'output_language': outputLanguage,
+        },
+        options: await _auth(Options(contentType: Headers.jsonContentType)),
+        cancelToken: cancelToken,
+      ),
+      retry: false,
+    );
+    final json = _jsonMap(response);
+    if (json case {
+      'answer': String _,
+      'grounded': bool _,
+      'citations': List<Object?> _,
+    }) {
+      try {
+        return ChatReply.fromJson(json);
+      } on Object {
+        // fall through: a citation did not parse
+      }
+    }
+    throw WorkerException(
+      'invalid_response',
+      'Unexpected chat response from the worker.',
+      statusCode: response.statusCode,
+    );
   }
 
   // --- internals ------------------------------------------------------------
