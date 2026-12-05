@@ -59,6 +59,8 @@ class SupabaseWriter:
             "processed_at": record.processed_at.isoformat() if record.processed_at else None,
             "suggested_title": record.suggested_title,
         }
+        if record.duplicate_of is not None:
+            fields["duplicate_of"] = str(record.duplicate_of)  # contract v6 (#140)
         response = self._patch_lecture(record, fields)
         if response.status_code == 400 and "suggested_title" in response.text:
             # Contract v2 column not migrated yet: write the rest.

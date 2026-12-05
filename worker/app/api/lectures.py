@@ -43,6 +43,7 @@ class UploadMetadata(BaseModel):
     order_index: int = Field(ge=0)
     output_language: str = Field(min_length=2, max_length=35)
     source_language: str = "auto"
+    compare_lecture_ids: list[UUID] = Field(default=[], max_length=200)  # #140
 
 
 def _mime_type(upload: UploadFile) -> str:
@@ -103,6 +104,7 @@ def upload_lecture(
         order_index=meta.order_index,
         output_language=meta.output_language,
         requested_source_language=meta.source_language,
+        compare_lecture_ids=[i for i in meta.compare_lecture_ids if i != meta.lecture_id],
         job_id=job_id,
         status=JobStatus.QUEUED,
     )
@@ -124,13 +126,14 @@ def job_status(job_id: UUID, user_id: CurrentUser):
         "stage": job.stage.value,
         "progress": job.progress,
         "error": job.error.model_dump(mode="json", exclude_none=True) if job.error else None,
+        "duplicate_of": str(job.duplicate_of) if job.duplicate_of else None,
     }
 
 
 def _ready_lecture(user_id: UUID, lecture_id: UUID) -> LectureRecord:
     record = get_store().get_lecture(user_id, lecture_id)
-    if record is None:
-        raise not_found("Lecture")
+    if record is None or record.status == JobStatus.DUPLICATE:
+        raise not_found("Lecture")  # a duplicate has no results of its own (#140)
     if record.status == JobStatus.FAILED:
         raise ApiError(409, "not_ready", f"Processing failed ({record.error_code}).")
     if record.status != JobStatus.READY:
