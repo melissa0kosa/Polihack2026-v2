@@ -58,6 +58,7 @@ void main() {
       final names = db.allTables.map((t) => t.actualTableName).toSet();
       expect(names, {
         'courses',
+        'course_sources',
         'source_files',
         'lectures',
         'notes',
@@ -78,7 +79,7 @@ void main() {
             "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE '%_idx'",
           )
           .get();
-      expect(rows, hasLength(12));
+      expect(rows, hasLength(13));
     });
 
     test('rows serialise with the contract column names', () async {

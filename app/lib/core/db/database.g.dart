@@ -782,6 +782,744 @@ class CoursesCompanion extends UpdateCompanion<CourseRow> {
   }
 }
 
+class $CourseSourcesTable extends CourseSources
+    with TableInfo<$CourseSourcesTable, CourseSourceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CourseSourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverUpdatedAtMeta = const VerificationMeta(
+    'serverUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> serverUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'server_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _courseIdMeta = const VerificationMeta(
+    'courseId',
+  );
+  @override
+  late final GeneratedColumn<String> courseId = GeneratedColumn<String>(
+    'course_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _folderPathMeta = const VerificationMeta(
+    'folderPath',
+  );
+  @override
+  late final GeneratedColumn<String> folderPath = GeneratedColumn<String>(
+    'folder_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _moodleSiteUrlMeta = const VerificationMeta(
+    'moodleSiteUrl',
+  );
+  @override
+  late final GeneratedColumn<String> moodleSiteUrl = GeneratedColumn<String>(
+    'moodle_site_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _moodleCourseIdMeta = const VerificationMeta(
+    'moodleCourseId',
+  );
+  @override
+  late final GeneratedColumn<int> moodleCourseId = GeneratedColumn<int>(
+    'moodle_course_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    courseId,
+    kind,
+    name,
+    folderPath,
+    moodleSiteUrl,
+    moodleCourseId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'course_sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CourseSourceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('server_updated_at')) {
+      context.handle(
+        _serverUpdatedAtMeta,
+        serverUpdatedAt.isAcceptableOrUnknown(
+          data['server_updated_at']!,
+          _serverUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('course_id')) {
+      context.handle(
+        _courseIdMeta,
+        courseId.isAcceptableOrUnknown(data['course_id']!, _courseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_courseIdMeta);
+    }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_kindMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('folder_path')) {
+      context.handle(
+        _folderPathMeta,
+        folderPath.isAcceptableOrUnknown(data['folder_path']!, _folderPathMeta),
+      );
+    }
+    if (data.containsKey('moodle_site_url')) {
+      context.handle(
+        _moodleSiteUrlMeta,
+        moodleSiteUrl.isAcceptableOrUnknown(
+          data['moodle_site_url']!,
+          _moodleSiteUrlMeta,
+        ),
+      );
+    }
+    if (data.containsKey('moodle_course_id')) {
+      context.handle(
+        _moodleCourseIdMeta,
+        moodleCourseId.isAcceptableOrUnknown(
+          data['moodle_course_id']!,
+          _moodleCourseIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CourseSourceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CourseSourceRow(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      serverUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}server_updated_at'],
+      ),
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      courseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_id'],
+      )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      folderPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}folder_path'],
+      ),
+      moodleSiteUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}moodle_site_url'],
+      ),
+      moodleCourseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}moodle_course_id'],
+      ),
+    );
+  }
+
+  @override
+  $CourseSourcesTable createAlias(String alias) {
+    return $CourseSourcesTable(attachedDatabase, alias);
+  }
+}
+
+class CourseSourceRow extends DataClass implements Insertable<CourseSourceRow> {
+  final DateTime createdAt;
+
+  /// Last write on any device. Conflict rule: the newest `updated_at` wins.
+  final DateTime updatedAt;
+
+  /// Soft delete. Rows are never hard-deleted.
+  final DateTime? deletedAt;
+
+  /// Set by Supabase. Null until the row has been pulled from the server.
+  final DateTime? serverUpdatedAt;
+
+  /// Local only: true when the row changed here and has not been pushed yet.
+  final bool dirty;
+  final String id;
+  final String courseId;
+
+  /// `folder` | `moodle`.
+  final String kind;
+  final String name;
+
+  /// `kind = folder`: the watched folder on this device. Local only, never synced.
+  final String? folderPath;
+  final String? moodleSiteUrl;
+  final int? moodleCourseId;
+  const CourseSourceRow({
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    this.serverUpdatedAt,
+    required this.dirty,
+    required this.id,
+    required this.courseId,
+    required this.kind,
+    required this.name,
+    this.folderPath,
+    this.moodleSiteUrl,
+    this.moodleCourseId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || serverUpdatedAt != null) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt);
+    }
+    map['dirty'] = Variable<bool>(dirty);
+    map['id'] = Variable<String>(id);
+    map['course_id'] = Variable<String>(courseId);
+    map['kind'] = Variable<String>(kind);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || folderPath != null) {
+      map['folder_path'] = Variable<String>(folderPath);
+    }
+    if (!nullToAbsent || moodleSiteUrl != null) {
+      map['moodle_site_url'] = Variable<String>(moodleSiteUrl);
+    }
+    if (!nullToAbsent || moodleCourseId != null) {
+      map['moodle_course_id'] = Variable<int>(moodleCourseId);
+    }
+    return map;
+  }
+
+  CourseSourcesCompanion toCompanion(bool nullToAbsent) {
+    return CourseSourcesCompanion(
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverUpdatedAt: serverUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverUpdatedAt),
+      dirty: Value(dirty),
+      id: Value(id),
+      courseId: Value(courseId),
+      kind: Value(kind),
+      name: Value(name),
+      folderPath: folderPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(folderPath),
+      moodleSiteUrl: moodleSiteUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(moodleSiteUrl),
+      moodleCourseId: moodleCourseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(moodleCourseId),
+    );
+  }
+
+  factory CourseSourceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CourseSourceRow(
+      createdAt: serializer.fromJson<DateTime>(json['created_at']),
+      updatedAt: serializer.fromJson<DateTime>(json['updated_at']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deleted_at']),
+      serverUpdatedAt: serializer.fromJson<DateTime?>(
+        json['server_updated_at'],
+      ),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+      id: serializer.fromJson<String>(json['id']),
+      courseId: serializer.fromJson<String>(json['course_id']),
+      kind: serializer.fromJson<String>(json['kind']),
+      name: serializer.fromJson<String>(json['name']),
+      folderPath: serializer.fromJson<String?>(json['folder_path']),
+      moodleSiteUrl: serializer.fromJson<String?>(json['moodle_site_url']),
+      moodleCourseId: serializer.fromJson<int?>(json['moodle_course_id']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'created_at': serializer.toJson<DateTime>(createdAt),
+      'updated_at': serializer.toJson<DateTime>(updatedAt),
+      'deleted_at': serializer.toJson<DateTime?>(deletedAt),
+      'server_updated_at': serializer.toJson<DateTime?>(serverUpdatedAt),
+      'dirty': serializer.toJson<bool>(dirty),
+      'id': serializer.toJson<String>(id),
+      'course_id': serializer.toJson<String>(courseId),
+      'kind': serializer.toJson<String>(kind),
+      'name': serializer.toJson<String>(name),
+      'folder_path': serializer.toJson<String?>(folderPath),
+      'moodle_site_url': serializer.toJson<String?>(moodleSiteUrl),
+      'moodle_course_id': serializer.toJson<int?>(moodleCourseId),
+    };
+  }
+
+  CourseSourceRow copyWith({
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<DateTime?> serverUpdatedAt = const Value.absent(),
+    bool? dirty,
+    String? id,
+    String? courseId,
+    String? kind,
+    String? name,
+    Value<String?> folderPath = const Value.absent(),
+    Value<String?> moodleSiteUrl = const Value.absent(),
+    Value<int?> moodleCourseId = const Value.absent(),
+  }) => CourseSourceRow(
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverUpdatedAt: serverUpdatedAt.present
+        ? serverUpdatedAt.value
+        : this.serverUpdatedAt,
+    dirty: dirty ?? this.dirty,
+    id: id ?? this.id,
+    courseId: courseId ?? this.courseId,
+    kind: kind ?? this.kind,
+    name: name ?? this.name,
+    folderPath: folderPath.present ? folderPath.value : this.folderPath,
+    moodleSiteUrl: moodleSiteUrl.present
+        ? moodleSiteUrl.value
+        : this.moodleSiteUrl,
+    moodleCourseId: moodleCourseId.present
+        ? moodleCourseId.value
+        : this.moodleCourseId,
+  );
+  CourseSourceRow copyWithCompanion(CourseSourcesCompanion data) {
+    return CourseSourceRow(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverUpdatedAt: data.serverUpdatedAt.present
+          ? data.serverUpdatedAt.value
+          : this.serverUpdatedAt,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      id: data.id.present ? data.id.value : this.id,
+      courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      name: data.name.present ? data.name.value : this.name,
+      folderPath: data.folderPath.present
+          ? data.folderPath.value
+          : this.folderPath,
+      moodleSiteUrl: data.moodleSiteUrl.present
+          ? data.moodleSiteUrl.value
+          : this.moodleSiteUrl,
+      moodleCourseId: data.moodleCourseId.present
+          ? data.moodleCourseId.value
+          : this.moodleCourseId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CourseSourceRow(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('courseId: $courseId, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('folderPath: $folderPath, ')
+          ..write('moodleSiteUrl: $moodleSiteUrl, ')
+          ..write('moodleCourseId: $moodleCourseId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    courseId,
+    kind,
+    name,
+    folderPath,
+    moodleSiteUrl,
+    moodleCourseId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CourseSourceRow &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.serverUpdatedAt == this.serverUpdatedAt &&
+          other.dirty == this.dirty &&
+          other.id == this.id &&
+          other.courseId == this.courseId &&
+          other.kind == this.kind &&
+          other.name == this.name &&
+          other.folderPath == this.folderPath &&
+          other.moodleSiteUrl == this.moodleSiteUrl &&
+          other.moodleCourseId == this.moodleCourseId);
+}
+
+class CourseSourcesCompanion extends UpdateCompanion<CourseSourceRow> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<DateTime?> serverUpdatedAt;
+  final Value<bool> dirty;
+  final Value<String> id;
+  final Value<String> courseId;
+  final Value<String> kind;
+  final Value<String> name;
+  final Value<String?> folderPath;
+  final Value<String?> moodleSiteUrl;
+  final Value<int?> moodleCourseId;
+  final Value<int> rowid;
+  const CourseSourcesCompanion({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.id = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.name = const Value.absent(),
+    this.folderPath = const Value.absent(),
+    this.moodleSiteUrl = const Value.absent(),
+    this.moodleCourseId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CourseSourcesCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    required String id,
+    required String courseId,
+    required String kind,
+    required String name,
+    this.folderPath = const Value.absent(),
+    this.moodleSiteUrl = const Value.absent(),
+    this.moodleCourseId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       courseId = Value(courseId),
+       kind = Value(kind),
+       name = Value(name);
+  static Insertable<CourseSourceRow> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<DateTime>? serverUpdatedAt,
+    Expression<bool>? dirty,
+    Expression<String>? id,
+    Expression<String>? courseId,
+    Expression<String>? kind,
+    Expression<String>? name,
+    Expression<String>? folderPath,
+    Expression<String>? moodleSiteUrl,
+    Expression<int>? moodleCourseId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
+      if (dirty != null) 'dirty': dirty,
+      if (id != null) 'id': id,
+      if (courseId != null) 'course_id': courseId,
+      if (kind != null) 'kind': kind,
+      if (name != null) 'name': name,
+      if (folderPath != null) 'folder_path': folderPath,
+      if (moodleSiteUrl != null) 'moodle_site_url': moodleSiteUrl,
+      if (moodleCourseId != null) 'moodle_course_id': moodleCourseId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CourseSourcesCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<DateTime?>? serverUpdatedAt,
+    Value<bool>? dirty,
+    Value<String>? id,
+    Value<String>? courseId,
+    Value<String>? kind,
+    Value<String>? name,
+    Value<String?>? folderPath,
+    Value<String?>? moodleSiteUrl,
+    Value<int?>? moodleCourseId,
+    Value<int>? rowid,
+  }) {
+    return CourseSourcesCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      dirty: dirty ?? this.dirty,
+      id: id ?? this.id,
+      courseId: courseId ?? this.courseId,
+      kind: kind ?? this.kind,
+      name: name ?? this.name,
+      folderPath: folderPath ?? this.folderPath,
+      moodleSiteUrl: moodleSiteUrl ?? this.moodleSiteUrl,
+      moodleCourseId: moodleCourseId ?? this.moodleCourseId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (serverUpdatedAt.present) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (courseId.present) {
+      map['course_id'] = Variable<String>(courseId.value);
+    }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (folderPath.present) {
+      map['folder_path'] = Variable<String>(folderPath.value);
+    }
+    if (moodleSiteUrl.present) {
+      map['moodle_site_url'] = Variable<String>(moodleSiteUrl.value);
+    }
+    if (moodleCourseId.present) {
+      map['moodle_course_id'] = Variable<int>(moodleCourseId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CourseSourcesCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('courseId: $courseId, ')
+          ..write('kind: $kind, ')
+          ..write('name: $name, ')
+          ..write('folderPath: $folderPath, ')
+          ..write('moodleSiteUrl: $moodleSiteUrl, ')
+          ..write('moodleCourseId: $moodleCourseId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SourceFilesTable extends SourceFiles
     with TableInfo<$SourceFilesTable, SourceFileRow> {
   @override
@@ -867,6 +1605,17 @@ class $SourceFilesTable extends SourceFiles
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _courseSourceIdMeta = const VerificationMeta(
+    'courseSourceId',
+  );
+  @override
+  late final GeneratedColumn<String> courseSourceId = GeneratedColumn<String>(
+    'course_source_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _lectureIdMeta = const VerificationMeta(
     'lectureId',
@@ -995,6 +1744,7 @@ class $SourceFilesTable extends SourceFiles
     dirty,
     id,
     courseId,
+    courseSourceId,
     lectureId,
     origin,
     fileName,
@@ -1064,6 +1814,15 @@ class $SourceFilesTable extends SourceFiles
       );
     } else if (isInserting) {
       context.missing(_courseIdMeta);
+    }
+    if (data.containsKey('course_source_id')) {
+      context.handle(
+        _courseSourceIdMeta,
+        courseSourceId.isAcceptableOrUnknown(
+          data['course_source_id']!,
+          _courseSourceIdMeta,
+        ),
+      );
     }
     if (data.containsKey('lecture_id')) {
       context.handle(
@@ -1189,6 +1948,10 @@ class $SourceFilesTable extends SourceFiles
         DriftSqlType.string,
         data['${effectivePrefix}course_id'],
       )!,
+      courseSourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_source_id'],
+      ),
       lectureId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}lecture_id'],
@@ -1258,6 +2021,10 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
   final bool dirty;
   final String id;
   final String courseId;
+
+  /// The source it was found in (§2.13); null for `origin = upload` and for files made by
+  /// builds before contract v6. Not pushed while null (older servers lack the column).
+  final String? courseSourceId;
   final String? lectureId;
   final String origin;
   final String fileName;
@@ -1284,6 +2051,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     required this.dirty,
     required this.id,
     required this.courseId,
+    this.courseSourceId,
     this.lectureId,
     required this.origin,
     required this.fileName,
@@ -1310,6 +2078,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     map['dirty'] = Variable<bool>(dirty);
     map['id'] = Variable<String>(id);
     map['course_id'] = Variable<String>(courseId);
+    if (!nullToAbsent || courseSourceId != null) {
+      map['course_source_id'] = Variable<String>(courseSourceId);
+    }
     if (!nullToAbsent || lectureId != null) {
       map['lecture_id'] = Variable<String>(lectureId);
     }
@@ -1347,6 +2118,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       dirty: Value(dirty),
       id: Value(id),
       courseId: Value(courseId),
+      courseSourceId: courseSourceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(courseSourceId),
       lectureId: lectureId == null && nullToAbsent
           ? const Value.absent()
           : Value(lectureId),
@@ -1386,6 +2160,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       dirty: serializer.fromJson<bool>(json['dirty']),
       id: serializer.fromJson<String>(json['id']),
       courseId: serializer.fromJson<String>(json['course_id']),
+      courseSourceId: serializer.fromJson<String?>(json['course_source_id']),
       lectureId: serializer.fromJson<String?>(json['lecture_id']),
       origin: serializer.fromJson<String>(json['origin']),
       fileName: serializer.fromJson<String>(json['file_name']),
@@ -1410,6 +2185,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       'dirty': serializer.toJson<bool>(dirty),
       'id': serializer.toJson<String>(id),
       'course_id': serializer.toJson<String>(courseId),
+      'course_source_id': serializer.toJson<String?>(courseSourceId),
       'lecture_id': serializer.toJson<String?>(lectureId),
       'origin': serializer.toJson<String>(origin),
       'file_name': serializer.toJson<String>(fileName),
@@ -1432,6 +2208,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     bool? dirty,
     String? id,
     String? courseId,
+    Value<String?> courseSourceId = const Value.absent(),
     Value<String?> lectureId = const Value.absent(),
     String? origin,
     String? fileName,
@@ -1453,6 +2230,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     dirty: dirty ?? this.dirty,
     id: id ?? this.id,
     courseId: courseId ?? this.courseId,
+    courseSourceId: courseSourceId.present
+        ? courseSourceId.value
+        : this.courseSourceId,
     lectureId: lectureId.present ? lectureId.value : this.lectureId,
     origin: origin ?? this.origin,
     fileName: fileName ?? this.fileName,
@@ -1478,6 +2258,9 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
       dirty: data.dirty.present ? data.dirty.value : this.dirty,
       id: data.id.present ? data.id.value : this.id,
       courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      courseSourceId: data.courseSourceId.present
+          ? data.courseSourceId.value
+          : this.courseSourceId,
       lectureId: data.lectureId.present ? data.lectureId.value : this.lectureId,
       origin: data.origin.present ? data.origin.value : this.origin,
       fileName: data.fileName.present ? data.fileName.value : this.fileName,
@@ -1508,6 +2291,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
           ..write('dirty: $dirty, ')
           ..write('id: $id, ')
           ..write('courseId: $courseId, ')
+          ..write('courseSourceId: $courseSourceId, ')
           ..write('lectureId: $lectureId, ')
           ..write('origin: $origin, ')
           ..write('fileName: $fileName, ')
@@ -1532,6 +2316,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
     dirty,
     id,
     courseId,
+    courseSourceId,
     lectureId,
     origin,
     fileName,
@@ -1555,6 +2340,7 @@ class SourceFileRow extends DataClass implements Insertable<SourceFileRow> {
           other.dirty == this.dirty &&
           other.id == this.id &&
           other.courseId == this.courseId &&
+          other.courseSourceId == this.courseSourceId &&
           other.lectureId == this.lectureId &&
           other.origin == this.origin &&
           other.fileName == this.fileName &&
@@ -1576,6 +2362,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
   final Value<bool> dirty;
   final Value<String> id;
   final Value<String> courseId;
+  final Value<String?> courseSourceId;
   final Value<String?> lectureId;
   final Value<String> origin;
   final Value<String> fileName;
@@ -1596,6 +2383,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     this.dirty = const Value.absent(),
     this.id = const Value.absent(),
     this.courseId = const Value.absent(),
+    this.courseSourceId = const Value.absent(),
     this.lectureId = const Value.absent(),
     this.origin = const Value.absent(),
     this.fileName = const Value.absent(),
@@ -1617,6 +2405,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     this.dirty = const Value.absent(),
     required String id,
     required String courseId,
+    this.courseSourceId = const Value.absent(),
     this.lectureId = const Value.absent(),
     required String origin,
     required String fileName,
@@ -1645,6 +2434,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     Expression<bool>? dirty,
     Expression<String>? id,
     Expression<String>? courseId,
+    Expression<String>? courseSourceId,
     Expression<String>? lectureId,
     Expression<String>? origin,
     Expression<String>? fileName,
@@ -1666,6 +2456,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
       if (dirty != null) 'dirty': dirty,
       if (id != null) 'id': id,
       if (courseId != null) 'course_id': courseId,
+      if (courseSourceId != null) 'course_source_id': courseSourceId,
       if (lectureId != null) 'lecture_id': lectureId,
       if (origin != null) 'origin': origin,
       if (fileName != null) 'file_name': fileName,
@@ -1689,6 +2480,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     Value<bool>? dirty,
     Value<String>? id,
     Value<String>? courseId,
+    Value<String?>? courseSourceId,
     Value<String?>? lectureId,
     Value<String>? origin,
     Value<String>? fileName,
@@ -1710,6 +2502,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
       dirty: dirty ?? this.dirty,
       id: id ?? this.id,
       courseId: courseId ?? this.courseId,
+      courseSourceId: courseSourceId ?? this.courseSourceId,
       lectureId: lectureId ?? this.lectureId,
       origin: origin ?? this.origin,
       fileName: fileName ?? this.fileName,
@@ -1748,6 +2541,9 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
     }
     if (courseId.present) {
       map['course_id'] = Variable<String>(courseId.value);
+    }
+    if (courseSourceId.present) {
+      map['course_source_id'] = Variable<String>(courseSourceId.value);
     }
     if (lectureId.present) {
       map['lecture_id'] = Variable<String>(lectureId.value);
@@ -1798,6 +2594,7 @@ class SourceFilesCompanion extends UpdateCompanion<SourceFileRow> {
           ..write('dirty: $dirty, ')
           ..write('id: $id, ')
           ..write('courseId: $courseId, ')
+          ..write('courseSourceId: $courseSourceId, ')
           ..write('lectureId: $lectureId, ')
           ..write('origin: $origin, ')
           ..write('fileName: $fileName, ')
@@ -2040,6 +2837,17 @@ class $LecturesTable extends Lectures
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _duplicateOfMeta = const VerificationMeta(
+    'duplicateOf',
+  );
+  @override
+  late final GeneratedColumn<String> duplicateOf = GeneratedColumn<String>(
+    'duplicate_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     createdAt,
@@ -2062,6 +2870,7 @@ class $LecturesTable extends Lectures
     estimatedMinutes,
     processedAt,
     suggestedTitle,
+    duplicateOf,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2226,6 +3035,15 @@ class $LecturesTable extends Lectures
         ),
       );
     }
+    if (data.containsKey('duplicate_of')) {
+      context.handle(
+        _duplicateOfMeta,
+        duplicateOf.isAcceptableOrUnknown(
+          data['duplicate_of']!,
+          _duplicateOfMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -2315,6 +3133,10 @@ class $LecturesTable extends Lectures
         DriftSqlType.string,
         data['${effectivePrefix}suggested_title'],
       ),
+      duplicateOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}duplicate_of'],
+      ),
     );
   }
 
@@ -2353,6 +3175,9 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
   final int? estimatedMinutes;
   final DateTime? processedAt;
   final String? suggestedTitle;
+
+  /// Set by the worker with `status = duplicate`: the lecture with the same content (§2.3).
+  final String? duplicateOf;
   const LectureRow({
     required this.createdAt,
     required this.updatedAt,
@@ -2374,6 +3199,7 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
     this.estimatedMinutes,
     this.processedAt,
     this.suggestedTitle,
+    this.duplicateOf,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2417,6 +3243,9 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
     }
     if (!nullToAbsent || suggestedTitle != null) {
       map['suggested_title'] = Variable<String>(suggestedTitle);
+    }
+    if (!nullToAbsent || duplicateOf != null) {
+      map['duplicate_of'] = Variable<String>(duplicateOf);
     }
     return map;
   }
@@ -2463,6 +3292,9 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
       suggestedTitle: suggestedTitle == null && nullToAbsent
           ? const Value.absent()
           : Value(suggestedTitle),
+      duplicateOf: duplicateOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(duplicateOf),
     );
   }
 
@@ -2494,6 +3326,7 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
       estimatedMinutes: serializer.fromJson<int?>(json['estimated_minutes']),
       processedAt: serializer.fromJson<DateTime?>(json['processed_at']),
       suggestedTitle: serializer.fromJson<String?>(json['suggested_title']),
+      duplicateOf: serializer.fromJson<String?>(json['duplicate_of']),
     );
   }
   @override
@@ -2520,6 +3353,7 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
       'estimated_minutes': serializer.toJson<int?>(estimatedMinutes),
       'processed_at': serializer.toJson<DateTime?>(processedAt),
       'suggested_title': serializer.toJson<String?>(suggestedTitle),
+      'duplicate_of': serializer.toJson<String?>(duplicateOf),
     };
   }
 
@@ -2544,6 +3378,7 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
     Value<int?> estimatedMinutes = const Value.absent(),
     Value<DateTime?> processedAt = const Value.absent(),
     Value<String?> suggestedTitle = const Value.absent(),
+    Value<String?> duplicateOf = const Value.absent(),
   }) => LectureRow(
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2573,6 +3408,7 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
     suggestedTitle: suggestedTitle.present
         ? suggestedTitle.value
         : this.suggestedTitle,
+    duplicateOf: duplicateOf.present ? duplicateOf.value : this.duplicateOf,
   );
   LectureRow copyWithCompanion(LecturesCompanion data) {
     return LectureRow(
@@ -2616,6 +3452,9 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
       suggestedTitle: data.suggestedTitle.present
           ? data.suggestedTitle.value
           : this.suggestedTitle,
+      duplicateOf: data.duplicateOf.present
+          ? data.duplicateOf.value
+          : this.duplicateOf,
     );
   }
 
@@ -2641,13 +3480,14 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
           ..write('durationSec: $durationSec, ')
           ..write('estimatedMinutes: $estimatedMinutes, ')
           ..write('processedAt: $processedAt, ')
-          ..write('suggestedTitle: $suggestedTitle')
+          ..write('suggestedTitle: $suggestedTitle, ')
+          ..write('duplicateOf: $duplicateOf')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     createdAt,
     updatedAt,
     deletedAt,
@@ -2668,7 +3508,8 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
     estimatedMinutes,
     processedAt,
     suggestedTitle,
-  );
+    duplicateOf,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2692,7 +3533,8 @@ class LectureRow extends DataClass implements Insertable<LectureRow> {
           other.durationSec == this.durationSec &&
           other.estimatedMinutes == this.estimatedMinutes &&
           other.processedAt == this.processedAt &&
-          other.suggestedTitle == this.suggestedTitle);
+          other.suggestedTitle == this.suggestedTitle &&
+          other.duplicateOf == this.duplicateOf);
 }
 
 class LecturesCompanion extends UpdateCompanion<LectureRow> {
@@ -2716,6 +3558,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
   final Value<int?> estimatedMinutes;
   final Value<DateTime?> processedAt;
   final Value<String?> suggestedTitle;
+  final Value<String?> duplicateOf;
   final Value<int> rowid;
   const LecturesCompanion({
     this.createdAt = const Value.absent(),
@@ -2738,6 +3581,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
     this.estimatedMinutes = const Value.absent(),
     this.processedAt = const Value.absent(),
     this.suggestedTitle = const Value.absent(),
+    this.duplicateOf = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LecturesCompanion.insert({
@@ -2761,6 +3605,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
     this.estimatedMinutes = const Value.absent(),
     this.processedAt = const Value.absent(),
     this.suggestedTitle = const Value.absent(),
+    this.duplicateOf = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        courseId = Value(courseId),
@@ -2788,6 +3633,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
     Expression<int>? estimatedMinutes,
     Expression<DateTime>? processedAt,
     Expression<String>? suggestedTitle,
+    Expression<String>? duplicateOf,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2811,6 +3657,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
       if (estimatedMinutes != null) 'estimated_minutes': estimatedMinutes,
       if (processedAt != null) 'processed_at': processedAt,
       if (suggestedTitle != null) 'suggested_title': suggestedTitle,
+      if (duplicateOf != null) 'duplicate_of': duplicateOf,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2836,6 +3683,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
     Value<int?>? estimatedMinutes,
     Value<DateTime?>? processedAt,
     Value<String?>? suggestedTitle,
+    Value<String?>? duplicateOf,
     Value<int>? rowid,
   }) {
     return LecturesCompanion(
@@ -2859,6 +3707,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
       estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
       processedAt: processedAt ?? this.processedAt,
       suggestedTitle: suggestedTitle ?? this.suggestedTitle,
+      duplicateOf: duplicateOf ?? this.duplicateOf,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2926,6 +3775,9 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
     if (suggestedTitle.present) {
       map['suggested_title'] = Variable<String>(suggestedTitle.value);
     }
+    if (duplicateOf.present) {
+      map['duplicate_of'] = Variable<String>(duplicateOf.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2955,6 +3807,7 @@ class LecturesCompanion extends UpdateCompanion<LectureRow> {
           ..write('estimatedMinutes: $estimatedMinutes, ')
           ..write('processedAt: $processedAt, ')
           ..write('suggestedTitle: $suggestedTitle, ')
+          ..write('duplicateOf: $duplicateOf, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10401,6 +11254,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $CoursesTable courses = $CoursesTable(this);
+  late final $CourseSourcesTable courseSources = $CourseSourcesTable(this);
   late final $SourceFilesTable sourceFiles = $SourceFilesTable(this);
   late final $LecturesTable lectures = $LecturesTable(this);
   late final $NotesTable notes = $NotesTable(this);
@@ -10420,6 +11274,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     courses,
+    courseSources,
     sourceFiles,
     lectures,
     notes,
@@ -10798,6 +11653,356 @@ typedef $$CoursesTableProcessedTableManager =
       CourseRow,
       PrefetchHooks Function()
     >;
+typedef $$CourseSourcesTableCreateCompanionBuilder =
+    CourseSourcesCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      required String id,
+      required String courseId,
+      required String kind,
+      required String name,
+      Value<String?> folderPath,
+      Value<String?> moodleSiteUrl,
+      Value<int?> moodleCourseId,
+      Value<int> rowid,
+    });
+typedef $$CourseSourcesTableUpdateCompanionBuilder =
+    CourseSourcesCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      Value<String> id,
+      Value<String> courseId,
+      Value<String> kind,
+      Value<String> name,
+      Value<String?> folderPath,
+      Value<String?> moodleSiteUrl,
+      Value<int?> moodleCourseId,
+      Value<int> rowid,
+    });
+
+class $$CourseSourcesTableFilterComposer
+    extends Composer<_$AppDatabase, $CourseSourcesTable> {
+  $$CourseSourcesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseId => $composableBuilder(
+    column: $table.courseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get folderPath => $composableBuilder(
+    column: $table.folderPath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get moodleSiteUrl => $composableBuilder(
+    column: $table.moodleSiteUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get moodleCourseId => $composableBuilder(
+    column: $table.moodleCourseId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CourseSourcesTableOrderingComposer
+    extends Composer<_$AppDatabase, $CourseSourcesTable> {
+  $$CourseSourcesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get courseId => $composableBuilder(
+    column: $table.courseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get folderPath => $composableBuilder(
+    column: $table.folderPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get moodleSiteUrl => $composableBuilder(
+    column: $table.moodleSiteUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get moodleCourseId => $composableBuilder(
+    column: $table.moodleCourseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CourseSourcesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CourseSourcesTable> {
+  $$CourseSourcesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get courseId =>
+      $composableBuilder(column: $table.courseId, builder: (column) => column);
+
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get folderPath => $composableBuilder(
+    column: $table.folderPath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get moodleSiteUrl => $composableBuilder(
+    column: $table.moodleSiteUrl,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get moodleCourseId => $composableBuilder(
+    column: $table.moodleCourseId,
+    builder: (column) => column,
+  );
+}
+
+class $$CourseSourcesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CourseSourcesTable,
+          CourseSourceRow,
+          $$CourseSourcesTableFilterComposer,
+          $$CourseSourcesTableOrderingComposer,
+          $$CourseSourcesTableAnnotationComposer,
+          $$CourseSourcesTableCreateCompanionBuilder,
+          $$CourseSourcesTableUpdateCompanionBuilder,
+          (
+            CourseSourceRow,
+            BaseReferences<_$AppDatabase, $CourseSourcesTable, CourseSourceRow>,
+          ),
+          CourseSourceRow,
+          PrefetchHooks Function()
+        > {
+  $$CourseSourcesTableTableManager(_$AppDatabase db, $CourseSourcesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CourseSourcesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CourseSourcesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CourseSourcesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> courseId = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String?> folderPath = const Value.absent(),
+                Value<String?> moodleSiteUrl = const Value.absent(),
+                Value<int?> moodleCourseId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CourseSourcesCompanion(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                courseId: courseId,
+                kind: kind,
+                name: name,
+                folderPath: folderPath,
+                moodleSiteUrl: moodleSiteUrl,
+                moodleCourseId: moodleCourseId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                required String id,
+                required String courseId,
+                required String kind,
+                required String name,
+                Value<String?> folderPath = const Value.absent(),
+                Value<String?> moodleSiteUrl = const Value.absent(),
+                Value<int?> moodleCourseId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CourseSourcesCompanion.insert(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                courseId: courseId,
+                kind: kind,
+                name: name,
+                folderPath: folderPath,
+                moodleSiteUrl: moodleSiteUrl,
+                moodleCourseId: moodleCourseId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CourseSourcesTable, CourseSourceRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $CourseSourcesTable,
+                    CourseSourceRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CourseSourcesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CourseSourcesTable,
+      CourseSourceRow,
+      $$CourseSourcesTableFilterComposer,
+      $$CourseSourcesTableOrderingComposer,
+      $$CourseSourcesTableAnnotationComposer,
+      $$CourseSourcesTableCreateCompanionBuilder,
+      $$CourseSourcesTableUpdateCompanionBuilder,
+      (
+        CourseSourceRow,
+        BaseReferences<_$AppDatabase, $CourseSourcesTable, CourseSourceRow>,
+      ),
+      CourseSourceRow,
+      PrefetchHooks Function()
+    >;
 typedef $$SourceFilesTableCreateCompanionBuilder =
     SourceFilesCompanion Function({
       Value<DateTime> createdAt,
@@ -10807,6 +12012,7 @@ typedef $$SourceFilesTableCreateCompanionBuilder =
       Value<bool> dirty,
       required String id,
       required String courseId,
+      Value<String?> courseSourceId,
       Value<String?> lectureId,
       required String origin,
       required String fileName,
@@ -10829,6 +12035,7 @@ typedef $$SourceFilesTableUpdateCompanionBuilder =
       Value<bool> dirty,
       Value<String> id,
       Value<String> courseId,
+      Value<String?> courseSourceId,
       Value<String?> lectureId,
       Value<String> origin,
       Value<String> fileName,
@@ -10884,6 +12091,11 @@ class $$SourceFilesTableFilterComposer
 
   ColumnFilters<String> get courseId => $composableBuilder(
     column: $table.courseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseSourceId => $composableBuilder(
+    column: $table.courseSourceId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10987,6 +12199,11 @@ class $$SourceFilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get courseSourceId => $composableBuilder(
+    column: $table.courseSourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get lectureId => $composableBuilder(
     column: $table.lectureId,
     builder: (column) => ColumnOrderings(column),
@@ -11075,6 +12292,11 @@ class $$SourceFilesTableAnnotationComposer
   GeneratedColumn<String> get courseId =>
       $composableBuilder(column: $table.courseId, builder: (column) => column);
 
+  GeneratedColumn<String> get courseSourceId => $composableBuilder(
+    column: $table.courseSourceId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get lectureId =>
       $composableBuilder(column: $table.lectureId, builder: (column) => column);
 
@@ -11153,6 +12375,7 @@ class $$SourceFilesTableTableManager
                 Value<bool> dirty = const Value.absent(),
                 Value<String> id = const Value.absent(),
                 Value<String> courseId = const Value.absent(),
+                Value<String?> courseSourceId = const Value.absent(),
                 Value<String?> lectureId = const Value.absent(),
                 Value<String> origin = const Value.absent(),
                 Value<String> fileName = const Value.absent(),
@@ -11173,6 +12396,7 @@ class $$SourceFilesTableTableManager
                 dirty: dirty,
                 id: id,
                 courseId: courseId,
+                courseSourceId: courseSourceId,
                 lectureId: lectureId,
                 origin: origin,
                 fileName: fileName,
@@ -11195,6 +12419,7 @@ class $$SourceFilesTableTableManager
                 Value<bool> dirty = const Value.absent(),
                 required String id,
                 required String courseId,
+                Value<String?> courseSourceId = const Value.absent(),
                 Value<String?> lectureId = const Value.absent(),
                 required String origin,
                 required String fileName,
@@ -11215,6 +12440,7 @@ class $$SourceFilesTableTableManager
                 dirty: dirty,
                 id: id,
                 courseId: courseId,
+                courseSourceId: courseSourceId,
                 lectureId: lectureId,
                 origin: origin,
                 fileName: fileName,
@@ -11283,6 +12509,7 @@ typedef $$LecturesTableCreateCompanionBuilder = LecturesCompanion Function({
   Value<int?> estimatedMinutes,
   Value<DateTime?> processedAt,
   Value<String?> suggestedTitle,
+  Value<String?> duplicateOf,
   Value<int> rowid,
 });
 typedef $$LecturesTableUpdateCompanionBuilder = LecturesCompanion Function({
@@ -11306,6 +12533,7 @@ typedef $$LecturesTableUpdateCompanionBuilder = LecturesCompanion Function({
   Value<int?> estimatedMinutes,
   Value<DateTime?> processedAt,
   Value<String?> suggestedTitle,
+  Value<String?> duplicateOf,
   Value<int> rowid,
 });
 
@@ -11415,6 +12643,11 @@ class $$LecturesTableFilterComposer
 
   ColumnFilters<String> get suggestedTitle => $composableBuilder(
     column: $table.suggestedTitle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get duplicateOf => $composableBuilder(
+    column: $table.duplicateOf,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -11527,6 +12760,11 @@ class $$LecturesTableOrderingComposer
     column: $table.suggestedTitle,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get duplicateOf => $composableBuilder(
+    column: $table.duplicateOf,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LecturesTableAnnotationComposer
@@ -11617,6 +12855,11 @@ class $$LecturesTableAnnotationComposer
     column: $table.suggestedTitle,
     builder: (column) => column,
   );
+
+  GeneratedColumn<String> get duplicateOf => $composableBuilder(
+    column: $table.duplicateOf,
+    builder: (column) => column,
+  );
 }
 
 class $$LecturesTableTableManager
@@ -11670,6 +12913,7 @@ class $$LecturesTableTableManager
                 Value<int?> estimatedMinutes = const Value.absent(),
                 Value<DateTime?> processedAt = const Value.absent(),
                 Value<String?> suggestedTitle = const Value.absent(),
+                Value<String?> duplicateOf = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LecturesCompanion(
                 createdAt: createdAt,
@@ -11692,6 +12936,7 @@ class $$LecturesTableTableManager
                 estimatedMinutes: estimatedMinutes,
                 processedAt: processedAt,
                 suggestedTitle: suggestedTitle,
+                duplicateOf: duplicateOf,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11716,6 +12961,7 @@ class $$LecturesTableTableManager
                 Value<int?> estimatedMinutes = const Value.absent(),
                 Value<DateTime?> processedAt = const Value.absent(),
                 Value<String?> suggestedTitle = const Value.absent(),
+                Value<String?> duplicateOf = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LecturesCompanion.insert(
                 createdAt: createdAt,
@@ -11738,6 +12984,7 @@ class $$LecturesTableTableManager
                 estimatedMinutes: estimatedMinutes,
                 processedAt: processedAt,
                 suggestedTitle: suggestedTitle,
+                duplicateOf: duplicateOf,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -15258,6 +16505,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$CoursesTableTableManager get courses =>
       $$CoursesTableTableManager(_db, _db.courses);
+  $$CourseSourcesTableTableManager get courseSources =>
+      $$CourseSourcesTableTableManager(_db, _db.courseSources);
   $$SourceFilesTableTableManager get sourceFiles =>
       $$SourceFilesTableTableManager(_db, _db.sourceFiles);
   $$LecturesTableTableManager get lectures =>
