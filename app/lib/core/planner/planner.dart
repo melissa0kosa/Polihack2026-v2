@@ -21,6 +21,19 @@ import 'dart:math';
 ///
 /// The plan **fits** when every lecture is learned, quizzed once and there is a mock exam.
 /// `requiredHoursPerDay` is the average a day would need to cover all of it.
+///
+/// That is the `exam` goal. The other goals (contracts §2.11, v4) reuse the same task types:
+///
+/// - **catch_up**: due cards today, then the lectures not learned yet in course order, from today
+///   through `targetDate` (or, without one, until everything is learned, at most
+///   [openCatchUpDays] days). Fits when everything is learned in time.
+/// - **keep_up**: due cards today and the lectures not learned yet within a rolling week
+///   ([keepUpDays] days; the plan is regenerated daily, so each new lecture is planned in the
+///   week it appears). Fits when that week's new material fits.
+/// - **revise**: due cards today, then quizzes on the weakest lectures every day (each lecture at
+///   most once a day), through `targetDate` (or [openReviseDays] days), with a mock exam on the
+///   last day when there is a target. No learning. Fits when every lecture gets a quiz (and the
+///   mock exam, with a target).
 
 /// Study time of a lecture the worker has not processed yet (contracts §2.3).
 const unprocessedLectureMinutes = 45;
@@ -36,6 +49,35 @@ const mockExamMinutes = 90;
 
 /// Shortest slot worth a mock exam.
 const minMockExamMinutes = 30;
+
+/// Days a `keep_up` plan covers (it is regenerated daily).
+const keepUpDays = 7;
+
+/// Longest `catch_up` plan without a target date.
+const openCatchUpDays = 90;
+
+/// Days a `revise` plan covers without a target date.
+const openReviseDays = 14;
+
+/// Contract enum `StudyPlan.goal` (§2.11, v4).
+enum PlanGoal {
+  exam('exam'),
+  catchUp('catch_up'),
+  keepUp('keep_up'),
+  revise('revise');
+
+  const PlanGoal(this.value);
+  final String value;
+
+  /// Parses a stored goal. An unknown or missing value is `exam` when the plan has an exam
+  /// date, otherwise `keep_up`, the safest goal without a deadline.
+  static PlanGoal parse(String? value, {required bool hasExamDate}) {
+    for (final goal in values) {
+      if (goal.value == value) return goal;
+    }
+    return hasExamDate ? exam : keepUp;
+  }
+}
 
 /// A calendar date in the user's local calendar (contracts §1: `YYYY-MM-DD`), without time.
 class CalendarDate implements Comparable<CalendarDate> {
@@ -190,7 +232,9 @@ class PlannerLecture {
 class PlannerInput {
   const PlannerInput({
     required this.startDate,
-    required this.examDate,
+    this.goal = PlanGoal.exam,
+    this.examDate,
+    this.targetDate,
     required this.hoursPerDay,
     required this.lectures,
     this.dueCardCount = 0,
@@ -199,7 +243,13 @@ class PlannerInput {
 
   /// Usually today.
   final CalendarDate startDate;
-  final CalendarDate examDate;
+  final PlanGoal goal;
+
+  /// For [PlanGoal.exam]; an exam goal without one is planned as [PlanGoal.keepUp].
+  final CalendarDate? examDate;
+
+  /// Optional "caught up by" / "revised by" date (inclusive) for catch_up and revise.
+  final CalendarDate? targetDate;
   final WeeklyHours hoursPerDay;
   final List<PlannerLecture> lectures;
 
@@ -273,8 +323,23 @@ class GeneratedPlan {
 }
 
 GeneratedPlan generatePlan(PlannerInput input) {
+  final examDate = input.examDate;
+  switch (input.goal) {
+    case PlanGoal.exam when examDate != null:
+      return _examPlan(input, examDate);
+    case PlanGoal.exam:
+    case PlanGoal.keepUp:
+      return _keepUpPlan(input);
+    case PlanGoal.catchUp:
+      return _catchUpPlan(input);
+    case PlanGoal.revise:
+      return _revisePlan(input);
+  }
+}
+
+GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   final days = input.startDate.daysUntil(
-    input.examDate,
+    examDate,
   ); // exam day itself is not planned
   final lectures = [...input.lectures]
     ..sort((a, b) {
@@ -460,3 +525,220 @@ GeneratedPlan generatePlan(PlannerInput input) {
 }
 
 double _roundUpToHalf(double hours) => (hours * 2).ceil() / 2;
+
+/// Days and free minutes of a plan window, and the tasks placed in it.
+class _Window {
+  _Window(PlannerInput input, int days)
+    : dates = [for (var i = 0; i < days; i++) input.startDate.addDays(i)],
+      free = [
+        for (var i = 0; i < days; i++)
+          (input.hoursPerDay
+                      .forWeekday(input.startDate.addDays(i).weekday)
+                      .clamp(0, 16) *
+                  60)
+              .floor(),
+      ] {
+    if (days > 0) free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
+  }
+
+  final List<CalendarDate> dates;
+  final List<int> free;
+  final tasks = <PlannedTask>[];
+
+  int get length => dates.length;
+
+  void add(
+    int day,
+    PlanPhase phase,
+    PlanTaskType type,
+    int minutes, {
+    String? lectureId,
+    int? cardCount,
+  }) {
+    tasks.add(
+      PlannedTask(
+        date: dates[day],
+        phase: phase,
+        type: type,
+        estimatedMinutes: minutes,
+        lectureId: lectureId,
+        cardCount: cardCount,
+      ),
+    );
+    free[day] = max(0, free[day] - minutes);
+  }
+
+  /// Today's due cards, first thing. Returns their minutes.
+  int addDueCards(PlannerInput input, PlanPhase phase) {
+    final minutes = _cardMinutes(input);
+    if (minutes > 0 && length > 0) {
+      add(
+        0,
+        phase,
+        PlanTaskType.reviewCards,
+        minutes,
+        cardCount: input.dueCardCount,
+      );
+    }
+    return minutes;
+  }
+
+  /// Learning in lecture order from the first day, splitting lectures over days. Returns
+  /// whether everything was learned and the index of the last day used.
+  (bool, int) learn(List<PlannerLecture> lectures) {
+    var day = 0;
+    var lastUsed = 0;
+    for (final lecture in lectures) {
+      var left = lecture.remainingMinutes;
+      while (left > 0) {
+        while (day < length && free[day] == 0) {
+          day++;
+        }
+        if (day >= length) return (false, lastUsed);
+        final minutes = min(left, free[day]);
+        add(
+          day,
+          PlanPhase.learn,
+          PlanTaskType.learnLecture,
+          minutes,
+          lectureId: lecture.id,
+        );
+        lastUsed = day;
+        left -= minutes;
+      }
+    }
+    return (true, lastUsed);
+  }
+
+  /// Sorted by date; within a day in the order added.
+  List<PlannedTask> sorted() {
+    final order = {for (final (i, d) in dates.indexed) d: i};
+    final indexes = List.generate(tasks.length, (i) => i)
+      ..sort((a, b) {
+        final byDay = order[tasks[a].date]!.compareTo(order[tasks[b].date]!);
+        return byDay != 0 ? byDay : a.compareTo(b);
+      });
+    return List.unmodifiable([for (final i in indexes) tasks[i]]);
+  }
+}
+
+int _cardMinutes(PlannerInput input) =>
+    (max(0, input.dueCardCount) * secondsPerCard / 60).ceil();
+
+List<PlannerLecture> _inOrder(List<PlannerLecture> lectures) =>
+    [...lectures]..sort((a, b) {
+      final byOrder = a.orderIndex.compareTo(b.orderIndex);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
+
+List<PlannerLecture> _weakestFirst(List<PlannerLecture> lectures) =>
+    [...lectures]..sort((a, b) {
+      final byScore = (a.quizScore ?? -1).compareTo(b.quizScore ?? -1);
+      if (byScore != 0) return byScore;
+      final byOrder = a.orderIndex.compareTo(b.orderIndex);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
+
+/// Days from the start through [target] inclusive; 0 when the target has passed.
+int _daysThrough(CalendarDate start, CalendarDate target) =>
+    max(0, start.daysUntil(target) + 1);
+
+GeneratedPlan _keepUpPlan(PlannerInput input) {
+  final window = _Window(input, keepUpDays);
+  final cards = window.addDueCards(input, PlanPhase.learn);
+  final lectures = _inOrder(input.lectures);
+  final (learned, _) = window.learn(lectures);
+  final need = cards + lectures.fold<int>(0, (s, l) => s + l.remainingMinutes);
+  return GeneratedPlan(
+    fits: learned,
+    requiredHoursPerDay: _roundUpToHalf(need / keepUpDays / 60),
+    tasks: window.sorted(),
+  );
+}
+
+GeneratedPlan _catchUpPlan(PlannerInput input) {
+  final target = input.targetDate;
+  final days = target == null
+      ? openCatchUpDays
+      : _daysThrough(input.startDate, target);
+  final lectures = _inOrder(input.lectures);
+  final need =
+      _cardMinutes(input) +
+      lectures.fold<int>(0, (s, l) => s + l.remainingMinutes);
+  if (days == 0) {
+    return GeneratedPlan(
+      fits: false,
+      requiredHoursPerDay: _roundUpToHalf(need / 60),
+      tasks: const [],
+    );
+  }
+  final window = _Window(input, days);
+  window.addDueCards(input, PlanPhase.learn);
+  final (learned, lastUsed) = window.learn(lectures);
+  // Without a target, the pace is the one the student chose: averaged over the days used.
+  final spread = target == null ? lastUsed + 1 : days;
+  return GeneratedPlan(
+    fits: learned,
+    requiredHoursPerDay: _roundUpToHalf(need / spread / 60),
+    tasks: window.sorted(),
+  );
+}
+
+GeneratedPlan _revisePlan(PlannerInput input) {
+  final target = input.targetDate;
+  final days = target == null
+      ? openReviseDays
+      : _daysThrough(input.startDate, target);
+  final lectures = _weakestFirst(input.lectures);
+  final wantsMock = target != null && lectures.isNotEmpty;
+  final need =
+      _cardMinutes(input) +
+      lectures.length * quizMinutes +
+      (wantsMock ? mockExamMinutes : 0);
+  if (days == 0) {
+    return GeneratedPlan(
+      fits: false,
+      requiredHoursPerDay: _roundUpToHalf(need / 60),
+      tasks: const [],
+    );
+  }
+  final window = _Window(input, days);
+  window.addDueCards(input, PlanPhase.review);
+
+  // The mock exam takes the last day's time first, so quizzes fill around it.
+  var hasMock = false;
+  var mockMinutes = 0;
+  final last = days - 1;
+  if (wantsMock && window.free[last] >= minMockExamMinutes) {
+    mockMinutes = min(window.free[last], mockExamMinutes);
+    window.free[last] -= mockMinutes;
+    hasMock = true;
+  }
+
+  final quizzed = <String>{};
+  var next = 0;
+  for (var d = 0; d < days && lectures.isNotEmpty; d++) {
+    for (var n = 0; n < lectures.length && window.free[d] >= quizMinutes; n++) {
+      final lecture = lectures[next % lectures.length];
+      next++;
+      window.add(
+        d,
+        PlanPhase.review,
+        PlanTaskType.quiz,
+        quizMinutes,
+        lectureId: lecture.id,
+      );
+      quizzed.add(lecture.id);
+    }
+  }
+  if (hasMock) {
+    window.free[last] += mockMinutes;
+    window.add(last, PlanPhase.finalPhase, PlanTaskType.mockExam, mockMinutes);
+  }
+
+  return GeneratedPlan(
+    fits: quizzed.length == lectures.length && (!wantsMock || hasMock),
+    requiredHoursPerDay: _roundUpToHalf(need / days / 60),
+    tasks: window.sorted(),
+  );
+}
