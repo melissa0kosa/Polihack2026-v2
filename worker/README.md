@@ -41,12 +41,12 @@ Slide numbers are 1-based and times are in seconds, matching `Citation` in docs/
 
 `generate_notes(extraction, lecture_id, output_language)` returns a contract `Note` (docs/contracts.md §2.5) plus a suggested title:
 
-1. The lecture becomes Claude content blocks (`source.py`): slide text + speaker notes (images attached for slides with little text, max 20), or the transcript with `[t=start-end]` markers. The source is prompt-cached, so the verification pass and card generation (#21) reuse it cheaply.
-2. One structured-output call (`claude.py`, prompt in `prompts/notes.txt`) returns summary, sections/bullets, key concepts, glossary and exam topics, all with citations, written in `output_language`.
+1. The lecture becomes provider-neutral content blocks (`source.py`): slide text + speaker notes (images attached for slides with little text, max 20), or the transcript with `[t=start-end]` markers. Runs of animation-build slides are sent once. The source is prompt-cached, so the verification pass and card generation reuse it cheaply.
+2. One structured-output call through the LLM router (prompt in `prompts/notes.txt`) returns summary, sections/bullets, key concepts, glossary and exam topics, all with citations, written in `output_language`.
 3. Citations are checked: slide numbers must exist, times are snapped to the transcript line they fall in. Items with no valid citation are dropped; ids (`s1`, `s1b2`, `k1`, `e1`) are assigned by code.
 4. A verification pass marks each bullet `verified` if the source supports it (`VERIFY_NOTES=false` to skip). If it fails, notes are kept unverified.
 
-Model: `NOTES_MODEL` / `VERIFY_MODEL` (default `claude-opus-5-5`), effort `NOTES_EFFORT` (default `medium`). Server-side refusal fallback is on. Failures raise `GenerationError` (contract code `generation_failed`).
+Models come from the router (below). Failures raise `GenerationError` (contract code `generation_failed`).
 
 **Credentials:** run `ant auth login` (browser sign-in, nothing to paste), or set `ANTHROPIC_API_KEY` in `.env`.
 
@@ -58,4 +58,25 @@ Model: `NOTES_MODEL` / `VERIFY_MODEL` (default `claude-opus-5-5`), effort `NOTES
 - Code checks: valid citations, no duplicates, exactly 3 distinct distractors, unknown `concept_id`s cleared. Options are shuffled (seeded by the question id) so the correct answer isn't always `a`.
 - A review pass rejects questions whose marked answer is wrong, that have two defensible answers, are ambiguous or give the answer away (`REVIEW_QUESTIONS=false` to skip; non-fatal if it fails).
 
-Settings: `CARDS_MODEL` (default `claude-opus-5-5`), `CARDS_EFFORT` (default `medium`).
+Models come from the router (below).
+
+## LLM router, caching, batch, dedup (`app/llm/`)
+
+Every model call goes through `llm.generate(request, extraction=..., gate=...)`.
+
+| Tier | `LLM_PROFILE=free` (default, demo) | `LLM_PROFILE=claude` (paid) | Tasks |
+|---|---|---|---|
+| fast | Gemini Flash-Lite | Haiku 5.5 | note verification, question review |
+| standard | Gemini Flash | Sonnet 5.5 | notes, flashcards + quiz |
+| premium | Gemini Flash (no escalation) | Opus 5.5 | hard lectures and escalations only |
+
+- **Starting tier:** notes and cards start on premium for hard lectures (over 40% image-only or scanned slides, formula-heavy, or over ~50k tokens), or when called with `premium=True`. `FORCE_TIER=premium` runs everything on one tier.
+- **Escalation:** if a standard-tier call fails, or its output fails a quality gate, it is retried once on premium. For notes the gate is "over 25% of items lost their citation"; for cards it is "fewer than 5 flashcards or 3 questions survived validation". If premium also fails, the standard output is kept.
+- **Prompt caching:** with Claude, one cache breakpoint sits after the lecture source. The TTL is 5 minutes in realtime and 1 hour in batches. Gemini caches repeated prefixes automatically.
+- **Batch:** `llm.run_batch({...})` is for work nobody is waiting on, such as a full course sync. With Claude it uses the Message Batches API at 50% off, usually done within an hour and at most 24 h. Failed items are retried in realtime. With the free profile the requests run one by one.
+- **Dedup:**
+  - Identical requests (same provider, model, prompt, source and schema) are answered from `LLM_CACHE_DIR`. The same lecture file processed for many students is generated once.
+  - Consecutive animation-build slides are collapsed before sending.
+- **Cost:** `app.llm.pricing.ledger.summary()` shows calls, dedup hits, batched calls, calls per tier and the estimated USD. The free profile costs $0.
+
+The free profile needs `GEMINI_API_KEY` (Google AI Studio) and, for recordings, a Groq key in `TRANSCRIPTION_API_KEY`. Free tiers are rate-limited; 429s are retried with backoff.

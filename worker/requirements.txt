@@ -8,3 +8,4 @@ pymupdf>=1.24
 python-pptx>=1.0
 imageio-ffmpeg>=0.5
 anthropic>=2.17
+google-genai>=1.0

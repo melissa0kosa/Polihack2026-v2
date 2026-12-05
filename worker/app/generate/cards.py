@@ -6,14 +6,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
 
-import anthropic
 from pydantic import BaseModel
 
+from app import llm
 from app.config import settings
 from app.extract import ExtractionResult
 from app.generate.citations import DraftCitation, clean_citations
-from app.generate.claude import GenerationError, default_client, parse
 from app.generate.source import describe_source, source_blocks
+from app.llm import GenerationError, LLMRequest, Task, Text
 from app.models import (
     BloomLevel,
     Difficulty,
@@ -24,6 +24,10 @@ from app.models import (
 )
 
 log = logging.getLogger(__name__)
+
+# Escalate to the premium tier below these counts (after validation).
+MIN_CARDS = 5
+MIN_QUESTIONS = 3
 
 CARDS_PROMPT = (Path(__file__).parent / "prompts" / "cards.txt").read_text(encoding="utf-8")
 OPTION_IDS = ("a", "b", "c", "d")
@@ -78,24 +82,53 @@ class CardsResult:
     rejected: int  # failed the review pass
 
 
+def cards_request(extraction: ExtractionResult, note: Note) -> LLMRequest:
+    blocks = source_blocks(extraction)
+    return LLMRequest(
+        task=Task.CARDS,
+        content=[*blocks, Text(_cards_task(extraction, note))],
+        output=DraftCards,
+        effort="medium",
+        cache_prefix=len(blocks),
+    )
+
+
+def cards_gate(extraction: ExtractionResult, note: Note):
+    """Escalate when too few usable flashcards or questions survive validation."""
+
+    def gate(draft: DraftCards) -> str | None:
+        concept_ids = {k.id for k in note.content.key_concepts}
+        cards, _ = _flashcards(draft, extraction, note.lecture_id, uuid4(), concept_ids)
+        questions, _ = _questions(draft, extraction, note.lecture_id, uuid4(), concept_ids)
+        if len(cards) < MIN_CARDS or len(questions) < MIN_QUESTIONS:
+            return f"only {len(cards)} flashcards and {len(questions)} questions passed checks"
+        return None
+
+    return gate
+
+
 def generate_cards(
     extraction: ExtractionResult,
     note: Note,
     course_id: UUID,
-    client: anthropic.Anthropic | None = None,
+    *,
+    premium: bool = False,
 ) -> CardsResult:
     """Uses the lecture's notes for concept ids and exam topics; same cached source blocks."""
-    client = client or default_client()
-    blocks = source_blocks(extraction)
-
-    draft, _ = parse(
-        client,
-        model=settings.cards_model,
-        effort=settings.cards_effort,
-        content=[*blocks, {"type": "text", "text": _cards_task(extraction, note)}],
-        output=DraftCards,
+    result = llm.generate(
+        cards_request(extraction, note),
+        extraction=extraction,
+        gate=cards_gate(extraction, note),
+        premium=premium,
     )
+    return finish_cards(result.output, extraction, note, course_id)
 
+
+def finish_cards(
+    draft: DraftCards, extraction: ExtractionResult, note: Note, course_id: UUID
+) -> CardsResult:
+    """Draft -> contract flashcards/questions (+ review). Also used for batch results."""
+    blocks = source_blocks(extraction)
     concept_ids = {k.id for k in note.content.key_concepts}
     flashcards, dropped_cards = _flashcards(
         draft, extraction, note.lecture_id, course_id, concept_ids
@@ -106,10 +139,10 @@ def generate_cards(
 
     rejected = 0
     if settings.review_questions and questions:
-        questions, rejected = _review(client, blocks, questions)
+        questions, rejected = _review(blocks, questions)
 
     if not flashcards and not questions:
-        raise GenerationError("Claude produced no flashcards or questions that passed the checks.")
+        raise GenerationError("No flashcards or questions passed the checks.")
 
     higher = sum(q.bloom_level in HIGHER_ORDER for q in questions)
     if questions and higher * 3 < len(questions):
@@ -236,9 +269,7 @@ def _questions(
 # --- review pass ---------------------------------------------------------------------------
 
 
-def _review(
-    client: anthropic.Anthropic, blocks: list[dict], questions: list[QuizQuestion]
-) -> tuple[list[QuizQuestion], int]:
+def _review(blocks: list, questions: list[QuizQuestion]) -> tuple[list[QuizQuestion], int]:
     """Drop questions a reviewer finds wrong or ambiguous. Failure here is not fatal."""
     by_ref = {f"q{i}": q for i, q in enumerate(questions, start=1)}
     listing = "\n\n".join(
@@ -256,14 +287,16 @@ def _review(
         "id.\n\n" + listing
     )
     try:
-        review, _ = parse(
-            client,
-            model=settings.cards_model,
-            effort="low",
-            content=[*blocks, {"type": "text", "text": task}],
-            output=QuestionReview,
-            max_tokens=16000,
-        )
+        review = llm.generate(
+            LLMRequest(
+                task=Task.REVIEW_QUESTIONS,
+                content=[*blocks, Text(task)],
+                output=QuestionReview,
+                effort="low",
+                max_tokens=16000,
+                cache_prefix=len(blocks),
+            )
+        ).output
     except GenerationError as exc:
         log.warning("Question review skipped: %s", exc.message)
         return questions, 0

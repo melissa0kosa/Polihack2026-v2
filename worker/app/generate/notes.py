@@ -6,9 +6,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
-import anthropic
 from pydantic import BaseModel, Field
 
+from app import llm
 from app.config import settings
 from app.extract import ExtractionResult
 from app.generate.citations import (
@@ -16,8 +16,8 @@ from app.generate.citations import (
     clean_citations,
     start_citation,
 )
-from app.generate.claude import GenerationError, default_client, parse
 from app.generate.source import describe_source, source_blocks
+from app.llm import GenerationError, LLMRequest, Task, Text
 from app.models import (
     Citation,
     ExamTopic,
@@ -32,9 +32,12 @@ from app.models import (
 
 log = logging.getLogger(__name__)
 
+# Escalate to the premium tier when more than this share of note items has no valid citation.
+MAX_DROPPED_SHARE = 0.25
+
 NOTES_PROMPT = (Path(__file__).parent / "prompts" / "notes.txt").read_text(encoding="utf-8")
 
-# --- what Claude returns (no ids, no lecture_id: the code adds those) ---------------------
+# --- what the model returns (no ids, no lecture_id: the code adds those) ---------------------
 
 
 class DraftBullet(BaseModel):
@@ -98,31 +101,64 @@ class NotesResult:
     dropped_items: int  # items removed because none of their citations pointed into the source
 
 
+def notes_request(extraction: ExtractionResult, output_language: str) -> LLMRequest:
+    blocks = source_blocks(extraction)
+    return LLMRequest(
+        task=Task.NOTES,
+        content=[*blocks, Text(_notes_task(extraction, output_language))],
+        output=DraftNotes,
+        effort="medium",
+        cache_prefix=len(blocks),
+    )
+
+
+def notes_gate(extraction: ExtractionResult):
+    """Escalate when too much of the draft can't be traced back to the lecture."""
+
+    def gate(draft: DraftNotes) -> str | None:
+        content, dropped = _to_contract(draft, extraction, uuid4())
+        if not content.sections:
+            return "no notes could be traced back to the lecture"
+        total = dropped + _item_count(content)
+        if total and dropped / total > MAX_DROPPED_SHARE:
+            return f"{dropped} of {total} note items had no valid citation"
+        return None
+
+    return gate
+
+
 def generate_notes(
     extraction: ExtractionResult,
     lecture_id: UUID,
     output_language: str,
-    client: anthropic.Anthropic | None = None,
+    *,
+    premium: bool = False,
 ) -> NotesResult:
-    client = client or default_client()
-    blocks = source_blocks(extraction)
-
-    draft, served_by = parse(
-        client,
-        model=settings.notes_model,
-        effort=settings.notes_effort,
-        content=[*blocks, {"type": "text", "text": _notes_task(extraction, output_language)}],
-        output=DraftNotes,
+    result = llm.generate(
+        notes_request(extraction, output_language),
+        extraction=extraction,
+        gate=notes_gate(extraction),
+        premium=premium,
     )
+    return finish_notes(result.output, result.model, extraction, lecture_id, output_language)
 
+
+def finish_notes(
+    draft: DraftNotes,
+    served_by: str,
+    extraction: ExtractionResult,
+    lecture_id: UUID,
+    output_language: str,
+) -> NotesResult:
+    """Draft -> contract Note (+ verification). Also used for batch results."""
     content, dropped = _to_contract(draft, extraction, lecture_id)
     if not content.sections:
-        raise GenerationError("Claude produced no notes that could be traced back to the lecture.")
+        raise GenerationError("No notes could be traced back to the lecture.")
     if dropped:
         log.warning("Dropped %d note items without a valid citation", dropped)
 
     if settings.verify_notes:
-        _verify(client, blocks, content)
+        _verify(source_blocks(extraction), content)
 
     bullets = [b for s in content.sections for b in s.bullets]
     note = Note(
@@ -250,7 +286,7 @@ def _to_contract(
 # --- faithfulness check -------------------------------------------------------------------
 
 
-def _verify(client: anthropic.Anthropic, blocks: list[dict], content: NoteContent) -> None:
+def _verify(blocks: list, content: NoteContent) -> None:
     """Mark each bullet `verified` if the source supports it. Failure here is not fatal."""
     bullets = {b.id: b for s in content.sections for b in s.bullets}
     listing = "\n".join(f"{bullet_id}: {b.text}" for bullet_id, b in bullets.items())
@@ -260,17 +296,28 @@ def _verify(client: anthropic.Anthropic, blocks: list[dict], content: NoteConten
         "in the bullet; otherwise false. Return one check per id.\n\n" + listing
     )
     try:
-        result, _ = parse(
-            client,
-            model=settings.verify_model,
-            effort="low",
-            content=[*blocks, {"type": "text", "text": task}],
-            output=VerificationResult,
-            max_tokens=16000,
-        )
+        result = llm.generate(
+            LLMRequest(
+                task=Task.VERIFY_NOTES,
+                content=[*blocks, Text(task)],
+                output=VerificationResult,
+                effort="low",
+                max_tokens=16000,
+                cache_prefix=len(blocks),
+            )
+        ).output
     except GenerationError as exc:
         log.warning("Note verification skipped: %s", exc.message)
         return
     for check in result.checks:
         if check.id in bullets:
             bullets[check.id].verified = check.supported
+
+
+def _item_count(content: NoteContent) -> int:
+    return (
+        sum(len(s.bullets) for s in content.sections)
+        + len(content.key_concepts)
+        + len(content.glossary)
+        + len(content.exam_topics)
+    )

@@ -5,3 +5,6 @@ __pycache__/
 .env
 .pytest_cache/
 .ruff_cache/
+
+# Worker LLM response cache (dedup)
+worker/data/
