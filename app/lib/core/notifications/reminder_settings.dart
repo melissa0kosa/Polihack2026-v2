@@ -73,18 +73,18 @@ class ReminderSettingsStore {
   /// The saved settings, or the defaults.
   Future<ReminderSettings> load() async {
     if (_current != null) return _current!;
+    var loaded = const ReminderSettings();
     try {
       final file = await _file;
       if (await file.exists()) {
         final json = jsonDecode(await file.readAsString());
-        if (json is Map) {
-          return _current = ReminderSettings.fromJson(json.cast());
-        }
+        if (json is Map) loaded = ReminderSettings.fromJson(json.cast());
       }
     } catch (e) {
       debugPrint('Reminders: settings unreadable, using defaults: $e');
     }
-    return _current = const ReminderSettings();
+    // A save made while the file was being read is newer: keep it (#161).
+    return _current ??= loaded;
   }
 
   Future<void> save(ReminderSettings settings) async {

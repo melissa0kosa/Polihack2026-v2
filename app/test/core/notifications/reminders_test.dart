@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -91,6 +92,27 @@ void main() {
       final again = ReminderSettingsStore(directory: () async => dir);
       addTearDown(again.dispose);
       expect(await again.load(), const ReminderSettings(enabled: false));
+    });
+
+    test('a save during the first load wins over the file (#161)', () async {
+      File('${dir.path}/reminders.json')
+          .writeAsStringSync('{"enabled": true, "hour": 18, "minute": 0}');
+      // The save is held up until the load has read the old file.
+      final saveMayWrite = Completer<void>();
+      var calls = 0;
+      final racing = ReminderSettingsStore(
+        directory: () async {
+          if (++calls == 2) await saveMayWrite.future;
+          return dir;
+        },
+      );
+      addTearDown(racing.dispose);
+      final loading = racing.load();
+      final saving = racing.save(const ReminderSettings(enabled: false));
+      await loading;
+      saveMayWrite.complete();
+      await saving;
+      expect(await racing.load(), const ReminderSettings(enabled: false));
     });
 
     test('watch emits the current settings, then every save', () async {
