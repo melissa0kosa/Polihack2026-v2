@@ -172,7 +172,7 @@ class _FlipCard extends StatelessWidget {
             transform: Matrix4.identity()..rotateY(showBack ? math.pi : 0),
             child: _Face(
               pattern: showBack ? _next(pattern) : pattern,
-              label: showBack ? 'ANSWER' : 'QUESTION',
+              label: showBack ? 'Answer' : 'Question',
               text: showBack ? card.back : card.front,
               big: !showBack,
             ),

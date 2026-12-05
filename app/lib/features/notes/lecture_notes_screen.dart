@@ -56,9 +56,7 @@ class LectureNotesScreen extends ConsumerWidget {
         const MessageView(
           icon: Icons.sync,
           title: 'Notes are not here yet',
-          message:
-              'The lecture is processed, but its notes have not reached '
-              'this device yet.',
+          message: 'They’re ready but haven’t synced to this device yet.',
         ),
       (AsyncData(value: final l?), AsyncData(value: final n?)) => NoteView(
         note: n,

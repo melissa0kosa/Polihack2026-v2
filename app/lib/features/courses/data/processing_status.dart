@@ -82,11 +82,11 @@ String resumeIn(DateTime until, DateTime now) {
 /// The banner text.
 String pauseMessage(QueuePause pause, DateTime now) => switch (pause.reason) {
   QuotaError.daily =>
-    'Daily AI limit reached. New lectures will be processed from '
+    'Daily AI limit reached. New lectures continue at '
         '${resumeTime(pause.until, now)} (${resumeIn(pause.until, now)}). '
-        'Your ready lectures still work.',
+        'Finished lectures still work.',
   QuotaError.shortTerm =>
-    'AI is busy, processing resumes in a few minutes. Your ready lectures '
+    'AI is busy. New lectures continue in a few minutes. Finished lectures '
         'still work.',
 };
 

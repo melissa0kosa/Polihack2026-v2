@@ -93,8 +93,8 @@ void main() {
       final p = daily(DateTime(2026, 12, 7, 13));
       expect(
         pauseMessage(p, now),
-        'Daily AI limit reached. New lectures will be processed from 13:00 '
-        '(in 3 h). Your ready lectures still work.',
+        'Daily AI limit reached. New lectures continue at 13:00 '
+        '(in 3 h). Finished lectures still work.',
       );
       expect(pauseBadge(p, now), 'Waiting: AI limit, resumes 13:00');
       final busy = QueuePause(
@@ -180,8 +180,8 @@ void main() {
     }
 
     const banner =
-        'Daily AI limit reached. New lectures will be processed from 13:00 '
-        '(in 3 h). Your ready lectures still work.';
+        'Daily AI limit reached. New lectures continue at 13:00 '
+        '(in 3 h). Finished lectures still work.';
 
     testWidgets('no pause, no banner', (tester) async {
       await pumpAt(tester, '/courses/c');

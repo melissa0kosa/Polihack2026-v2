@@ -261,8 +261,9 @@ abstract final class AppTheme {
           : null,
     );
     final text = _textTheme(base.textTheme, p, prefs);
-    final radius = BorderRadius.circular(16);
-    final pill = const StadiumBorder();
+    // Small, consistent corners instead of pills and bubbles everywhere.
+    final radius = BorderRadius.circular(10);
+    final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
 
     return base.copyWith(
       extensions: [p],
@@ -298,14 +299,14 @@ abstract final class AppTheme {
         secondaryLabelStyle: text.labelLarge?.copyWith(color: p.onAccent),
         side: BorderSide(color: p.border),
         shape: pill,
+        showCheckmark: false,
         checkmarkColor: p.onAccent,
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: p.surface,
         indicatorColor: p.accentSoft,
         indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(color: p.border),
+          borderRadius: BorderRadius.circular(8),
         ),
         selectedIconTheme: IconThemeData(color: p.accent),
         unselectedIconTheme: IconThemeData(color: p.muted),
@@ -337,7 +338,12 @@ abstract final class AppTheme {
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: p.subtle, shape: pill),
+        // Accent and semi-bold, so a text button never reads as plain text.
+        style: TextButton.styleFrom(
+          foregroundColor: p.accent,
+          textStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          shape: pill,
+        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
@@ -379,15 +385,15 @@ abstract final class AppTheme {
         filled: true,
         fillColor: p.raised,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: p.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: p.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: p.accent, width: 1.5),
         ),
       ),
@@ -396,7 +402,7 @@ abstract final class AppTheme {
         backgroundColor: p.ink,
         contentTextStyle: text.bodyMedium?.copyWith(color: p.background),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -430,11 +436,17 @@ abstract final class AppTheme {
       height: prefs.lineSpacing.height,
       letterSpacing: spacing(s, null),
     );
+    // Headings in a serif (Source Serif 4) give the app its own voice; body
+    // text keeps the reading font. OpenDyslexic readers keep it everywhere.
+    final serif = prefs.font != ReadingFont.openDyslexic;
     TextStyle? head(TextStyle? s, Color color) => s?.copyWith(
       color: color,
+      fontFamily: serif ? 'Source Serif 4' : null,
+      fontFamilyFallback: serif ? _fallback : null,
       fontWeight: FontWeight.w600,
+      fontVariations: serif ? const [FontVariation('wght', 600)] : null,
       height: prefs.lineSpacing == LineSpacing.relaxed ? 1.35 : null,
-      letterSpacing: spacing(s, -0.2),
+      letterSpacing: spacing(s, serif ? -0.3 : -0.2),
     );
     TextStyle? label(TextStyle? s, Color color, double normal) =>
         s?.copyWith(color: color, letterSpacing: spacing(s, normal));
@@ -458,7 +470,7 @@ abstract final class AppTheme {
       bodySmall: read(t.bodySmall, p.muted),
       labelLarge: label(t.labelLarge, p.subtle, 0.1),
       labelMedium: label(t.labelMedium, p.muted, 0.2),
-      labelSmall: label(t.labelSmall, p.muted, 0.4),
+      labelSmall: label(t.labelSmall, p.muted, 0.2),
     );
   }
 }

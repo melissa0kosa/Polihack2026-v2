@@ -13,6 +13,7 @@ import 'data/review_session.dart';
 import 'widgets/flashcard_view.dart';
 import 'widgets/rating_buttons.dart';
 import 'widgets/review_summary_view.dart';
+import '../shell/info_tag.dart';
 
 /// Number row and numpad keys for each rating.
 const _ratingKeys = [
@@ -216,11 +217,7 @@ class _FlashcardReviewScreenState extends ConsumerState<FlashcardReviewScreen> {
                 if (card.isNew)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: Chip(
-                      label: const Text('New'),
-                      visualDensity: VisualDensity.compact,
-                      backgroundColor: theme.colorScheme.tertiaryContainer,
-                    ),
+                    child: const InfoTag('New'),
                   ),
                 Text(
                   '${session.remaining} left',

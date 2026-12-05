@@ -205,9 +205,8 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
   Widget _setUp() => _card(
     title: 'Plan ${widget.course.name}',
     intro:
-        'Pick your goal and how much time you have. The plan spreads '
-        'learning, review and practice over your days, and adjusts as you '
-        'go.',
+        'Pick a goal and your study time. We spread the work over your days '
+        'and adjust as you go.',
     child: PlanForm(courseId: _courseId, onSaved: _reload),
   );
 
@@ -272,33 +271,28 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
           _Banner(
             icon: Icons.event_busy,
             text: examPassed
-                ? 'This exam date has passed. Edit the plan to set the next '
-                      'exam.'
-                : 'The date you set has passed. Edit the plan to set a new '
-                      'one, or remove it.',
+                ? 'This exam has passed. Edit the plan to set the next one.'
+                : 'The date you set has passed. Edit the plan to change it.',
           )
         else if (!plan.fits)
           _Banner(
             icon: Icons.warning_amber,
             text: switch (plan.goal) {
               PlanGoal.exam =>
-                'This does not fit in the time you have: you would need '
-                    'about ${formatHours(plan.requiredHoursPerDay)} a day. '
-                    'Add study time, or focus on the weakest lectures first.',
+                'Not enough time. You’d need about '
+                    '${formatHours(plan.requiredHoursPerDay)} a day. Add study '
+                    'time, or focus on your weakest lectures.',
               PlanGoal.keepUp =>
-                "This week's new lectures do not fit in your study time: "
-                    'you would need about '
-                    '${formatHours(plan.requiredHoursPerDay)} a day. Add '
-                    'study time.',
+                'This week’s lectures don’t fit. You’d need about '
+                    '${formatHours(plan.requiredHoursPerDay)} a day.',
               _ when deadline != null =>
-                'This does not fit by '
-                    '${formatDate(deadline, thisYear: today.year)}: you '
-                    'would need about ${formatHours(plan.requiredHoursPerDay)} '
-                    'a day. Add study time, or pick a later date.',
+                'Not enough time before '
+                    '${formatDate(deadline, thisYear: today.year)}. You’d need '
+                    'about ${formatHours(plan.requiredHoursPerDay)} a day. Add '
+                    'study time, or pick a later date.',
               _ =>
-                'This does not fit in your study time: you would need about '
-                    '${formatHours(plan.requiredHoursPerDay)} a day. Add '
-                    'study time.',
+                'Not enough time. You’d need about '
+                    '${formatHours(plan.requiredHoursPerDay)} a day.',
             },
           ),
         const SizedBox(height: 16),

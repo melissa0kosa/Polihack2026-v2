@@ -23,22 +23,45 @@ class CoursesScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Courses'),
         actions: [
+          // A label, not a chip: it isn't something to click.
           if (isDemo)
-            const Padding(
-              padding: EdgeInsets.only(right: 16),
-              child: Chip(label: Text('Demo data')),
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.info_outline,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Demo data',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ],
+              ),
+            ),
+          // In the header, where the page's main action belongs on desktop
+          // (not a floating button over the list).
+          if (courses case AsyncData(value: final list) when list.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: MediaQuery.sizeOf(context).width < 600
+                  ? IconButton.filled(
+                      onPressed: () => context.go('/courses/start'),
+                      tooltip: 'Start learning a subject',
+                      icon: const Icon(Icons.add),
+                    )
+                  : FilledButton.icon(
+                      onPressed: () => context.go('/courses/start'),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Start learning a subject'),
+                    ),
             ),
         ],
       ),
-      floatingActionButton: switch (courses) {
-        AsyncData(value: final list) when list.isNotEmpty =>
-          FloatingActionButton.extended(
-            onPressed: () => context.go('/courses/start'),
-            icon: const Icon(Icons.add),
-            label: const Text('Start learning a subject'),
-          ),
-        _ => null,
-      },
       body: Column(
         children: [
           const MaxWidth(child: SyncSourcesBar()),
@@ -58,8 +81,8 @@ class CoursesScreen extends ConsumerWidget {
         icon: Icons.school_outlined,
         title: 'No courses yet',
         message:
-            'Tell us what you want to learn: we find the course in Moodle '
-            'or your Teams folders and set everything up.',
+            'Search for a subject. We find it in Moodle or your folders and '
+            'set it up.',
         actionLabel: 'Start learning a subject',
         onAction: () => context.go('/courses/start'),
       ),
@@ -99,32 +122,79 @@ class _CourseCard extends ConsumerWidget {
     final color = courseColor(course.color, theme.colorScheme.primary);
     final lectures = ref.watch(lecturesProvider(course.id)).value;
 
+    final code = course.code;
+    // The course colour as a quiet spine, toned towards the palette so stock
+    // colours don't clash with it.
+    final spine = Color.lerp(color, theme.colorScheme.primary, 0.35)!;
+
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          child: Text(course.name.isEmpty ? '?' : course.name[0].toUpperCase()),
-        ),
-        title: Text(course.name),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              [
-                if (course.code != null && course.code!.isNotEmpty)
-                  course.code!,
-                if (lectures != null) lectureSummary(lectures),
-              ].join(' · '),
-            ),
-            const SizedBox(height: 4),
-            _SourceLabel(course: course),
-          ],
-        ),
-        trailing: const Icon(Icons.chevron_right),
+      child: InkWell(
         onTap: () => context.go('/courses/${Uri.encodeComponent(course.id)}'),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 4, color: spine),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 12, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              course.name,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (code != null && code.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            Text(
+                              code,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 16,
+                        runSpacing: 2,
+                        children: [
+                          if (lectures != null)
+                            Text(
+                              lectureSummary(lectures),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          _SourceLabel(course: course),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Icon(
+                  Icons.chevron_right,
+                  color: theme.colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -166,6 +236,7 @@ class _SourceLabel extends StatelessWidget {
       CourseSource.manual => (Icons.edit_outlined, 'Added by hand'),
     };
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
         const SizedBox(width: 4),

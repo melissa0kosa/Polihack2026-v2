@@ -24,8 +24,8 @@ class ScheduleBuilder extends ConsumerWidget {
 
     return SectionCard(
       icon: Icons.timer_outlined,
-      title: 'Time-left schedule',
-      subtitle: 'How long can you study right now?',
+      title: 'Session length',
+      subtitle: 'How long can you study now?',
       children: [
         Wrap(
           spacing: 8,
@@ -111,7 +111,7 @@ class _BlockRow extends StatelessWidget {
           : const Duration(milliseconds: 200),
       decoration: BoxDecoration(
         color: block.done ? p.accentSoft : p.background,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: p.border),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),

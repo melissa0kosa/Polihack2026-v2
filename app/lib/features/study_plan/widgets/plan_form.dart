@@ -265,7 +265,7 @@ class _PlanFormState extends ConsumerState<PlanForm> {
                       dimension: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.auto_awesome),
+                  : const Icon(Icons.check),
               label: Text(
                 widget.initial == null ? 'Create plan' : 'Update plan',
               ),

@@ -76,8 +76,8 @@ class SettingsScreen extends ConsumerWidget {
             _Group(
               title: 'Reading',
               subtitle:
-                  'Spacing helps most readers more than a special font. '
-                  'Try a setting and check the preview.',
+                  'Spacing often helps more than a special font. Check the '
+                  'preview.',
               children: [
                 const _Preview(),
                 const SizedBox(height: 16),
@@ -95,14 +95,14 @@ class SettingsScreen extends ConsumerWidget {
                       _FontOption(
                         font: ReadingFont.atkinson,
                         description:
-                            'Recommended. Letters that are easy to tell '
-                            'apart (I l 1, O 0, b d).',
+                            'Recommended. Easy to tell letters apart '
+                            '(I l 1, O 0, b d).',
                       ),
                       _FontOption(
                         font: ReadingFont.openDyslexic,
                         description:
-                            'Weighted letter bottoms. Some readers with '
-                            'dyslexia find it more comfortable.',
+                            'Heavier letter bottoms. Some readers with '
+                            'dyslexia find it easier.',
                       ),
                     ],
                   ),
@@ -307,7 +307,7 @@ class _Preview extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('PREVIEW', style: theme.textTheme.labelSmall),
+          Text('Preview', style: theme.textTheme.labelMedium),
           const SizedBox(height: 8),
           Text('Binary heaps', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),

@@ -38,11 +38,11 @@ class PatternedSurface extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: color ?? p.raised,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: p.border),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(10),
         child: CustomPaint(
           painter: _PatternPainter(
             pattern,
