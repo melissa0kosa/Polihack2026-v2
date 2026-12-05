@@ -11,9 +11,11 @@ import '../db/database.dart';
 import '../db/drift_lecture_sink.dart';
 import '../models/note.dart';
 import '../models/quiz.dart';
+import '../storage/lecture_file_uploader.dart';
 import '../worker_client/lecture_processor.dart';
 import '../worker_client/worker_models.dart';
 import '../worker_client/worker_providers.dart';
+import 'lecture_files.dart';
 import 'processing_selection.dart';
 
 /// Worker error codes that mean "try again later", not "this file failed".
@@ -107,6 +109,11 @@ class QueuePause {
 ///   `failed` through the sink.
 /// - A job the worker no longer knows (`not_found`, e.g. the worker restarted) sends the lecture
 ///   back to `pending`, so it is uploaded again.
+/// - Which file (contracts §2.2): any live source file of the lecture with a copy on this
+///   device, the lecture's own `source_file_id` first. When there is none but one is in the
+///   cloud (`storage_path`), [cloudCopy] downloads it first (#188). Only lectures unchanged
+///   for [cloudGrace] take that path, so the device that just found the file uploads it
+///   from its own copy instead of two devices racing for the same lecture.
 class LectureUploadQueue {
   LectureUploadQueue({
     required AppDatabase db,
@@ -114,6 +121,8 @@ class LectureUploadQueue {
     required ProcessedLectureSink sink,
     required FutureOr<bool> Function() canUpload,
     this.selection,
+    Future<String> Function(String lectureId)? cloudCopy,
+    this.cloudGrace = const Duration(minutes: 10),
     this.concurrency = 2,
     this.retryInterval = const Duration(minutes: 1),
     this.shortQuotaPause = const Duration(minutes: 10),
@@ -123,6 +132,7 @@ class LectureUploadQueue {
   }) : _db = db, // ignore: prefer_initializing_formals
        _sink = sink, // ignore: prefer_initializing_formals
        _canUpload = canUpload, // ignore: prefer_initializing_formals
+       _cloudCopy = cloudCopy, // ignore: prefer_initializing_formals
        _clock = clock ?? DateTime.now,
        _dailyQuotaReset = dailyQuotaReset ?? nextGeminiQuotaReset,
        // ignore: prefer_initializing_formals
@@ -133,6 +143,12 @@ class LectureUploadQueue {
   final AppDatabase _db;
   final ProcessedLectureSink _sink;
   final FutureOr<bool> Function() _canUpload;
+
+  /// A local path to the lecture's cloud copy, downloaded if needed; throws when it can't.
+  final Future<String> Function(String lectureId)? _cloudCopy;
+
+  /// How long a pending lecture must be unchanged before it is processed from a cloud copy.
+  final Duration cloudGrace;
   final DateTime Function() _clock;
   final DateTime Function(DateTime now) _dailyQuotaReset;
   final Future<Directory> Function()? _pauseDirectory;
@@ -276,7 +292,9 @@ class LectureUploadQueue {
         if (free <= 0) return;
         for (final next in await _nextPending(free)) {
           _active.add(next.lecture.id);
-          unawaited(_upload(next.lecture, next.file));
+          unawaited(
+            _upload(next.lecture, next.file, fromCloud: next.fromCloud),
+          );
         }
       } while (_pumpAgain && !_disposed);
     } catch (e) {
@@ -369,15 +387,48 @@ class LectureUploadQueue {
     return dates;
   }
 
-  Future<List<({LectureRow lecture, SourceFileRow file})>> _nextPending(
-    int limit,
+  /// Live source files of [lectureIds], by lecture.
+  Future<Map<String, List<SourceFileRow>>> _filesOf(
+    Iterable<String> lectureIds,
   ) async {
+    final files = await (_db.select(
+      _db.sourceFiles,
+    )..where((f) => f.lectureId.isIn(lectureIds) & f.deletedAt.isNull())).get();
+    final byLecture = <String, List<SourceFileRow>>{};
+    for (final f in files) {
+      (byLecture[f.lectureId!] ??= []).add(f);
+    }
+    return byLecture;
+  }
+
+  /// The file to upload [lecture] from: a local copy (its own source file first), else one in
+  /// the cloud when [_cloudCopy] is set and the lecture has been quiet for [cloudGrace].
+  ({SourceFileRow file, bool fromCloud})? _fileFor(
+    LectureRow lecture,
+    List<SourceFileRow> files,
+  ) {
+    final ordered = [
+      ...files.where((f) => f.id == lecture.sourceFileId),
+      ...files.where((f) => f.id != lecture.sourceFileId),
+    ];
+    for (final f in ordered) {
+      final path = f.localPath;
+      if (path != null && File(path).existsSync()) {
+        return (file: f, fromCloud: false);
+      }
+    }
+    if (_cloudCopy == null) return null;
+    if (_clock().toUtc().difference(lecture.updatedAt.toUtc()) < cloudGrace) {
+      return null;
+    }
+    final stored = ordered.where((f) => f.storagePath != null).firstOrNull;
+    return stored == null ? null : (file: stored, fromCloud: true);
+  }
+
+  Future<List<({LectureRow lecture, SourceFileRow file, bool fromCloud})>>
+  _nextPending(int limit) async {
     final query =
         _db.select(_db.lectures).join([
-            innerJoin(
-              _db.sourceFiles,
-              _db.sourceFiles.id.equalsExp(_db.lectures.sourceFileId),
-            ),
             leftOuterJoin(
               _db.courses,
               _db.courses.id.equalsExp(_db.lectures.courseId),
@@ -385,8 +436,7 @@ class LectureUploadQueue {
           ])
           ..where(
             _db.lectures.status.equals('pending') &
-                _db.lectures.deletedAt.isNull() &
-                _db.sourceFiles.localPath.isNotNull(),
+                _db.lectures.deletedAt.isNull(),
           )
           ..orderBy([
             OrderingTerm(expression: _db.lectures.courseId),
@@ -418,10 +468,11 @@ class LectureUploadQueue {
       }
       return rank[x]!.compareTo(rank[y]!);
     });
-    final result = <({LectureRow lecture, SourceFileRow file})>[];
+    final files = await _filesOf(rank.keys);
+    final result =
+        <({LectureRow lecture, SourceFileRow file, bool fromCloud})>[];
     for (final row in rows) {
       final lecture = row.readTable(_db.lectures);
-      final file = row.readTable(_db.sourceFiles);
       final course = row.readTableOrNull(_db.courses);
       // Moodle courses wait until the student chooses them (#90).
       if (chosen != null &&
@@ -432,19 +483,56 @@ class LectureUploadQueue {
       if (_active.contains(lecture.id) || _waiting.contains(lecture.id)) {
         continue;
       }
-      // Files from another device, or deleted since: nothing to upload here.
-      if (!File(file.localPath!).existsSync()) continue;
-      result.add((lecture: lecture, file: file));
+      // Files from another device that are not in the cloud, or deleted since: nothing to
+      // upload here.
+      final source = _fileFor(lecture, files[lecture.id] ?? const []);
+      if (source == null) continue;
+      result.add((
+        lecture: lecture,
+        file: source.file,
+        fromCloud: source.fromCloud,
+      ));
       if (result.length == limit) break;
     }
     return result;
   }
 
-  Future<void> _upload(LectureRow lecture, SourceFileRow file) async {
+  Future<void> _upload(
+    LectureRow lecture,
+    SourceFileRow chosen, {
+    required bool fromCloud,
+  }) async {
     _priority.remove(lecture.id);
+    var file = chosen;
     try {
+      final String path;
+      if (fromCloud) {
+        try {
+          path = await _cloudCopy!(lecture.id);
+          // The download is named after its sha256: use that source file's name, so the
+          // worker gets the right extension when a lecture has several files.
+          final name = fileNameOf(path);
+          final files = await _filesOf([lecture.id]);
+          file =
+              files[lecture.id]
+                  ?.where(
+                    (f) => name == f.sha256 || name.startsWith('${f.sha256}.'),
+                  )
+                  .firstOrNull ??
+              file;
+        } catch (e) {
+          // Offline or signed out: try again at the next retry tick.
+          debugPrint('Queue: no cloud copy of ${lecture.id} yet: $e');
+          _waiting.add(lecture.id);
+          return;
+        }
+      } else {
+        path = file.localPath!;
+      }
+      if (_disposed) return;
+      if (file.id != lecture.sourceFileId) await _useSource(lecture, file);
       await _processor.process(
-        filePath: file.localPath!,
+        filePath: path,
         fileName: file.fileName,
         metadata: UploadMetadata(
           lectureId: lecture.id,
@@ -459,6 +547,19 @@ class LectureUploadQueue {
       kick();
     }
   }
+
+  /// `source_file_id` is the file the lecture was last processed from (contracts §2.2).
+  Future<void> _useSource(LectureRow lecture, SourceFileRow file) =>
+      (_db.update(
+            _db.lectures,
+          )..where((l) => l.id.equals(lecture.id) & l.status.equals('pending')))
+          .write(
+            LecturesCompanion(
+              sourceFileId: Value(file.id),
+              updatedAt: Value(_clock().toUtc()),
+              dirty: const Value(true),
+            ),
+          );
 
   Future<void> _resumeRunning() async {
     try {
@@ -609,6 +710,7 @@ final lectureUploadQueueProvider = Provider<LectureUploadQueue>((ref) {
     sink: ref.watch(processedLectureSinkProvider),
     canUpload: () async => (await token()) != null,
     selection: ref.watch(processingSelectionProvider),
+    cloudCopy: ref.watch(lectureFileUploaderProvider).openLectureFile,
     pauseDirectory: getApplicationSupportDirectory,
   )..start();
   ref.onDispose(queue.dispose);

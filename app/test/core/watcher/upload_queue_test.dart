@@ -99,6 +99,8 @@ void main() {
     String? jobId,
     bool file = true,
     bool localPath = true,
+    String? storagePath,
+    DateTime? updatedAt,
   }) async {
     final path = '${dir.path}${Platform.pathSeparator}$id.pdf';
     if (file) File(path).writeAsStringSync(id);
@@ -115,6 +117,7 @@ void main() {
             sizeBytes: 2,
             sha256: id,
             localPath: Value(localPath ? path : null),
+            storagePath: Value(storagePath),
             fileModifiedAt: DateTime.utc(2026),
           ),
         );
@@ -130,6 +133,9 @@ void main() {
             outputLanguage: 'ro',
             status: Value(status),
             jobId: Value(jobId),
+            updatedAt: updatedAt == null
+                ? const Value.absent()
+                : Value(updatedAt),
           ),
         );
   }
@@ -276,6 +282,183 @@ void main() {
     await lecture('l1');
     await tick(250);
     expect(processor.uploads, isEmpty);
+  });
+
+  group('a lecture with no file here is processed from the cloud (#188)', () {
+    final now = DateTime.utc(2026, 12, 5, 12);
+    final old = now.subtract(const Duration(minutes: 11));
+    final downloads = <String>[];
+    Object? downloadError;
+
+    setUp(() async {
+      await queue.dispose();
+      downloads.clear();
+      downloadError = null;
+      queue = LectureUploadQueue(
+        db: db,
+        processor: (sink) => processor = FakeProcessor(sink),
+        sink: DriftLectureSink(db),
+        canUpload: () => signedIn,
+        cloudCopy: (lectureId) async {
+          downloads.add(lectureId);
+          final error = downloadError;
+          if (error != null) throw error;
+          // Named like openLectureFile names a download: {sha256}{extension}.
+          return '${dir.path}${Platform.pathSeparator}$lectureId.pdf';
+        },
+        retryInterval: const Duration(milliseconds: 150),
+        clock: () => now,
+      );
+    });
+
+    test('the cloud copy is downloaded and uploaded', () async {
+      await lecture(
+        'l1',
+        localPath: false,
+        storagePath: 'u/l1',
+        updatedAt: old,
+      );
+      queue.start();
+      await tick();
+      expect(downloads, ['l1']);
+      expect(processor.uploads.single.lectureId, 'l1');
+      expect(processor.filePaths.single, endsWith('l1.pdf'));
+    });
+
+    test(
+      'a lecture changed in the last 10 minutes waits for its own device',
+      () async {
+        await lecture(
+          'l1',
+          localPath: false,
+          storagePath: 'u/l1',
+          updatedAt: now.subtract(const Duration(minutes: 2)),
+        );
+        queue.start();
+        await tick();
+        expect(downloads, isEmpty);
+        expect(processor.uploads, isEmpty);
+      },
+    );
+
+    test('not in the cloud: skipped, nothing downloaded', () async {
+      await lecture('l1', localPath: false, updatedAt: old);
+      queue.start();
+      await tick();
+      expect(downloads, isEmpty);
+      expect(processor.uploads, isEmpty);
+    });
+
+    test('a failed download leaves it pending and is retried', () async {
+      downloadError = Exception('offline');
+      await lecture(
+        'l1',
+        localPath: false,
+        storagePath: 'u/l1',
+        updatedAt: old,
+      );
+      queue.start();
+      await tick();
+      expect(downloads, ['l1']);
+      expect(processor.uploads, isEmpty);
+      expect((await row('l1')).status, 'pending');
+
+      downloadError = null;
+      await tick(250); // retry tick
+      expect(downloads, ['l1', 'l1']);
+      expect(processor.uploads.single.lectureId, 'l1');
+    });
+
+    test('a local copy of another source file wins over the cloud and becomes the source', () async {
+      await lecture(
+        'l1',
+        localPath: false,
+        storagePath: 'u/l1',
+        updatedAt: old,
+      );
+      final other = '${dir.path}${Platform.pathSeparator}teams.pdf';
+      File(other).writeAsStringSync('x');
+      await db
+          .into(db.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: 'sf-teams',
+              courseId: 'c1',
+              lectureId: const Value('l1'),
+              origin: 'folder',
+              fileName: 'teams.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 1,
+              sha256: 'l1',
+              localPath: Value(other),
+              fileModifiedAt: DateTime.utc(2026),
+            ),
+          );
+      queue.start();
+      await tick();
+      expect(downloads, isEmpty);
+      expect(processor.filePaths.single, other);
+      final updated = await row('l1');
+      expect(updated.sourceFileId, 'sf-teams');
+      expect(updated.dirty, isTrue);
+    });
+
+    test('the upload is named after the file that was downloaded', () async {
+      await lecture(
+        'l1',
+        localPath: false,
+        storagePath: 'u/l1',
+        updatedAt: old,
+      );
+      await db
+          .into(db.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: 'sf-slides',
+              courseId: 'c1',
+              lectureId: const Value('l1'),
+              origin: 'moodle',
+              fileName: 'Curs 1.pptx',
+              mimeType:
+                  'application/vnd.openxmlformats-officedocument.'
+                  'presentationml.presentation',
+              sizeBytes: 1,
+              sha256: 'slides',
+              storagePath: const Value('u/slides'),
+              fileModifiedAt: DateTime.utc(2026),
+            ),
+          );
+      await queue.dispose();
+      queue = LectureUploadQueue(
+        db: db,
+        processor: (sink) => processor = FakeProcessor(sink),
+        sink: DriftLectureSink(db),
+        canUpload: () => signedIn,
+        cloudCopy: (_) async =>
+            '${dir.path}${Platform.pathSeparator}slides.pptx',
+        clock: () => now,
+      );
+      queue.start();
+      await tick();
+      expect(processor.filePaths.single, endsWith('slides.pptx'));
+      final updated = await row('l1');
+      expect(updated.sourceFileId, 'sf-slides');
+    });
+
+    test('a deleted source file is never used', () async {
+      await lecture(
+        'l1',
+        localPath: false,
+        storagePath: 'u/l1',
+        updatedAt: old,
+      );
+      await (db.update(db.sourceFiles)..where((f) => f.id.equals('sf-l1')))
+          .write(SourceFilesCompanion(deletedAt: Value(now)));
+      queue.start();
+      await tick();
+      expect(downloads, isEmpty);
+      expect(processor.uploads, isEmpty);
+    });
   });
 
   group('Moodle courses wait until chosen (#90)', () {
