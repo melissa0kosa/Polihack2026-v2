@@ -6,3 +6,8 @@ class GenerationError(Exception):
     def __init__(self, message: str):
         super().__init__(message)
         self.message = message
+
+
+class QuotaExhausted(GenerationError):
+    """The model's daily quota is used up: retrying within minutes cannot help, but a
+    different (lighter) model may still have quota. Still `generation_failed` to clients."""

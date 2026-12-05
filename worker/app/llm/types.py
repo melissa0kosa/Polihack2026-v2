@@ -23,6 +23,9 @@ class Task(StrEnum):
     CARDS = "cards"
     VERIFY_NOTES = "verify_notes"
     REVIEW_QUESTIONS = "review_questions"
+    CHAT_REWRITE = "chat_rewrite"
+    CHAT_RERANK = "chat_rerank"
+    CHAT_ANSWER = "chat_answer"
 
 
 @dataclass(frozen=True)

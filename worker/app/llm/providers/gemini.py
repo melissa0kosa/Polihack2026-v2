@@ -14,7 +14,7 @@ from google import genai
 from google.genai import errors, types
 
 from app.config import settings
-from app.llm.errors import GenerationError
+from app.llm.errors import GenerationError, QuotaExhausted
 from app.llm.providers.base import SYSTEM_PROMPT
 from app.llm.types import Image, LLMRequest, LLMResult, Text, Tier, Usage
 
@@ -117,6 +117,11 @@ class GeminiProvider:
                     model=model, contents=parts, config=config
                 )
             except errors.ClientError as exc:
+                if exc.code == 429 and is_daily_quota(exc):
+                    raise QuotaExhausted(
+                        f"Gemini free-tier daily quota for {model} is used up; try tomorrow "
+                        "or use another model."
+                    ) from exc
                 if exc.code == 429 and not last:
                     wait = 15 * attempt  # free tier: per-minute quotas
                     log.warning("Gemini rate limited, retrying in %ds", wait)
@@ -157,3 +162,13 @@ def _finish_reason(response) -> str | None:
         return None
     reason = candidates[0].finish_reason
     return getattr(reason, "name", None) or str(reason)
+
+
+def is_daily_quota(exc: errors.APIError) -> bool:
+    """True when a 429 is for a per-day quota (resets in hours), not a per-minute one."""
+    details = exc.details if isinstance(exc.details, dict) else {}
+    for item in details.get("error", {}).get("details", []) or []:
+        for violation in (item or {}).get("violations", []) or []:
+            if "PerDay" in str((violation or {}).get("quotaId", "")):
+                return True
+    return False

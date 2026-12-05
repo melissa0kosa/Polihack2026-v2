@@ -424,3 +424,56 @@ def test_claude_provider_reports_usage_and_cost(tiers):
     assert result.usage.input_tokens == 10 and result.cost_usd == pytest.approx(
         (10 * 2 + 5 * 10) / 1e6
     )
+
+
+def daily_quota_error():
+    return genai_errors.ClientError(
+        429,
+        {
+            "error": {
+                "message": "quota",
+                "details": [
+                    {
+                        "violations": [
+                            {"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"}
+                        ]
+                    },
+                    {"retryDelay": "9643s"},
+                ],
+            }
+        },
+    )
+
+
+def test_gemini_daily_quota_fails_fast_without_retrying():
+    sleeps = []
+    gemini = FakeGemini(daily_quota_error())
+    with pytest.raises(llm.QuotaExhausted, match="daily quota for m "):
+        GeminiProvider(gemini, sleep=sleeps.append).run(request(), "m", Tier.STANDARD)
+    assert sleeps == [] and len(gemini.calls) == 1
+    assert gemini_module.is_daily_quota(daily_quota_error())
+    per_minute = genai_errors.ClientError(
+        429, {"error": {"details": [{"violations": [{"quotaId": "PerMinutePerProject"}]}]}}
+    )
+    assert not gemini_module.is_daily_quota(per_minute)
+
+
+def test_daily_quota_on_one_model_falls_back_to_the_fast_model(monkeypatch):
+    monkeypatch.setattr(settings, "llm_profile", "free")
+    monkeypatch.setattr(settings, "gemini_fast_model", "lite")
+    monkeypatch.setattr(settings, "gemini_standard_model", "flash")
+    monkeypatch.setattr(settings, "gemini_premium_model", "flash")
+    gemini = FakeGemini(daily_quota_error(), gemini_reply('{"value": "ok"}'))
+    llm.set_providers({"gemini": GeminiProvider(gemini, sleep=lambda s: None)})
+
+    result = llm.generate(request())  # a standard-tier task
+    assert result.output.value == "ok" and result.tier == Tier.FAST
+    assert [c["model"] for c in gemini.calls] == ["flash", "lite"]
+
+    # Every model out of quota: fast fails, escalation tries premium (its own quota), then
+    # the error reaches the caller.
+    gemini = FakeGemini(daily_quota_error(), daily_quota_error())
+    llm.set_providers({"gemini": GeminiProvider(gemini, sleep=lambda s: None)})
+    with pytest.raises(GenerationError, match="daily quota"):
+        llm.generate(request(task=Task.VERIFY_NOTES))
+    assert [c["model"] for c in gemini.calls] == ["lite", "flash"]

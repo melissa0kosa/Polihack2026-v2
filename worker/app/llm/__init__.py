@@ -17,15 +17,16 @@ from pathlib import Path
 from app.config import settings
 from app.extract import ExtractionResult
 from app.llm.cache import NullCache, ResponseCache, request_key
-from app.llm.errors import GenerationError
+from app.llm.errors import GenerationError, QuotaExhausted
 from app.llm.pricing import ledger
 from app.llm.providers.base import Provider
-from app.llm.router import Route, next_tier, route, starting_tier
+from app.llm.router import Route, lighter_tier, next_tier, route, starting_tier
 from app.llm.types import Block, Image, LLMRequest, LLMResult, Task, Text, Tier, Usage
 
 __all__ = [
     "Block",
     "GenerationError",
+    "QuotaExhausted",
     "Image",
     "LLMRequest",
     "LLMResult",
@@ -114,7 +115,7 @@ def generate(
     """Route, run, and escalate once to premium on failure or a failed quality gate."""
     current = route(starting_tier(request.task, extraction, premium))
     try:
-        result = run(request, current)
+        result = _run_or_lighter(request, current)
         reason = gate(result.output) if gate else None
     except GenerationError as exc:
         result, reason = None, exc.message
@@ -130,11 +131,24 @@ def generate(
 
     log.info("Escalating %s from %s to %s: %s", request.task, current.model, upper.model, reason)
     try:
-        return run(request, upper)
+        return _run_or_lighter(request, upper, tried={current.model})
     except GenerationError:
         if result is not None:
             return result  # keep the standard-tier output rather than failing
         raise
+
+
+def _run_or_lighter(request: LLMRequest, route_: Route, tried: set[str] | None = None) -> LLMResult:
+    """Run on `route_`; if its model's daily quota is used up, run on the fast model
+    (unless that one was already `tried`)."""
+    try:
+        return run(request, route_)
+    except QuotaExhausted as exc:
+        lower = lighter_tier(route_)
+        if lower is None or lower.model in (tried or set()):
+            raise
+        log.warning("%s: %s Using %s instead.", request.task, exc.message, lower.model)
+        return run(request, lower)
 
 
 def run_batch(
