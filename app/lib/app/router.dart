@@ -5,6 +5,7 @@ import '../features/chat/chat_screen.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/flashcards/flashcard_review_screen.dart';
 import '../features/notes/lecture_notes_screen.dart';
+import '../features/onboarding/start_learning_screen.dart';
 import '../features/quiz/quiz_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/sources/sources_screen.dart';
@@ -34,6 +35,11 @@ GoRouter createRouter({String initialLocation = '/courses'}) {
                 path: '/courses',
                 builder: (context, state) => const CoursesScreen(),
                 routes: [
+                  // Before ':courseId', so "start" is not taken as an id.
+                  GoRoute(
+                    path: 'start',
+                    builder: (context, state) => const StartLearningScreen(),
+                  ),
                   GoRoute(
                     path: ':courseId',
                     builder: (context, state) => CourseDetailScreen(
