@@ -8,9 +8,12 @@ Reads ``demo/sources.json``, runs every lecture through the same pipeline as the
     demo/pack/lectures/<id>/flashcards.json    like GET /v1/lectures/{id}/flashcards
     demo/pack/lectures/<id>/quiz.json          like GET /v1/lectures/{id}/quiz
     demo/pack/lectures/<id>/slides/<n>.png     like GET /v1/lectures/{id}/slides/{n}
+    demo/pack/lectures/<id>/index.json         chat search index (#72), for load_demo_pack.py
 
 IDs are stable (derived from the course key and file name), so re-running the script updates
-the same lectures. Lectures whose source file is unchanged are skipped unless ``--force``.
+the same lectures. Lectures whose source file is unchanged are skipped unless ``--force``; if
+only their chat index is missing, just the index is built (extraction + free embeddings, no
+notes or quiz generation).
 
 Usage (from worker/, with worker/.env set up; the free profile costs nothing):
 
@@ -33,6 +36,8 @@ from uuid import UUID, uuid5
 WORKER_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(WORKER_DIR))
 
+from app.chat.embed import get_embedder  # noqa: E402
+from app.chat.index import build_index  # noqa: E402
 from app.config import CONTRACT_VERSION  # noqa: E402
 from app.extract import ExtractionError, extract_file  # noqa: E402
 from app.extract.models import SourceKind  # noqa: E402
@@ -40,7 +45,7 @@ from app.generate.cards import generate_cards  # noqa: E402
 from app.generate.notes import generate_notes  # noqa: E402
 from app.llm.errors import GenerationError  # noqa: E402
 
-PACK_VERSION = 1
+PACK_VERSION = 2  # 2: chat index per lecture
 # Fixed namespace so demo IDs are the same on every machine.
 DEMO_NAMESPACE = UUID("7c1f3a52-0d4e-4b8a-9f61-2e5d8c3b7a90")
 
@@ -104,6 +109,7 @@ def build_lecture(
         extraction = extract_file(source, mime, work, language=source_language)
         notes = generate_notes(extraction, lecture_id, output_language)
         cards = generate_cards(extraction, notes.note, course_id)
+        index = build_index(extraction, lecture_id, notes.suggested_title or title, get_embedder())
 
         lecture_dir = out_dir / "lectures" / str(lecture_id)
         if lecture_dir.exists():
@@ -158,10 +164,30 @@ def build_lecture(
                 "questions": [q.model_dump(mode="json") for q in cards.questions],
             },
         )
+        write_index(lecture_dir, index)
         slides = work / "slides"
         if slides.is_dir():
             shutil.copytree(slides, lecture_dir / "slides")
     return row
+
+
+def add_index(
+    source: Path, *, lecture_id: UUID, label: str, source_language: str | None, out_dir: Path
+) -> None:
+    """Build only the chat index of a lecture that is already in the pack."""
+    with tempfile.TemporaryDirectory(prefix="demo-pack-") as tmp:
+        extraction = extract_file(
+            source, MIME_TYPES[source.suffix.lower()], Path(tmp), language=source_language
+        )
+    index = build_index(extraction, lecture_id, label, get_embedder())
+    write_index(out_dir / "lectures" / str(lecture_id), index)
+
+
+def write_index(lecture_dir: Path, index) -> None:
+    data = index.model_dump(mode="json")
+    if data.get("vectors"):  # 6 decimals is plenty for cosine ranking; keeps the pack small
+        data["vectors"] = [[round(x, 6) for x in vector] for vector in data["vectors"]]
+    write_json(lecture_dir / "index.json", data)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -210,11 +236,24 @@ def main(argv: list[str] | None = None) -> int:
             hashes[key] = digest
             done = (out_dir / "lectures" / key / "quiz.json").is_file()
             if not args.force and done and previous_hashes.get(key) == digest:
-                print(f"= {source.name}: unchanged, skipped")
                 row = dict(previous_lectures[key], title=lecture["title"])
                 row["order_index"] = lecture.get("order_index", row["order_index"])
                 row["source_language"] = row["source_language"] or lecture.get("source_language")
                 lectures.append(row)
+                if (out_dir / "lectures" / key / "index.json").is_file():
+                    print(f"= {source.name}: unchanged, skipped")
+                    continue
+                print(f"+ {source.name}: adding the chat index ...", flush=True)
+                try:
+                    add_index(
+                        source,
+                        lecture_id=lecture_id,
+                        label=row.get("suggested_title") or row["title"],
+                        source_language=row["source_language"],
+                        out_dir=out_dir,
+                    )
+                except Exception as exc:  # the lecture stays in the pack, just without chat
+                    failures.append(f"{source.name}: chat index: {type(exc).__name__}: {exc}")
                 continue
             print(f"> {source.name}: processing ...", flush=True)
             try:

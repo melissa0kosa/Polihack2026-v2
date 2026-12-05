@@ -1,7 +1,7 @@
 {
-  "pack_version": 1,
-  "contract_version": 1,
-  "generated_at": "2026-12-05T04:09:00.643634Z",
+  "pack_version": 2,
+  "contract_version": 3,
+  "generated_at": "2026-12-05T07:19:28.510106Z",
   "courses": [
     {
       "id": "e5c1434b-b343-56ac-a2d6-eb62eee471d7",
