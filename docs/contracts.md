@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 1**
+**Contract version: 2**
+
+Changes in version 2 (issue #27): server-side sync cursor `server_updated_at` (§1), column ownership on `lectures` and new `suggested_title` (§2.3), nullable `estimated_minutes` (§2.3), who writes generated content (§1, §3.3), re-processing soft-deletes old cards and questions (§3.3), nullable FSRS `stability` / `difficulty` and the `card_states` key (§2.7), worker token verification with the project's public keys (§3.1).
 
 This document is the single source of truth for data passed between the Flutter app (`app/`), the Python worker (`worker/`) and Supabase. Code in any part must match it.
 
@@ -18,15 +20,16 @@ Changing anything here requires an issue labelled `contract`, agreement in that 
 | Calendar dates | `YYYY-MM-DD` in the user's local calendar, e.g. exam dates and study-task dates. |
 | Durations | Seconds as numbers (`start_sec`, `duration_sec`), minutes as integers for study time (`estimated_minutes`). |
 | Languages | BCP-47 codes: `"en"`, `"ro"`, `"ar"`, `"hi"`, … Right-to-left rendering is decided by the app from the code (`ar`, `he`, `fa`, `ur`). |
-| Ownership | Every stored row has `user_id` (Supabase auth user id). Row-level security: users only read and write their own rows. |
-| Sync columns | Every syncable table has `created_at`, `updated_at`, `deleted_at` (nullable; soft delete). Sync rule: **last `updated_at` wins**. Never hard-delete synced rows. |
+| Ownership | Every stored row has `user_id` (Supabase auth user id). Row-level security: users only read their own rows. Users write their own rows in every table **except** `notes`, `flashcards` and `quiz_questions`, which they can only read: those are written by the worker with the Supabase service-role key (§3.3). |
+| Sync columns | Every syncable table has `created_at`, `updated_at`, `deleted_at` (nullable; soft delete) and `server_updated_at`. Conflict rule: **last `updated_at` wins**. Never hard-delete synced rows. |
+| Sync cursor | `server_updated_at` (timestamp) is set by a Supabase trigger on every insert and update. Clients never send it. Pulls use `server_updated_at > last_pulled`, so a row edited offline and pushed later with an older `updated_at` still reaches other devices. |
 | Enums | Lowercase `snake_case` strings, exactly as listed below. Unknown values must be handled gracefully (treat as the safest default, log a warning). |
 
 ---
 
 ## 2. Entities
 
-Fields marked `?` are nullable / optional. Sync columns (`created_at`, `updated_at`, `deleted_at`) and `user_id` exist on every table unless noted and are omitted from the tables below.
+Fields marked `?` are nullable / optional. Sync columns (`created_at`, `updated_at`, `deleted_at`, `server_updated_at`) and `user_id` exist on every table unless noted and are omitted from the tables below.
 
 ### 2.1 Course
 
@@ -66,17 +69,25 @@ A file the app found (watched folder, Moodle, manual upload). One source file pr
 | `id` | uuid | Created by the app before upload |
 | `course_id` | uuid | |
 | `source_file_id` | uuid | |
-| `title` | string | Initially the file name; the worker may suggest a better one (`suggested_title`) |
+| `title` | string | Initially the file name. The app may replace it with `suggested_title` (or a user edit) |
 | `order_index` | int | Position within the course (0-based). Used by the planner to learn lectures in order |
-| `status` | enum | `pending` (found, not uploaded) \| `queued` \| `processing` \| `ready` \| `failed` |
+| `status` | enum | `pending` (found, not uploaded) \| `queued` \| `processing` \| `ready` \| `failed`. The app sets only `pending` and `queued`; the worker sets the rest |
 | `job_id` | uuid? | Current worker job |
 | `error_code` | string? | See §3.6 when `status = failed` |
 | `source_language` | string? | Detected by the worker |
 | `output_language` | string | Language the notes and cards are written in (user setting) |
 | `slide_count` | int? | For PDF/PPTX |
 | `duration_sec` | number? | For audio/video |
-| `estimated_minutes` | int | Study time for a first pass, set by the worker. Formula: `max(15, round(2 * slide_count + 1.5 * duration_sec / 60))`. Planner input |
+| `estimated_minutes` | int? | Study time for a first pass, set by the worker. Formula: `max(15, round(2 * slide_count + 1.5 * duration_sec / 60))`. `null` until processed; the planner uses 45 minutes for unprocessed lectures |
 | `processed_at` | timestamp? | |
+| `suggested_title` | string? | Better title proposed by the worker |
+
+**Column ownership.** A lecture row is written by both sides, so each side writes only its own columns. Sync pushes only the columns the pushing side owns, so a stale offline edit cannot reset `ready` to `queued`.
+
+| Owner | Columns |
+|---|---|
+| App | `title`, `order_index`, `output_language`, `course_id`, `source_file_id`, and `status` only to `pending` / `queued` |
+| Worker | `status` from `processing` on, `job_id`, `error_code`, `source_language`, `slide_count`, `duration_sec`, `estimated_minutes`, `processed_at`, `suggested_title` |
 
 ### 2.4 Citation (embedded object, not a table)
 
@@ -141,11 +152,11 @@ Per user and card. Created by the app when a card is first shown; only the app w
 
 | Field | Type | Notes |
 |---|---|---|
-| `card_id` | uuid | Primary key together with `user_id` |
+| `card_id` | uuid | Primary key together with `user_id`. There is no `id` column |
 | `state` | enum | `new` \| `learning` \| `review` \| `relearning` |
 | `due` | timestamp | |
-| `stability` | number | FSRS |
-| `difficulty` | number | FSRS |
+| `stability` | number? | FSRS. `null` before the first review |
+| `difficulty` | number? | FSRS. `null` before the first review |
 | `scheduled_days` | int | FSRS |
 | `reps` | int | |
 | `lapses` | int | |
@@ -235,7 +246,14 @@ Base path `/v1`. JSON responses use `Content-Type: application/json`.
 
 ### 3.1 Authentication
 
-Every request except `GET /health` sends `Authorization: Bearer <Supabase access token>`. The worker verifies the JWT with the Supabase JWT secret and uses `sub` as `user_id`. Missing/invalid token → `401 unauthorized`.
+Every request except `GET /health` sends `Authorization: Bearer <Supabase access token>`. Missing or invalid token → `401 unauthorized`.
+
+Supabase signs access tokens with an asymmetric key (`ES256` on new projects). The worker verifies them against the project's public keys at `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`:
+
+- Keys are cached; a token with an unknown `kid` refetches the key set once, so key rotation works.
+- Only asymmetric algorithms from the key set are accepted (`ES256`, `RS256`), never `none` or an algorithm picked by the token.
+- Checks `aud = "authenticated"`, `iss = <SUPABASE_URL>/auth/v1` and `exp` (30 s leeway), then uses `sub` as `user_id`.
+- Local development only: if `SUPABASE_JWT_SECRET` is set, `HS256` tokens signed with it are also accepted (the local `supabase start` stack may issue those). It stays empty for the hosted project.
 
 ### 3.2 Supported files
 
@@ -260,12 +278,12 @@ For video the app **should** extract audio locally with ffmpeg (mono, 16 kHz, Op
 | `GET /v1/lectures/{lecture_id}/quiz` | Quiz questions |
 | `GET /v1/lectures/{lecture_id}/slides/{slide}` | Slide image (PNG), for citation previews |
 
-Generated content (notes, flashcards, quiz questions, lecture metadata) is **written by the worker to Supabase** with the user's `user_id`. The GET endpoints read it back so the app can fetch it right after a job finishes without waiting for sync. The app stores it in its local DB.
+Generated content (notes, flashcards, quiz questions, the worker-owned lecture columns from §2.3) is **written by the worker to Supabase with the service-role key**, always with `user_id` = the token's `sub` and only for rows of that lecture. The token is checked once at upload, so a long job does not fail when the user's token expires. The GET endpoints read it back so the app can fetch it right after a job finishes without waiting for sync. The app stores it in its local DB.
 
 #### `GET /health` → `200`
 
 ```json
-{ "status": "ok", "contract_version": 1 }
+{ "status": "ok", "contract_version": 2 }
 ```
 
 #### `POST /v1/lectures` → `202`
@@ -296,7 +314,7 @@ Response:
 }
 ```
 
-Uploading again with the same `lecture_id` replaces the previous results (re-processing).
+Uploading again with the same `lecture_id` re-processes the lecture. The worker **soft-deletes** the old flashcards and quiz questions (sets `deleted_at`) and inserts new ones, so `card_states` and `review_logs` keep valid references; the app hides soft-deleted rows. The note for that lecture and language is replaced.
 
 #### `GET /v1/jobs/{job_id}` → `200`
 
