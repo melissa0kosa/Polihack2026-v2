@@ -7,6 +7,7 @@ import '../courses/widgets/state_views.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
 import 'widgets/section_card.dart';
+import 'widgets/update_banner.dart';
 
 /// Home: one suggested next step, then a menu with one tile per tool. Each
 /// tool opens on its own page.
@@ -71,6 +72,7 @@ class TodayScreen extends ConsumerWidget {
                 const SizedBox(height: 4),
                 Text(_date(), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 20),
+                const UpdateBanner(),
                 _UpNext(session: session),
                 const SizedBox(height: 28),
                 Text('Tools', style: theme.textTheme.labelMedium),
