@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../features/sources/data/moodle_auth.dart';
 import '../db/database.dart';
 import '../watcher/lecture_files.dart';
+import '../watcher/processing_selection.dart';
 import 'moodle_account.dart';
 import 'moodle_client.dart';
 
@@ -53,7 +54,9 @@ class MoodleSyncService {
     this.outputLanguage = 'en',
     DateTime Function()? clock,
     Random? random,
-  }) : _client = client ?? MoodleClient.new,
+    Future<bool> Function(String courseId)? isChosen,
+  }) : _isChosen = isChosen, // ignore: prefer_initializing_formals
+       _client = client ?? MoodleClient.new,
        _downloadDirectory = downloadDirectory ?? defaultDirectory,
        _clock = clock ?? DateTime.now,
        _random = random ?? Random.secure();
@@ -64,6 +67,11 @@ class MoodleSyncService {
   final Future<Directory> Function() _downloadDirectory;
   final DateTime Function() _clock;
   final Random _random;
+
+  /// Whether the student chose a course for processing (#90). In a chosen course, the regular
+  /// sync downloads files that are missing on this device and still waiting to be processed
+  /// (#266); otherwise only the course's Resync does.
+  final Future<bool> Function(String courseId)? _isChosen;
 
   /// Language of new lectures' notes. There is no user setting yet.
   final String outputLanguage;
@@ -123,7 +131,7 @@ class MoodleSyncService {
         await _downloadDirectory(),
         counts,
         fileUrl: fileUrl,
-        fetchMissing: fetchMissing,
+        missing: fetchMissing ? _Missing.all : _Missing.skip,
       );
       return counts.result();
     } on MoodleException catch (e) {
@@ -146,6 +154,7 @@ class MoodleSyncService {
       for (final course in remote) {
         counts.courses++;
         final courseId = await _appCourse(account.siteUrl, course);
+        final chosen = await _isChosen?.call(courseId) ?? false;
         await _syncCourseFiles(
           client,
           account.token,
@@ -153,6 +162,7 @@ class MoodleSyncService {
           course.id,
           root,
           counts,
+          missing: chosen ? _Missing.waiting : _Missing.skip,
         );
       }
       return counts.result();
@@ -174,7 +184,7 @@ class MoodleSyncService {
     Directory root,
     _Counts counts, {
     String? fileUrl,
-    bool fetchMissing = false,
+    _Missing missing = _Missing.skip,
   }) async {
     final files = await client.courseFiles(token, moodleCourseId);
     for (final file in files) {
@@ -190,7 +200,7 @@ class MoodleSyncService {
           file,
           mime,
           Directory('${root.path}${Platform.pathSeparator}$courseId'),
-          fetchMissing: fetchMissing,
+          missing: missing,
         );
       } on MoodleException catch (e) {
         // A bad token or no connection stops the sync; one broken file does not.
@@ -206,6 +216,30 @@ class MoodleSyncService {
       }
       if (outcome == _Outcome.created) counts.newLectures++;
       if (outcome == _Outcome.updated) counts.updated++;
+    }
+  }
+
+  /// Whether a known file that is not on this device is downloaded again.
+  Future<bool> _fetch(SourceFileRow known, _Missing missing) async {
+    switch (missing) {
+      case _Missing.skip:
+        return false;
+      case _Missing.all:
+        return true;
+      case _Missing.waiting:
+        // A cloud copy is enough to process it (#188); a processed lecture needs no file.
+        if (known.storagePath != null) return false;
+        final waiting =
+            await (_db.select(_db.lectures)
+                  ..where(
+                    (l) =>
+                        l.sourceFileId.equals(known.id) &
+                        l.status.equals('pending') &
+                        l.deletedAt.isNull(),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+        return waiting != null;
     }
   }
 
@@ -250,7 +284,7 @@ class MoodleSyncService {
     MoodleFile file,
     String mime,
     Directory folder, {
-    bool fetchMissing = false,
+    _Missing missing = _Missing.skip,
   }) async {
     final known =
         await (_db.select(_db.sourceFiles)
@@ -264,8 +298,8 @@ class MoodleSyncService {
             .getSingleOrNull();
     if (known != null && _sameTime(known.fileModifiedAt, file.modified)) {
       final local = known.localPath;
-      final missing = local == null || !File(local).existsSync();
-      if (!(fetchMissing && missing)) {
+      final notHere = local == null || !File(local).existsSync();
+      if (!notHere || !await _fetch(known, missing)) {
         return _Outcome.unchanged; // no request at all
       }
     }
@@ -399,6 +433,18 @@ class MoodleSyncService {
   }
 }
 
+/// Which known files that are missing on this device a sync downloads again.
+enum _Missing {
+  /// None: Moodle reports no change, so nothing is requested.
+  skip,
+
+  /// Those with no cloud copy whose lecture still waits to be processed.
+  waiting,
+
+  /// All of them (a Resync).
+  all,
+}
+
 enum _Outcome { created, updated, unchanged }
 
 class _Counts {
@@ -464,8 +510,13 @@ class MoodleSyncController {
 /// Moodle sync, started when first read. Read it at app start.
 final moodleSyncControllerProvider = Provider<MoodleSyncController>((ref) {
   final accounts = ref.watch(moodleAccountServiceProvider);
+  final selection = ref.watch(processingSelectionProvider);
   final controller = MoodleSyncController(
-    MoodleSyncService(ref.watch(appDatabaseProvider), accounts),
+    MoodleSyncService(
+      ref.watch(appDatabaseProvider),
+      accounts,
+      isChosen: selection.isChosen,
+    ),
     accounts,
   )..start();
   ref.onDispose(controller.dispose);
