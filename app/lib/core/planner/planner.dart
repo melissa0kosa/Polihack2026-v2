@@ -194,6 +194,7 @@ class PlannerInput {
     required this.hoursPerDay,
     required this.lectures,
     this.dueCardCount = 0,
+    this.minutesUsedToday = 0,
   });
 
   /// Usually today.
@@ -204,6 +205,10 @@ class PlannerInput {
 
   /// FSRS cards due today.
   final int dueCardCount;
+
+  /// Study time already spent on [startDate] (finished tasks), so a re-plan during the day
+  /// does not plan the full day again.
+  final int minutesUsedToday;
 }
 
 /// Contract enum `StudyTask.phase`.
@@ -297,6 +302,7 @@ GeneratedPlan generatePlan(PlannerInput input) {
     for (final d in dates)
       (input.hoursPerDay.forWeekday(d.weekday).clamp(0, 16) * 60).floor(),
   ];
+  free[0] = max(0, free[0] - max(0, input.minutesUsedToday));
   final finalDays = days >= 2 ? max(1, (days * 0.1).round()) : 0;
   final reviewDays = days >= 3 ? (days * 0.3).round() : 0;
   final learnDays = days - finalDays - reviewDays;

@@ -194,6 +194,19 @@ void main() {
       expect(after.fits, isTrue);
     });
 
+    test('time already spent today is not planned again today', () {
+      final p = generatePlan(
+        PlannerInput(
+          startDate: monday,
+          examDate: monday.addDays(10),
+          hoursPerDay: const WeeklyHours.everyDay(2),
+          lectures: lectures(3),
+          minutesUsedToday: 90,
+        ),
+      );
+      expect(minutesOn(p, monday), 30);
+    });
+
     test('minutes already studied are not planned again', () {
       final p = plan(
         lectureList: const [
