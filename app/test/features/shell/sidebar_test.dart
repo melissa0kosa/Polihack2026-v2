@@ -119,6 +119,33 @@ void main() {
     );
   });
 
+  testWidgets('with a name: name, email and its initial (#299)', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      size: large,
+      user: const AccountUser(email: 'ana.pop@student.ro', name: 'Maria Pop'),
+    );
+    expect(find.text('M'), findsOneWidget);
+    expect(find.text('Maria Pop'), findsOneWidget);
+    expect(find.text('ana.pop@student.ro'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel('Profile, Maria Pop, ana.pop@student.ro'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a blank name counts as none', (tester) async {
+    await pumpApp(
+      tester,
+      size: large,
+      user: const AccountUser(email: 'ana.pop@student.ro', name: '  '),
+    );
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('A'), findsOneWidget);
+  });
+
   testWidgets('narrow rail: avatar with a tooltip, opens Settings', (
     tester,
   ) async {

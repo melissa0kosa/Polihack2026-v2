@@ -6,8 +6,8 @@ import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
 
 /// "Profile" at the bottom of the sidebar: who is signed in, and a way to
-/// the account settings. Shows the account's initial and email when signed
-/// in; a person icon and "Not signed in" otherwise.
+/// the account settings. Shows the name (or "Profile"), the email and an
+/// initial when signed in; a person icon and "Not signed in" otherwise.
 class ProfileButton extends ConsumerWidget {
   const ProfileButton({super.key, required this.extended});
 
@@ -20,11 +20,19 @@ class ProfileButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final email = ref.watch(accountUserProvider).value?.email;
+    final user = ref.watch(accountUserProvider).value;
+    final name = switch (user?.name?.trim()) {
+      final n? when n.isNotEmpty => n,
+      _ => null,
+    };
+    final email = user?.email;
+    // The name when one was given (#299), with the email below it.
+    final title = name ?? 'Profile';
     final detail = email ?? 'Not signed in';
-    final initial = email == null || email.isEmpty
+    final initialFrom = name ?? email;
+    final initial = initialFrom == null || initialFrom.isEmpty
         ? null
-        : email.characters.first.toUpperCase();
+        : initialFrom.characters.first.toUpperCase();
     final palette = AppPalette.of(context);
     final avatar = Container(
       width: 32,
@@ -51,7 +59,7 @@ class ProfileButton extends ConsumerWidget {
       return Padding(
         padding: const EdgeInsets.only(bottom: 16),
         child: IconButton(
-          tooltip: 'Profile · $detail',
+          tooltip: name == null ? 'Profile · $detail' : '$name · $detail',
           onPressed: open,
           icon: avatar,
         ),
@@ -63,7 +71,7 @@ class ProfileButton extends ConsumerWidget {
         width: 232,
         child: Semantics(
           button: true,
-          label: 'Profile, $detail',
+          label: name == null ? 'Profile, $detail' : 'Profile, $name, $detail',
           excludeSemantics: true,
           child: Material(
             type: MaterialType.transparency,
@@ -81,7 +89,12 @@ class ProfileButton extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('Profile', style: theme.textTheme.titleSmall),
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleSmall,
+                          ),
                           Text(
                             detail,
                             maxLines: 1,
