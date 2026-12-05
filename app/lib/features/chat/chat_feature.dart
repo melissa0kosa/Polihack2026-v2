@@ -1,4 +1,3 @@
-/// Chat with lectures is built (screen, route, worker endpoint) but not shown in
-/// the app for now: the demo focuses on the core flow (#134). Build with
-/// `--dart-define=CHAT=true` to show the "Ask" buttons again.
-const bool chatEnabled = bool.fromEnvironment('CHAT');
+/// Chat with lectures is on (#144). Build with `--dart-define=CHAT=false` to
+/// hide the "Ask" buttons, e.g. if the worker's chat is unavailable.
+const bool chatEnabled = bool.fromEnvironment('CHAT', defaultValue: true);

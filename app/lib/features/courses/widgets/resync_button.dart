@@ -8,10 +8,18 @@ import '../data/course_resync.dart';
 /// when [lectureId] is set, now (#143). Hidden when the course has no source
 /// to check, or in demo mode.
 class ResyncButton extends ConsumerStatefulWidget {
-  const ResyncButton({super.key, required this.course, this.lectureId});
+  const ResyncButton({
+    super.key,
+    required this.course,
+    this.lectureId,
+    this.compact = false,
+  });
 
   final Course course;
   final String? lectureId;
+
+  /// Icon only (narrow windows); the label moves to the tooltip.
+  final bool compact;
 
   @override
   ConsumerState<ResyncButton> createState() => _ResyncButtonState();
@@ -52,18 +60,26 @@ class _ResyncButtonState extends ConsumerState<ResyncButton> {
     final what = widget.lectureId == null
         ? 'Look for new files in $from now'
         : "Read this lecture's file again from $from";
+    final icon = _running
+        ? const SizedBox.square(
+            dimension: 16,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          )
+        : const Icon(Icons.sync);
+    if (widget.compact) {
+      return IconButton(
+        tooltip: _running ? 'Checking…' : 'Resync: $what',
+        onPressed: _running ? null : () => _resync(resync),
+        icon: icon,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(right: 4),
       child: Tooltip(
         message: what,
         child: TextButton.icon(
           onPressed: _running ? null : () => _resync(resync),
-          icon: _running
-              ? const SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.sync),
+          icon: icon,
           label: Text(_running ? 'Checking…' : 'Resync'),
         ),
       ),

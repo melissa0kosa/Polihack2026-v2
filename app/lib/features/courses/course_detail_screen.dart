@@ -128,48 +128,56 @@ class CourseDetailScreen extends ConsumerWidget {
       _ => const LoadingView(),
     };
 
+    // Narrow windows: icons with tooltips, so the toolbar fits.
+    final compact = MediaQuery.sizeOf(context).width < 900;
+    Widget action(String label, Widget icon, String path) => compact
+        ? IconButton(
+            tooltip: label,
+            onPressed: () => context.go(path),
+            icon: icon,
+          )
+        : Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: TextButton.icon(
+              onPressed: () => context.go(path),
+              icon: icon,
+              label: Text(label),
+            ),
+          );
+    final coursePath = '/courses/${Uri.encodeComponent(courseId)}';
+    final anyReady = switch (lectures) {
+      AsyncData(value: final list) => list.any(
+        (l) => l.status == LectureStatus.ready,
+      ),
+      _ => false,
+    };
+
     return Scaffold(
       appBar: AppBar(
         title: Text(title),
         actions: [
-          if (course case AsyncData(value: final c?)) ResyncButton(course: c),
+          if (course case AsyncData(value: final c?))
+            ResyncButton(course: c, compact: compact),
           if (ref.watch(dueCardCountProvider(courseId))
               case AsyncData(value: final due) when due > 0)
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: TextButton.icon(
-                onPressed: () => context.go(
-                  '/courses/${Uri.encodeComponent(courseId)}/review',
-                ),
-                icon: Badge.count(count: due, child: const Icon(Icons.style)),
-                label: const Text('Review cards'),
-              ),
+            action(
+              'Review cards',
+              Badge.count(count: due, child: const Icon(Icons.style)),
+              '$coursePath/review',
             ),
-          if (lectures case AsyncData(value: final list)
-              when list.any((l) => l.status == LectureStatus.ready))
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton.icon(
-                onPressed: () => context.go(
-                  '/courses/${Uri.encodeComponent(courseId)}/quiz',
-                ),
-                icon: const Icon(Icons.quiz_outlined),
-                label: const Text('Course quiz'),
-              ),
+          if (anyReady)
+            action(
+              'Course quiz',
+              const Icon(Icons.quiz_outlined),
+              '$coursePath/quiz',
             ),
-          if (lectures case AsyncData(value: final list)
-              when chatEnabled &&
-                  list.any((l) => l.status == LectureStatus.ready))
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton.icon(
-                onPressed: () => context.go(
-                  '/courses/${Uri.encodeComponent(courseId)}/chat',
-                ),
-                icon: const Icon(Icons.forum_outlined),
-                label: const Text('Ask'),
-              ),
+          if (anyReady && chatEnabled)
+            action(
+              'Ask about this course',
+              const Icon(Icons.forum_outlined),
+              '$coursePath/chat',
             ),
+          const SizedBox(width: 4),
         ],
       ),
       body: body,

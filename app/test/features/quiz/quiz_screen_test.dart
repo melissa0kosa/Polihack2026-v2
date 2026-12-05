@@ -328,11 +328,14 @@ void main() {
     expect(find.text('Question 1 of 3'), findsOneWidget);
   });
 
-  // #134: chat is hidden unless the app is built with --dart-define=CHAT=true.
+  // Only in builds with --dart-define=CHAT=false (#134, #144).
   testWidgets('no Ask (chat) button on the course page', (tester) async {
     await pumpAt(tester, '/courses/c');
     expect(find.widgetWithText(TextButton, 'Course quiz'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Ask'), findsNothing);
+    expect(
+      find.widgetWithText(TextButton, 'Ask about this course'),
+      findsNothing,
+    );
   }, skip: chatEnabled);
 
   testWidgets('no Ask (chat) button on a ready lecture', (tester) async {
