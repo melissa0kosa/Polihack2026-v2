@@ -312,6 +312,7 @@ class PlannerInput {
     this.taskOrder = TaskOrder.courseOrder,
     this.mix = StudyMix.balanced,
     this.breakDates = const {},
+    this.dayMinutes = const {},
   }) : assert(pace > 0),
        assert(sessionMinutes == null || sessionMinutes > 0);
 
@@ -352,6 +353,10 @@ class PlannerInput {
   /// Specific days off (contracts §2.15 `break_dates`): nothing is planned on them.
   final Set<CalendarDate> breakDates;
 
+  /// This plan's share of a date's study time, in minutes, when overlapping plans split the
+  /// day (contracts §2.11 "Plans that overlap"). Replaces [hoursPerDay] on those dates.
+  final Map<CalendarDate, int> dayMinutes;
+
   /// The same input with the pace applied to the learning still to do.
   PlannerInput _paced() {
     if (pace == 1.0) return this;
@@ -381,6 +386,7 @@ class PlannerInput {
       taskOrder: taskOrder,
       mix: mix,
       breakDates: breakDates,
+      dayMinutes: dayMinutes,
     );
   }
 }
@@ -435,7 +441,12 @@ class GeneratedPlan {
     required this.requiredHoursPerDay,
     required this.tasks,
     this.breakDateMinutes = const {},
+    this.neededMinutes = 0,
   });
+
+  /// All the work the plan wants to cover (learning, cards, quizzes, mock exams), in minutes,
+  /// whether it fits or not. Used to share days between overlapping plans (§2.11).
+  final int neededMinutes;
 
   /// Break dates in the plan's window that had study hours, with the minutes moved to other
   /// days (for the `break_date` reason code).
@@ -484,6 +495,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
     return GeneratedPlan(
       fits: false,
       requiredHoursPerDay: _roundUpToHalf(totalNeed / 60),
+      neededMinutes: totalNeed,
       tasks: const [],
     );
   }
@@ -583,6 +595,7 @@ GeneratedPlan _examPlan(PlannerInput input, CalendarDate examDate) {
   return GeneratedPlan(
     fits: fits,
     requiredHoursPerDay: _roundUpToHalf(totalNeed / days / 60),
+    neededMinutes: totalNeed,
     tasks: window.sorted(),
     breakDateMinutes: window.breakDateMinutes,
   );
@@ -596,11 +609,12 @@ class _Window {
     : dates = [for (var i = 0; i < days; i++) input.startDate.addDays(i)],
       free = [
         for (var i = 0; i < days; i++)
-          (input.hoursPerDay
-                      .forWeekday(input.startDate.addDays(i).weekday)
-                      .clamp(0, 16) *
-                  60)
-              .floor(),
+          input.dayMinutes[input.startDate.addDays(i)]?.clamp(0, 16 * 60) ??
+              (input.hoursPerDay
+                          .forWeekday(input.startDate.addDays(i).weekday)
+                          .clamp(0, 16) *
+                      60)
+                  .floor(),
       ],
       sessionMinutes = input.sessionMinutes,
       breakMinutes = max(0, input.breakMinutes),
@@ -820,6 +834,7 @@ GeneratedPlan _keepUpPlan(PlannerInput input) {
   return GeneratedPlan(
     fits: learned,
     requiredHoursPerDay: _roundUpToHalf(need / keepUpDays / 60),
+    neededMinutes: need,
     tasks: window.sorted(),
     breakDateMinutes: window.breakDateMinutes,
   );
@@ -838,6 +853,7 @@ GeneratedPlan _catchUpPlan(PlannerInput input) {
     return GeneratedPlan(
       fits: false,
       requiredHoursPerDay: _roundUpToHalf(need / 60),
+      neededMinutes: need,
       tasks: const [],
     );
   }
@@ -854,6 +870,7 @@ GeneratedPlan _catchUpPlan(PlannerInput input) {
   return GeneratedPlan(
     fits: learned,
     requiredHoursPerDay: _roundUpToHalf(need / spread / 60),
+    neededMinutes: need,
     tasks: window.sorted(),
     breakDateMinutes: window.breakDateMinutes,
   );
@@ -874,6 +891,7 @@ GeneratedPlan _revisePlan(PlannerInput input) {
     return GeneratedPlan(
       fits: false,
       requiredHoursPerDay: _roundUpToHalf(need / 60),
+      neededMinutes: need,
       tasks: const [],
     );
   }
@@ -925,6 +943,7 @@ GeneratedPlan _revisePlan(PlannerInput input) {
   return GeneratedPlan(
     fits: quizzed.length == lectures.length && (!wantsMock || hasMock),
     requiredHoursPerDay: _roundUpToHalf(need / days / 60),
+    neededMinutes: need,
     tasks: window.sorted(),
     breakDateMinutes: window.breakDateMinutes,
   );
