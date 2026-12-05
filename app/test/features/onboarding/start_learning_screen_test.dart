@@ -174,34 +174,38 @@ void main() {
 
   Future<void> search(WidgetTester tester, String text) async {
     await tester.enterText(find.byType(TextField), text);
-    await tester.pump();
-    await tapText(tester, 'Find it');
+    await settle(tester); // Past the search delay.
   }
 
-  testWidgets('subject → match → exam goal → processing → plan', (
+  Future<void> tapAdd(WidgetTester tester, {int at = 0}) async {
+    final add = find.widgetWithText(FilledButton, 'Add').at(at);
+    await tester.ensureVisible(add);
+    await tester.tap(add);
+    await settle(tester);
+  }
+
+  testWidgets('type → results appear → add → exam plan → processing', (
     tester,
   ) async {
     await pumpAt(tester, '/courses/start');
     expect(find.text('What do you want to learn?'), findsOneWidget);
-    final findIt = find.widgetWithText(FilledButton, 'Find it');
-    expect(tester.widget<FilledButton>(findIt).onPressed, isNull);
+    expect(find.text('ALREADY ADDED'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'algo');
-    await tester.pump();
-    await tapText(tester, 'Find it');
+    await search(tester, 'algo');
     expect(setup.searches, ['algo']);
-    expect(find.text('Which one is it?'), findsOneWidget);
+    expect(find.text('2 MATCHES FOR “ALGO”'), findsOneWidget);
+    expect(find.text('Best match'), findsOneWidget);
     expect(find.text('Moodle · ALG-101 · 12 lectures'), findsOneWidget);
     expect(find.text('Teams / OneDrive folder, not added yet'), findsOneWidget);
 
-    await tapText(tester, 'Algorithms Lectures');
-    await tapText(tester, 'Start with this');
+    await tapAdd(tester, at: 1);
     expect(setup.started.single.source, MatchSource.syncedFolder);
 
     expect(
-      find.text('Why are you studying Algorithms Lectures?'),
+      find.text('Algorithms Lectures added to your courses'),
       findsOneWidget,
     );
+    expect(find.text('What’s your goal?'), findsOneWidget);
     for (final goal in ['Exam coming up', 'Catch up', 'Keep up', 'Revise']) {
       expect(find.text(goal), findsOneWidget);
     }
@@ -220,11 +224,28 @@ void main() {
     expect(find.text('Exam Mon 21 Dec · in 14 days'), findsOneWidget);
   });
 
-  testWidgets('course chips search for that course', (tester) async {
+  testWidgets('typing fast searches once; clearing shows your courses', (
+    tester,
+  ) async {
     await pumpAt(tester, '/courses/start');
-    await tapText(tester, 'Algorithms');
-    expect(setup.searches, ['Algorithms']);
-    expect(find.text('Which one is it?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'al');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.enterText(find.byType(TextField), 'alg');
+    await tester.pump(const Duration(milliseconds: 100));
+    await search(tester, 'algo');
+    expect(setup.searches, ['algo']);
+
+    await tester.tap(find.byTooltip('Clear'));
+    await settle(tester);
+    expect(find.text('ALREADY ADDED'), findsOneWidget);
+    expect(find.textContaining('MATCHES FOR'), findsNothing);
+  });
+
+  testWidgets('a course you already have opens directly', (tester) async {
+    await pumpAt(tester, '/courses/start');
+    await tapText(tester, 'Open');
+    expect(setup.searches, isEmpty);
+    expect(find.text('heaps.pdf'), findsOneWidget);
   });
 
   testWidgets('nothing found: connect Moodle or choose a folder', (
@@ -234,12 +255,12 @@ void main() {
     picker.result = r'C:\Uni\Algebra';
     await pumpAt(tester, '/courses/start');
     await search(tester, 'algebra');
-    expect(find.text('We couldn’t find “algebra”'), findsOneWidget);
+    expect(find.text('Nothing found for “algebra”'), findsOneWidget);
     expect(find.text('Connect Moodle'), findsOneWidget);
 
     await tapText(tester, 'Choose a folder');
     expect(setup.folders, [r'C:\Uni\Algebra']);
-    expect(find.text('Why are you studying Algebra?'), findsOneWidget);
+    expect(find.text('Algebra added to your courses'), findsOneWidget);
   });
 
   testWidgets('Moodle connected: no Connect button', (tester) async {
@@ -261,23 +282,23 @@ void main() {
     setup.startError = const FolderException(FolderErrorCode.insideWatched);
     await pumpAt(tester, '/courses/start');
     await search(tester, 'algo');
-    await tapText(tester, 'Start with this');
+    await tapAdd(tester);
     expect(
       find.text(const FolderException(FolderErrorCode.insideWatched).message),
       findsOneWidget,
     );
-    expect(find.text('Which one is it?'), findsOneWidget);
+    expect(find.text('2 MATCHES FOR “ALGO”'), findsOneWidget);
   });
 
-  testWidgets('skip the goal; no lectures yet', (tester) async {
+  testWidgets('skip the plan; no lectures yet', (tester) async {
     await courses.dispose();
     courses = InMemoryCoursesRepository(
       courses: const [Course(id: 'c', name: 'Algorithms')],
     );
     await pumpAt(tester, '/courses/start');
     await search(tester, 'algo');
-    await tapText(tester, 'Start with this');
-    await tapText(tester, 'Skip for now');
+    await tapAdd(tester);
+    await tapText(tester, 'Skip, plan later');
     expect(find.text('Looking for lectures…'), findsOneWidget);
   });
 
@@ -289,9 +310,10 @@ void main() {
 
   testWidgets('small window has no overflow', (tester) async {
     await pumpAt(tester, '/courses/start', size: const Size(360, 700));
+    expect(tester.takeException(), isNull);
     await search(tester, 'algo');
     expect(tester.takeException(), isNull);
-    await tapText(tester, 'Start with this');
+    await tapAdd(tester);
     expect(tester.takeException(), isNull);
   });
 }

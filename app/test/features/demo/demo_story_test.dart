@@ -87,14 +87,14 @@ void main() {
     tester,
   ) async {
     await pumpAt(tester, '/courses/start');
+    // Results appear while typing; each has its own Add button.
     await tester.enterText(find.byType(TextField), 'Linear Algebra');
-    await tester.pump();
-    await tapText(tester, 'Find it');
     await drain(tester);
     expect(find.text('Moodle · MATH-120 · 1 lecture'), findsOneWidget);
 
-    await tapText(tester, 'Start with this');
-    expect(find.text('Why are you studying Linear Algebra?'), findsOneWidget);
+    await tapText(tester, 'Add');
+    expect(find.text('Linear Algebra added to your courses'), findsOneWidget);
+    expect(find.text('Exam coming up'), findsOneWidget);
 
     await tapText(tester, 'Choose exam date');
     await tester.tap(find.text('21'));
