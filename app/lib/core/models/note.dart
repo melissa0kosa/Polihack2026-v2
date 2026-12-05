@@ -38,6 +38,17 @@ class Note {
   final String model;
   final DateTime generatedAt;
 
+  /// Contract JSON (§2.5), the inverse of [Note.fromJson].
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'lecture_id': lectureId,
+    'language': language,
+    'content': content.toJson(),
+    'verified': verified,
+    'model': model,
+    'generated_at': generatedAt.toUtc().toIso8601String(),
+  };
+
   /// Right-to-left languages per contracts §1.
   bool get isRtl =>
       const {'ar', 'he', 'fa', 'ur'}.contains(language.split('-').first);
@@ -76,6 +87,14 @@ class NoteContent {
   final List<GlossaryEntry> glossary;
   final List<ExamTopic> examTopics;
 
+  Map<String, Object?> toJson() => {
+    if (summary case final s?) 'summary': s.toJson(),
+    'sections': [for (final x in sections) x.toJson()],
+    'key_concepts': [for (final x in keyConcepts) x.toJson()],
+    'glossary': [for (final x in glossary) x.toJson()],
+    'exam_topics': [for (final x in examTopics) x.toJson()],
+  };
+
   bool get isEmpty =>
       summary == null &&
       sections.isEmpty &&
@@ -98,6 +117,11 @@ class CitedText {
 
   final String text;
   final List<Citation> citations;
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    'citations': [for (final c in citations) c.toJson()],
+  };
 }
 
 class NoteSection {
@@ -116,6 +140,12 @@ class NoteSection {
   final String id;
   final String heading;
   final List<NoteBullet> bullets;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'heading': heading,
+    'bullets': [for (final b in bullets) b.toJson()],
+  };
 }
 
 class NoteBullet {
@@ -137,6 +167,13 @@ class NoteBullet {
   final String text;
   final List<Citation> citations;
   final bool verified;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'text': text,
+    'citations': [for (final c in citations) c.toJson()],
+    'verified': verified,
+  };
 }
 
 class KeyConcept {
@@ -161,6 +198,14 @@ class KeyConcept {
   final String explanation;
   final String? example;
   final List<Citation> citations;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'term': term,
+    'explanation': explanation,
+    'example': example,
+    'citations': [for (final c in citations) c.toJson()],
+  };
 }
 
 class GlossaryEntry {
@@ -184,6 +229,13 @@ class GlossaryEntry {
   /// The term in the source language when the notes are translated.
   final String? originalTerm;
   final List<Citation> citations;
+
+  Map<String, Object?> toJson() => {
+    'term': term,
+    'definition': definition,
+    'original_term': originalTerm,
+    'citations': [for (final c in citations) c.toJson()],
+  };
 }
 
 class ExamTopic {
@@ -205,4 +257,11 @@ class ExamTopic {
   final String topic;
   final String why;
   final List<Citation> citations;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'topic': topic,
+    'why': why,
+    'citations': [for (final c in citations) c.toJson()],
+  };
 }

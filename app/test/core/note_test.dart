@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/models/citation.dart';
 import 'package:study_app/core/models/note.dart';
@@ -90,6 +92,20 @@ void main() {
     expect(c.glossary.single.originalTerm, 'cernere în jos');
     expect(c.examTopics.single.citations.single.slide, 30);
     expect(note.isRtl, isFalse);
+  });
+
+  test('toJson round-trips the contract example', () {
+    final json = Note.fromJson(contractNote).toJson();
+    expect(json['generated_at'], '2026-12-05T14:03:00.000Z');
+    // Through real JSON text, as it is stored and sent.
+    final again = Note.fromJson(
+      jsonDecode(jsonEncode(json)) as Map<String, Object?>,
+    );
+    expect(again.toJson(), json);
+    expect(
+      (json['content']! as Map)['sections'],
+      (contractNote['content']! as Map)['sections'],
+    );
   });
 
   test('missing or malformed content parses as empty', () {
