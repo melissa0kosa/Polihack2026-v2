@@ -88,12 +88,15 @@ class StudyPlanRepository {
   DateTime get _now => _clock().toUtc();
 
   /// The live plan of a course, or null when none was created yet.
+  ///
+  /// Only `exam` plans are shown for now: plans with another goal (contracts v4, #93) come with
+  /// the planner modes, and until then read as no plan.
   Stream<StudyPlanView?> watchPlan(String courseId) {
     final plans = _db.select(_db.studyPlans)
       ..where((p) => p.courseId.equals(courseId) & p.deletedAt.isNull())
       ..limit(1);
     return plans.watchSingleOrNull().asyncExpand((plan) {
-      if (plan == null) return Stream.value(null);
+      if (plan == null || plan.examDate == null) return Stream.value(null);
       final tasks = _db.select(_db.studyTasks)
         ..where((t) => t.planId.equals(plan.id) & t.deletedAt.isNull())
         ..orderBy([(t) => OrderingTerm(expression: t.date)]);
@@ -134,8 +137,8 @@ class StudyPlanRepository {
   /// has passed is left as it is.
   Future<void> regenerate(String courseId) => _db.transaction(() async {
     final plan = await _livePlan(courseId);
-    if (plan == null) return;
-    final examDate = CalendarDate.parse(plan.examDate);
+    if (plan == null || plan.examDate == null) return; // other goals: #93
+    final examDate = CalendarDate.parse(plan.examDate!);
     if (examDate.compareTo(_today) <= 0) return;
     await _generateAndStore(
       courseId: courseId,
@@ -215,7 +218,9 @@ class StudyPlanRepository {
           StudyPlansCompanion.insert(
             id: planId,
             courseId: courseId,
-            examDate: examDate.toString(),
+            goal: const Value('exam'),
+            examDate: Value(examDate.toString()),
+            targetDate: const Value(null),
             hoursPerDay: jsonEncode(hoursPerDay.toJson()),
             startDate: today.toString(),
             fits: generated.fits,
@@ -341,7 +346,7 @@ class StudyPlanRepository {
       StudyPlanView(
         id: plan.id,
         courseId: plan.courseId,
-        examDate: CalendarDate.parse(plan.examDate),
+        examDate: CalendarDate.parse(plan.examDate!),
         hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
         startDate: CalendarDate.parse(plan.startDate),
         fits: plan.fits,
