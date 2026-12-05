@@ -10,7 +10,7 @@ import '../../sources/data/sources_providers.dart';
 class SyncSourcesBar extends ConsumerWidget {
   const SyncSourcesBar({super.key});
 
-  static const path = '/sources';
+  static const path = '/courses/sources';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
