@@ -1,0 +1,43 @@
+# Supabase
+
+Database schema, row-level security and auth config for the app and worker. Tables follow [docs/contracts.md](../docs/contracts.md) §2.
+
+## Layout
+
+- `migrations/`: SQL migrations, applied in filename order. Never edit a merged migration; add a new one.
+- `tests/database/`: pgTAP tests for the schema and RLS.
+- `config.jsonc`: local stack config (email login enabled, no email confirmation locally).
+
+## Run locally
+
+Needs Docker Desktop and Node.js.
+
+```bash
+npx supabase start        # starts Postgres, Auth, API on http://127.0.0.1:54321 and applies migrations
+npx supabase test db      # runs tests/database/*.test.sql
+npx supabase db reset     # re-applies all migrations from scratch
+npx supabase stop
+```
+
+`supabase start` prints the local API URL, anon key and service-role key for development.
+
+## Deploy to the hosted project
+
+```bash
+npx supabase login
+npx supabase link --project-ref <project-ref>
+npx supabase db push      # applies new migrations to the hosted database
+```
+
+In the hosted dashboard, enable **Authentication → Providers → Email**. The URL and keys are shared privately in the team chat. Never commit them.
+
+## Access rules
+
+| Tables | Users (`authenticated`) | Worker (`service_role`) |
+|---|---|---|
+| `courses`, `source_files`, `lectures`, `card_states`, `review_logs`, `quiz_attempts`, `study_plans`, `study_tasks` | read / insert / update own rows | full |
+| `notes`, `flashcards`, `quiz_questions` | read own rows | full (writes them, sets `user_id`) |
+
+- Nobody deletes rows through the API: set `deleted_at` instead (soft delete, contracts §1).
+- `user_id` defaults to the logged-in user. Child rows reference parents by `(user_id, id)`, so a row can never point at another user's data.
+- Anonymous (`anon`) has no access to any table.

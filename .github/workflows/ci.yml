@@ -60,6 +60,30 @@ jobs:
         working-directory: app
         run: flutter build windows --release
 
+  supabase:
+    name: Supabase (migrations, pgTAP tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for Supabase project
+        id: check
+        run: |
+          if [ -d supabase/migrations ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No supabase/migrations yet - skipping."; fi
+
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.exists == 'true'
+        with:
+          version: latest
+
+      - name: Start database and apply migrations
+        if: steps.check.outputs.exists == 'true'
+        run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,mailpit,supavisor,postgres-meta
+
+      - name: Test
+        if: steps.check.outputs.exists == 'true'
+        run: supabase test db
+
   worker:
     name: Python worker (lint, test)
     runs-on: ubuntu-latest
