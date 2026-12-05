@@ -1,0 +1,378 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../planner/planner.dart';
+import 'database.dart';
+import 'repositories/drift_notes_repository.dart' show decodeJsonObject;
+
+/// A course's study plan with its tasks, for the study-plan screen (#12).
+class StudyPlanView {
+  const StudyPlanView({
+    required this.id,
+    required this.courseId,
+    required this.examDate,
+    required this.hoursPerDay,
+    required this.startDate,
+    required this.fits,
+    required this.requiredHoursPerDay,
+    required this.generatedAt,
+    required this.tasks,
+  });
+
+  final String id;
+  final String courseId;
+  final CalendarDate examDate;
+  final WeeklyHours hoursPerDay;
+  final CalendarDate startDate;
+
+  /// False when the material does not fit: show a warning with [requiredHoursPerDay].
+  final bool fits;
+  final double requiredHoursPerDay;
+  final DateTime generatedAt;
+
+  /// Sorted by date, done tasks of past days included.
+  final List<StudyTaskView> tasks;
+
+  List<StudyTaskView> tasksOn(CalendarDate date) =>
+      tasks.where((t) => t.date == date).toList();
+}
+
+class StudyTaskView {
+  const StudyTaskView({
+    required this.id,
+    required this.date,
+    required this.phase,
+    required this.type,
+    required this.estimatedMinutes,
+    this.lectureId,
+    this.cardCount,
+    this.doneAt,
+  });
+
+  final String id;
+  final CalendarDate date;
+
+  /// Contract strings (§2.12): `learn` / `review` / `final`.
+  final String phase;
+
+  /// Contract strings (§2.12): `learn_lecture` / `review_cards` / `quiz` / `mock_exam`.
+  final String type;
+  final int estimatedMinutes;
+  final String? lectureId;
+  final int? cardCount;
+  final DateTime? doneAt;
+
+  bool get isDone => doneAt != null;
+}
+
+/// Study plans on the local database (issue #17): saves the user's inputs, (re)generates the
+/// plan from real progress with [generatePlan], and records finished tasks. All writes are
+/// marked dirty, so sync pushes them.
+///
+/// Regenerating keeps finished tasks (they are the user's history and count as progress) and
+/// replaces every unfinished one. Each course keeps the same plan id, because Supabase allows
+/// only one live plan per course.
+class StudyPlanRepository {
+  StudyPlanRepository(this._db, {DateTime Function()? clock, Random? random})
+    : _clock = clock ?? DateTime.now,
+      _random = random ?? Random.secure();
+
+  final AppDatabase _db;
+  final DateTime Function() _clock;
+  final Random _random;
+
+  CalendarDate get _today => CalendarDate.of(_clock());
+  DateTime get _now => _clock().toUtc();
+
+  /// The live plan of a course, or null when none was created yet.
+  Stream<StudyPlanView?> watchPlan(String courseId) {
+    final plans = _db.select(_db.studyPlans)
+      ..where((p) => p.courseId.equals(courseId) & p.deletedAt.isNull())
+      ..limit(1);
+    return plans.watchSingleOrNull().asyncExpand((plan) {
+      if (plan == null) return Stream.value(null);
+      final tasks = _db.select(_db.studyTasks)
+        ..where((t) => t.planId.equals(plan.id) & t.deletedAt.isNull())
+        ..orderBy([(t) => OrderingTerm(expression: t.date)]);
+      return tasks.watch().map((rows) => _view(plan, rows));
+    });
+  }
+
+  /// Creates or updates the plan's inputs and regenerates it. Throws [ArgumentError] when the
+  /// exam is not in the future or the hours are invalid ([WeeklyHours.validate]).
+  Future<StudyPlanView> savePlan({
+    required String courseId,
+    required CalendarDate examDate,
+    required WeeklyHours hoursPerDay,
+  }) async {
+    final today = _today;
+    if (examDate.compareTo(today) <= 0) {
+      throw ArgumentError.value(examDate, 'examDate', 'must be after today');
+    }
+    final invalid = hoursPerDay.validate();
+    if (invalid != null) {
+      throw ArgumentError.value(hoursPerDay, 'hoursPerDay', invalid);
+    }
+    await _db.transaction(() async {
+      final existing = await _livePlan(courseId);
+      await _generateAndStore(
+        courseId: courseId,
+        planId: existing?.id ?? _uuid(),
+        examDate: examDate,
+        hoursPerDay: hoursPerDay,
+        today: today,
+      );
+    });
+    return (await watchPlan(courseId).first)!;
+  }
+
+  /// Regenerates a course's plan from today's progress (after a missed day, a finished task,
+  /// new lectures, quiz results). Does nothing when the course has no plan. A plan whose exam
+  /// has passed is left as it is.
+  Future<void> regenerate(String courseId) => _db.transaction(() async {
+    final plan = await _livePlan(courseId);
+    if (plan == null) return;
+    final examDate = CalendarDate.parse(plan.examDate);
+    if (examDate.compareTo(_today) <= 0) return;
+    await _generateAndStore(
+      courseId: courseId,
+      planId: plan.id,
+      examDate: examDate,
+      hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
+      today: _today,
+    );
+  });
+
+  /// Regenerates every live plan, e.g. once a day at app start.
+  Future<void> regenerateAll() async {
+    final plans = await (_db.select(
+      _db.studyPlans,
+    )..where((p) => p.deletedAt.isNull())).get();
+    for (final plan in plans) {
+      await regenerate(plan.courseId);
+    }
+  }
+
+  /// Ticks a task off (or un-ticks it) and refreshes the plan.
+  Future<void> setTaskDone(String taskId, {required bool done}) async {
+    final task = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.id.equals(taskId))).getSingleOrNull();
+    if (task == null) return;
+    await (_db.update(_db.studyTasks)..where((t) => t.id.equals(taskId))).write(
+      StudyTasksCompanion(
+        doneAt: Value(done ? _now : null),
+        updatedAt: Value(_now),
+        dirty: const Value(true),
+      ),
+    );
+    final plan = await (_db.select(
+      _db.studyPlans,
+    )..where((p) => p.id.equals(task.planId))).getSingleOrNull();
+    if (plan != null) await regenerate(plan.courseId);
+  }
+
+  // ---------------------------------------------------------------------------
+
+  Future<StudyPlanRow?> _livePlan(String courseId) =>
+      (_db.select(_db.studyPlans)
+            ..where((p) => p.courseId.equals(courseId) & p.deletedAt.isNull())
+            ..limit(1))
+          .getSingleOrNull();
+
+  Future<void> _generateAndStore({
+    required String courseId,
+    required String planId,
+    required CalendarDate examDate,
+    required WeeklyHours hoursPerDay,
+    required CalendarDate today,
+  }) async {
+    final now = _now;
+    final liveTasks = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.planId.equals(planId) & t.deletedAt.isNull())).get();
+    final done = liveTasks.where((t) => t.doneAt != null).toList();
+
+    final generated = generatePlan(
+      PlannerInput(
+        startDate: today,
+        examDate: examDate,
+        hoursPerDay: hoursPerDay,
+        lectures: await _plannerLectures(courseId, done),
+        dueCardCount: await _dueCardCount(courseId, today),
+        minutesUsedToday: done
+            .where((t) => t.date == today.toString())
+            .fold(0, (sum, t) => sum + t.estimatedMinutes),
+      ),
+    );
+
+    await _db
+        .into(_db.studyPlans)
+        .insertOnConflictUpdate(
+          StudyPlansCompanion.insert(
+            id: planId,
+            courseId: courseId,
+            examDate: examDate.toString(),
+            hoursPerDay: jsonEncode(hoursPerDay.toJson()),
+            startDate: today.toString(),
+            fits: generated.fits,
+            requiredHoursPerDay: generated.requiredHoursPerDay,
+            generatedAt: now,
+            updatedAt: Value(now),
+            deletedAt: const Value(null),
+            dirty: const Value(true),
+          ),
+        );
+
+    // Unfinished tasks are replaced; finished ones stay as progress and history.
+    await (_db.update(_db.studyTasks)..where(
+          (t) =>
+              t.planId.equals(planId) &
+              t.deletedAt.isNull() &
+              t.doneAt.isNull(),
+        ))
+        .write(
+          StudyTasksCompanion(
+            deletedAt: Value(now),
+            updatedAt: Value(now),
+            dirty: const Value(true),
+          ),
+        );
+    for (final task in generated.tasks) {
+      await _db
+          .into(_db.studyTasks)
+          .insert(
+            StudyTasksCompanion.insert(
+              id: _uuid(),
+              planId: planId,
+              date: task.date.toString(),
+              phase: task.phase.value,
+              type: task.type.value,
+              lectureId: Value(task.lectureId),
+              cardCount: Value(task.cardCount),
+              estimatedMinutes: task.estimatedMinutes,
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+    }
+  }
+
+  Future<List<PlannerLecture>> _plannerLectures(
+    String courseId,
+    List<StudyTaskRow> doneTasks,
+  ) async {
+    final lectures = await (_db.select(
+      _db.lectures,
+    )..where((l) => l.courseId.equals(courseId) & l.deletedAt.isNull())).get();
+
+    final studied = <String, int>{};
+    for (final t in doneTasks) {
+      if (t.type == PlanTaskType.learnLecture.value && t.lectureId != null) {
+        studied[t.lectureId!] =
+            (studied[t.lectureId!] ?? 0) + t.estimatedMinutes;
+      }
+    }
+
+    // Quiz score: average of the last 3 finished attempts on that lecture.
+    final attempts =
+        await (_db.select(_db.quizAttempts)
+              ..where(
+                (a) =>
+                    a.courseId.equals(courseId) &
+                    a.deletedAt.isNull() &
+                    a.finishedAt.isNotNull() &
+                    a.lectureId.isNotNull(),
+              )
+              ..orderBy([(a) => OrderingTerm.desc(a.finishedAt)]))
+            .get();
+    final scores = <String, List<double>>{};
+    for (final a in attempts) {
+      final list = scores.putIfAbsent(a.lectureId!, () => []);
+      if (list.length < 3) list.add(a.score);
+    }
+
+    return [
+      for (final l in lectures)
+        PlannerLecture(
+          id: l.id,
+          orderIndex: l.orderIndex,
+          estimatedMinutes: l.estimatedMinutes,
+          minutesDone: studied[l.id] ?? 0,
+          quizScore: switch (scores[l.id]) {
+            final s? when s.isNotEmpty => s.reduce((a, b) => a + b) / s.length,
+            _ => null,
+          },
+        ),
+    ];
+  }
+
+  /// Cards of this course due by the end of today (live cards only).
+  Future<int> _dueCardCount(String courseId, CalendarDate today) async {
+    final local = _clock();
+    final endOfToday = DateTime(
+      local.year,
+      local.month,
+      local.day,
+    ).add(const Duration(days: 1)).toUtc();
+    final count = _db.cardStates.cardId.count();
+    final query =
+        _db.selectOnly(_db.cardStates).join([
+            innerJoin(
+              _db.flashcards,
+              _db.flashcards.id.equalsExp(_db.cardStates.cardId),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([count])
+          ..where(
+            _db.flashcards.courseId.equals(courseId) &
+                _db.flashcards.deletedAt.isNull() &
+                _db.cardStates.deletedAt.isNull() &
+                _db.cardStates.due.isSmallerThanValue(endOfToday),
+          );
+    return (await query.getSingle()).read(count) ?? 0;
+  }
+
+  StudyPlanView _view(StudyPlanRow plan, List<StudyTaskRow> rows) =>
+      StudyPlanView(
+        id: plan.id,
+        courseId: plan.courseId,
+        examDate: CalendarDate.parse(plan.examDate),
+        hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
+        startDate: CalendarDate.parse(plan.startDate),
+        fits: plan.fits,
+        requiredHoursPerDay: plan.requiredHoursPerDay,
+        generatedAt: plan.generatedAt.toUtc(),
+        tasks: [
+          for (final t in rows)
+            StudyTaskView(
+              id: t.id,
+              date: CalendarDate.parse(t.date),
+              phase: t.phase,
+              type: t.type,
+              estimatedMinutes: t.estimatedMinutes,
+              lectureId: t.lectureId,
+              cardCount: t.cardCount,
+              doneAt: t.doneAt?.toUtc(),
+            ),
+        ],
+      );
+
+  /// Random UUID v4 (contracts §1: whoever creates a row creates its id).
+  String _uuid() {
+    final b = List<int>.generate(16, (_) => _random.nextInt(256));
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}'
+        '-${h.substring(16, 20)}-${h.substring(20)}';
+  }
+}
+
+final studyPlanRepositoryProvider = Provider<StudyPlanRepository>(
+  (ref) => StudyPlanRepository(ref.watch(appDatabaseProvider)),
+);

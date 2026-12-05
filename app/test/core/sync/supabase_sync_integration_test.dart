@@ -15,7 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/repositories/drift_courses_repository.dart';
 import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
+import 'package:study_app/core/db/study_plan_repository.dart';
 import 'package:study_app/core/models/lecture.dart';
+import 'package:study_app/core/planner/planner.dart';
 import 'package:study_app/core/sync/remote_store.dart';
 import 'package:study_app/core/sync/sync_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -187,4 +189,89 @@ void main() {
     },
     skip: skip,
   );
+
+  test('a generated study plan syncs and passes the server checks', () async {
+    final random = Random();
+    final user = SupabaseClient(
+      _url!,
+      _anon!,
+      authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit),
+    );
+    final worker = SupabaseClient(_url!, _service!);
+    await user.auth.signUp(
+      email: 'plan-${random.nextInt(1 << 32)}@example.com',
+      password: 'test-pass-123',
+    );
+    final userId = user.auth.currentUser!.id;
+    addTearDown(() => worker.auth.admin.deleteUser(userId));
+
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final courseId = _uuid(random);
+    final fileId = _uuid(random);
+    await db
+        .into(db.courses)
+        .insert(
+          CoursesCompanion.insert(
+            id: courseId,
+            name: 'Algorithms',
+            source: 'manual',
+            dirty: const Value(true),
+          ),
+        );
+    await db
+        .into(db.sourceFiles)
+        .insert(
+          SourceFilesCompanion.insert(
+            id: fileId,
+            courseId: courseId,
+            origin: 'upload',
+            fileName: 'L1.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 1,
+            sha256: 'cd' * 32,
+            fileModifiedAt: DateTime.now().toUtc(),
+            dirty: const Value(true),
+          ),
+        );
+    for (var i = 0; i < 2; i++) {
+      await db
+          .into(db.lectures)
+          .insert(
+            LecturesCompanion.insert(
+              id: _uuid(random),
+              courseId: courseId,
+              sourceFileId: fileId,
+              title: 'L$i',
+              orderIndex: Value(i),
+              outputLanguage: 'en',
+              dirty: const Value(true),
+            ),
+          );
+    }
+
+    final plans = StudyPlanRepository(db, random: random);
+    final today = CalendarDate.of(DateTime.now());
+    final plan = await plans.savePlan(
+      courseId: courseId,
+      examDate: today.addDays(7),
+      hoursPerDay: const WeeklyHours(mon: 2, tue: 1.5, wed: 2, sat: 4),
+    );
+    await plans.setTaskDone(plan.tasks.first.id, done: true); // regenerates
+
+    final sync = SyncService(db, SupabaseRemoteStore(user));
+    final result = await sync.syncOnce();
+    expect(result.failed, 0);
+
+    final serverPlans = await user.from('study_plans').select();
+    expect(serverPlans, hasLength(1));
+    expect(serverPlans.single['hours_per_day'], containsPair('sat', 4));
+    final serverTasks = await user
+        .from('study_tasks')
+        .select()
+        .isFilter('deleted_at', null);
+    final localLive = (await plans.watchPlan(courseId).first)!.tasks;
+    expect(serverTasks, hasLength(localLive.length));
+    expect(serverTasks.where((t) => t['done_at'] != null), hasLength(1));
+  }, skip: skip);
 }
