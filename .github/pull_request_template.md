@@ -8,7 +8,7 @@ Closes #<!-- issue number -->
 - [ ] Ran the app / feature end to end and it works
 - [ ] Tests, analyzer and linter pass locally
 - [ ] Edge cases checked (empty input, large files, no network, invalid data)
-- [ ] Branch is up to date with `main` and merges without conflicts
+- [ ] Synced with `main` once before opening; GitHub shows no conflicts
 
 ## Self-review (required, see CLAUDE.md §4a)
 - [ ] Read the full diff line by line

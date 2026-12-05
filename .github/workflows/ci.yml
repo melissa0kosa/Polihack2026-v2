@@ -2,7 +2,12 @@ name: CI
 
 # Runs on every pull request and on pushes to main.
 # A PR must be green before it is merged (see CLAUDE.md).
-# Each job skips itself until its project folder exists, so CI is green on an empty repo.
+#
+# Speed: on pull requests each job only does work when the PR touches its area
+# (.github/scripts/changed.sh). Changes to shared files (docs/contracts.md, .github/) run
+# everything, and every push to main runs everything, so nothing goes untested for long.
+# A job with nothing to do still reports success, so required checks never block a PR.
+# The Windows build runs on PRs only when pubspec.* or app/windows/ change; always on main.
 
 on:
   pull_request:
@@ -23,40 +28,47 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Check for Flutter project
+      - name: Check for changes in this area
         id: check
-        run: |
-          if [ -f app/pubspec.yaml ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No app/pubspec.yaml yet - skipping."; fi
+        shell: bash
+        run: bash .github/scripts/changed.sh flutter app/pubspec.yaml '^app/'
 
       - uses: subosito/flutter-action@v2
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         with:
           channel: stable
           cache: true
 
       - name: Install dependencies
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: app
         run: flutter pub get
 
       - name: Check formatting
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: app
         run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: app
         run: flutter analyze
 
       - name: Test
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: app
         run: flutter test
 
+      - name: Check whether the Windows build is needed
+        id: native
+        if: steps.check.outputs.run == 'true'
+        run: bash .github/scripts/changed.sh windows-build app/pubspec.yaml '^app/(pubspec\.(yaml|lock)|windows/)'
+
       - name: Build Windows app
-        if: steps.check.outputs.exists == 'true'
+        if: steps.native.outputs.run == 'true'
         working-directory: app
         run: flutter build windows --release
 
@@ -65,23 +77,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Check for Supabase project
+      - name: Check for changes in this area
         id: check
-        run: |
-          if [ -d supabase/migrations ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No supabase/migrations yet - skipping."; fi
+        shell: bash
+        run: bash .github/scripts/changed.sh supabase supabase/migrations '^supabase/'
 
       - uses: supabase/setup-cli@v1
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         with:
           version: latest
 
       - name: Start database and apply migrations
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         run: supabase start -x studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,mailpit,supavisor,postgres-meta
 
       - name: Test
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         run: supabase test db
 
   worker:
@@ -89,33 +103,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
 
-      - name: Check for worker project
+      - name: Check for changes in this area
         id: check
-        run: |
-          if [ -f worker/requirements.txt ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; echo "No worker/requirements.txt yet - skipping."; fi
+        shell: bash
+        run: bash .github/scripts/changed.sh worker worker/requirements.txt '^worker/'
 
       - uses: actions/setup-python@v5
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: worker/requirements*.txt
 
       - name: Install dependencies
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: worker
         run: |
           pip install -r requirements.txt
           pip install ruff pytest
 
       - name: Lint
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: worker
         run: ruff check .
 
       - name: Test
-        if: steps.check.outputs.exists == 'true'
+        if: steps.check.outputs.run == 'true'
         working-directory: worker
         # exit code 5 = no tests collected yet; treat as success
         run: pytest -q || [ $? -eq 5 ]
