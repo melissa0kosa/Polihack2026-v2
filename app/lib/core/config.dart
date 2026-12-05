@@ -17,15 +17,38 @@ class AppConfig {
     this.demoData = false,
   });
 
-  factory AppConfig.fromEnvironment() => const AppConfig(
-    supabaseUrl: String.fromEnvironment('SUPABASE_URL'),
-    supabaseAnonKey: String.fromEnvironment('SUPABASE_ANON_KEY'),
-    workerUrl: String.fromEnvironment(
+  /// The values given at build time, cleaned with [AppConfig.clean] (#252).
+  factory AppConfig.fromEnvironment() => AppConfig.clean(
+    supabaseUrl: const String.fromEnvironment('SUPABASE_URL'),
+    supabaseAnonKey: const String.fromEnvironment('SUPABASE_ANON_KEY'),
+    workerUrl: const String.fromEnvironment(
       'WORKER_URL',
       defaultValue: 'http://localhost:8000',
     ),
-    demoData: bool.fromEnvironment('DEMO_DATA'),
+    demoData: const bool.fromEnvironment('DEMO_DATA'),
   );
+
+  /// Trims spaces and line breaks around every value (e.g. pasted into a GitHub variable
+  /// as ` https://…`) and drops trailing `/` from the two addresses (#252).
+  factory AppConfig.clean({
+    required String supabaseUrl,
+    required String supabaseAnonKey,
+    required String workerUrl,
+    bool demoData = false,
+  }) => AppConfig(
+    supabaseUrl: _address(supabaseUrl),
+    supabaseAnonKey: supabaseAnonKey.trim(),
+    workerUrl: _address(workerUrl),
+    demoData: demoData,
+  );
+
+  static String _address(String value) {
+    var url = value.trim();
+    while (url.endsWith('/')) {
+      url = url.substring(0, url.length - 1);
+    }
+    return url;
+  }
 
   final String supabaseUrl;
   final String supabaseAnonKey;
