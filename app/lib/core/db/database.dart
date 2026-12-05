@@ -1,0 +1,67 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'tables.dart';
+
+part 'database.g.dart';
+
+/// The app's local SQLite database (issue #13). The app works from this database only; sync
+/// (core/sync) moves rows between it and Supabase.
+@DriftDatabase(
+  tables: [
+    Courses,
+    SourceFiles,
+    Lectures,
+    Notes,
+    Flashcards,
+    CardStates,
+    ReviewLogs,
+    QuizQuestions,
+    QuizAttempts,
+    StudyPlans,
+    StudyTasks,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase(super.executor);
+
+  /// The database file in the app's support directory.
+  factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'study_app'));
+
+  @override
+  int get schemaVersion => 1;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      for (final statement in _indexes) {
+        await customStatement(statement);
+      }
+    },
+  );
+
+  // Indexes for the screens' queries, the planner and due cards.
+  static const _indexes = [
+    'CREATE INDEX lectures_course_idx ON lectures (course_id, order_index)',
+    'CREATE INDEX source_files_course_idx ON source_files (course_id)',
+    'CREATE INDEX source_files_sha_idx ON source_files (sha256)',
+    'CREATE INDEX notes_lecture_idx ON notes (lecture_id)',
+    'CREATE INDEX flashcards_lecture_idx ON flashcards (lecture_id)',
+    'CREATE INDEX flashcards_course_idx ON flashcards (course_id)',
+    'CREATE INDEX card_states_due_idx ON card_states (due)',
+    'CREATE INDEX review_logs_card_idx ON review_logs (card_id)',
+    'CREATE INDEX quiz_questions_lecture_idx ON quiz_questions (lecture_id)',
+    'CREATE INDEX quiz_questions_course_idx ON quiz_questions (course_id)',
+    'CREATE INDEX quiz_attempts_course_idx ON quiz_attempts (course_id)',
+    'CREATE INDEX study_tasks_plan_idx ON study_tasks (plan_id, date)',
+  ];
+}
+
+/// The open database. Opened on first use and closed with the provider scope.
+final appDatabaseProvider = Provider<AppDatabase>((ref) {
+  final db = AppDatabase.open();
+  ref.onDispose(db.close);
+  return db;
+});

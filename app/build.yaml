@@ -1,0 +1,9 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # ISO 8601 text instead of unix seconds: readable, and the same format Supabase sends.
+          store_date_time_values_as_text: true
+          # Row.toJson() uses the column names (snake_case), matching docs/contracts.md.
+          use_sql_column_name_as_json_key: true
