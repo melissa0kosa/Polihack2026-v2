@@ -4,8 +4,10 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../planner/activity.dart';
 import '../planner/planner.dart';
 import 'database.dart';
+import 'study_preferences_repository.dart';
 import 'repositories/drift_notes_repository.dart' show decodeJsonObject;
 
 /// A course's study plan with its tasks, for the study-plan screen (#12).
@@ -22,6 +24,7 @@ class StudyPlanView {
     required this.requiredHoursPerDay,
     required this.generatedAt,
     required this.tasks,
+    this.adjustments = const [],
   }) : examDateOrNull = examDate;
 
   final String id;
@@ -52,6 +55,10 @@ class StudyPlanView {
 
   /// Sorted by date, done tasks of past days included.
   final List<StudyTaskView> tasks;
+
+  /// Why this version of the plan differs from the plain one (contracts §2.11 reason codes),
+  /// for the "why the plan changed" note. Codes the screen doesn't know should be ignored.
+  final List<PlanAdjustment> adjustments;
 
   List<StudyTaskView> tasksOn(CalendarDate date) =>
       tasks.where((t) => t.date == date).toList();
@@ -93,13 +100,19 @@ class StudyTaskView {
 /// replaces every unfinished one. Each course keeps the same plan id, because Supabase allows
 /// only one live plan per course.
 class StudyPlanRepository {
-  StudyPlanRepository(this._db, {DateTime Function()? clock, Random? random})
-    : _clock = clock ?? DateTime.now,
-      _random = random ?? Random.secure();
+  StudyPlanRepository(
+    this._db, {
+    DateTime Function()? clock,
+    Random? random,
+    StudyPreferencesRepository? preferences,
+  }) : _clock = clock ?? DateTime.now,
+       _random = random ?? Random.secure(),
+       _preferences = preferences ?? StudyPreferencesRepository(_db);
 
   final AppDatabase _db;
   final DateTime Function() _clock;
   final Random _random;
+  final StudyPreferencesRepository _preferences;
 
   CalendarDate get _today => CalendarDate.of(_clock());
   DateTime get _now => _clock().toUtc();
@@ -262,20 +275,62 @@ class StudyPlanRepository {
     )..where((t) => t.planId.equals(planId) & t.deletedAt.isNull())).get();
     final done = liveTasks.where((t) => t.doneAt != null).toList();
 
+    // Personalisation (contracts §2.15, #174).
+    final prefs = await _preferences.load();
+    final adapt = prefs.adaptToActivity;
+    final pace = adapt ? await _pace() : null;
+    final skipped = adapt
+        ? await _skippedWeekdays(planId, hoursPerDay, prefs.restDays, today)
+        : const <int>{};
+    final lectures = await _plannerLectures(
+      courseId,
+      done,
+      withStrength: adapt,
+    );
+    final reviews = goal == PlanGoal.exam || goal == PlanGoal.revise;
+
     final generated = generatePlan(
       PlannerInput(
         startDate: today,
         goal: goal,
         examDate: examDate,
         targetDate: targetDate,
-        hoursPerDay: hoursPerDay,
-        lectures: await _plannerLectures(courseId, done),
+        hoursPerDay: effectiveHours(
+          hoursPerDay,
+          restDays: prefs.restDays,
+          skippedWeekdays: skipped,
+        ),
+        lectures: lectures,
         dueCardCount: await _dueCardCount(courseId, today),
         minutesUsedToday: done
             .where((t) => t.date == today.toString())
             .fold(0, (sum, t) => sum + t.estimatedMinutes),
+        pace: pace ?? 1.0,
+        sessionMinutes: prefs.sessionMinutes,
       ),
     );
+
+    final inOrder = _byOrder(lectures);
+    final adjustments = [
+      for (var w = DateTime.monday; w <= DateTime.sunday; w++)
+        if (prefs.isRestDay(w) && hoursPerDay.forWeekday(w) > 0)
+          PlanAdjustment.restDay(w),
+      for (var w = DateTime.monday; w <= DateTime.sunday; w++)
+        if (skipped.contains(w)) PlanAdjustment.skippedWeekday(w),
+      if (pace != null &&
+          (pace - 1).abs() > paceTolerance &&
+          lectures.any((l) => l.remainingMinutes > 0))
+        PlanAdjustment.pace(pace),
+      ..._behind(liveTasks, today),
+      if (reviews)
+        for (final l in inOrder)
+          if (l.strength == LectureStrength.weak)
+            PlanAdjustment.weakLecture(l.id),
+      if (reviews)
+        for (final l in inOrder)
+          if (l.strength == LectureStrength.strong)
+            PlanAdjustment.strongLecture(l.id),
+    ];
 
     await _db
         .into(_db.studyPlans)
@@ -291,6 +346,9 @@ class StudyPlanRepository {
             fits: generated.fits,
             requiredHoursPerDay: generated.requiredHoursPerDay,
             generatedAt: now,
+            adjustments: Value(
+              jsonEncode([for (final a in adjustments) a.toJson()]),
+            ),
             updatedAt: Value(now),
             deletedAt: const Value(null),
             dirty: const Value(true),
@@ -382,10 +440,103 @@ class StudyPlanRepository {
     return pairs;
   }
 
+  /// Unfinished tasks from before today: work the plan moves to the next days. One code per
+  /// lecture (in the order first missed), plus one without a lecture for card reviews and
+  /// whole-course tasks.
+  static List<PlanAdjustment> _behind(
+    List<StudyTaskRow> liveTasks,
+    CalendarDate today,
+  ) {
+    final missed =
+        liveTasks
+            .where(
+              (t) => t.doneAt == null && t.date.compareTo(today.toString()) < 0,
+            )
+            .toList()
+          ..sort((a, b) {
+            final byDate = a.date.compareTo(b.date);
+            return byDate != 0 ? byDate : a.id.compareTo(b.id);
+          });
+    final byLecture = <String?, int>{};
+    for (final t in missed) {
+      final key =
+          t.type == PlanTaskType.reviewCards.value ||
+              t.type == PlanTaskType.mockExam.value
+          ? null
+          : t.lectureId;
+      byLecture[key] = (byLecture[key] ?? 0) + t.estimatedMinutes;
+    }
+    return [
+      for (final e in byLecture.entries)
+        if (e.value > 0) PlanAdjustment.behind(e.value, lectureId: e.key),
+    ];
+  }
+
+  static List<PlannerLecture> _byOrder(List<PlannerLecture> lectures) =>
+      [...lectures]..sort((a, b) {
+        final byOrder = a.orderIndex.compareTo(b.orderIndex);
+        return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+      });
+
+  /// The student's pace from the last measured `learn_lecture` tasks of any course.
+  Future<double?> _pace() async {
+    final rows =
+        await (_db.select(_db.studyTasks)
+              ..where(
+                (t) =>
+                    t.deletedAt.isNull() &
+                    t.doneAt.isNotNull() &
+                    t.actualMinutes.isNotNull() &
+                    t.type.equals(PlanTaskType.learnLecture.value),
+              )
+              ..orderBy([
+                (t) => OrderingTerm.desc(t.doneAt),
+                (t) => OrderingTerm.asc(t.id),
+              ])
+              ..limit(paceTaskWindow))
+            .get();
+    return paceFactor([
+      for (final t in rows) (t.estimatedMinutes, t.actualMinutes!),
+    ]);
+  }
+
+  /// Weekdays this plan's tasks usually don't get done on, over the last 4 weeks. A day counts
+  /// as planned when it had study hours, wasn't a rest day and the plan already existed (on or
+  /// after its first task's date); as done when a task of the plan was ticked off that day.
+  Future<Set<int>> _skippedWeekdays(
+    String planId,
+    WeeklyHours hours,
+    Set<int> restDays,
+    CalendarDate today,
+  ) async {
+    final all = await (_db.select(
+      _db.studyTasks,
+    )..where((t) => t.planId.equals(planId))).get();
+    if (all.isEmpty) return const {};
+    final first = all
+        .map((t) => CalendarDate.parse(t.date))
+        .reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+    final doneDays = {
+      for (final t in all)
+        if (t.doneAt != null && t.deletedAt == null)
+          CalendarDate.of(t.doneAt!.toLocal()),
+    };
+    final planned = [
+      for (var i = 1; i <= skippedWeekdayLookback; i++)
+        if (today.addDays(-i) case final d
+            when d.compareTo(first) >= 0 &&
+                hours.forWeekday(d.weekday) > 0 &&
+                !restDays.contains(d.weekday))
+          d,
+    ];
+    return skippedWeekdays(plannedDays: planned, doneDays: doneDays);
+  }
+
   Future<List<PlannerLecture>> _plannerLectures(
     String courseId,
-    List<StudyTaskRow> doneTasks,
-  ) async {
+    List<StudyTaskRow> doneTasks, {
+    bool withStrength = false,
+  }) async {
     final lectures = await (_db.select(
       _db.lectures,
     )..where((l) => l.courseId.equals(courseId) & l.deletedAt.isNull())).get();
@@ -416,6 +567,33 @@ class StudyPlanRepository {
       if (list.length < 3) list.add(a.score);
     }
 
+    // Average flashcard lapses per lecture (live cards with a state).
+    final lapses = <String, double>{};
+    if (withStrength) {
+      final avg = _db.cardStates.lapses.avg();
+      final rows =
+          await (_db.selectOnly(_db.cardStates).join([
+                  innerJoin(
+                    _db.flashcards,
+                    _db.flashcards.id.equalsExp(_db.cardStates.cardId),
+                    useColumns: false,
+                  ),
+                ])
+                ..addColumns([_db.flashcards.lectureId, avg])
+                ..where(
+                  _db.flashcards.courseId.equals(courseId) &
+                      _db.flashcards.deletedAt.isNull() &
+                      _db.cardStates.deletedAt.isNull(),
+                )
+                ..groupBy([_db.flashcards.lectureId]))
+              .get();
+      for (final r in rows) {
+        final id = r.read(_db.flashcards.lectureId);
+        final value = r.read(avg);
+        if (id != null && value != null) lapses[id] = value;
+      }
+    }
+
     return [
       for (final l in lectures)
         PlannerLecture(
@@ -427,6 +605,12 @@ class StudyPlanRepository {
             final s? when s.isNotEmpty => s.reduce((a, b) => a + b) / s.length,
             _ => null,
           },
+          strength: withStrength
+              ? lectureStrength(
+                  recentScores: scores[l.id] ?? const [],
+                  averageLapses: lapses[l.id],
+                )
+              : LectureStrength.normal,
         ),
     ];
   }
@@ -470,6 +654,7 @@ class StudyPlanRepository {
         fits: plan.fits,
         requiredHoursPerDay: plan.requiredHoursPerDay,
         generatedAt: plan.generatedAt.toUtc(),
+        adjustments: _adjustments(plan.adjustments),
         tasks: [
           for (final t in rows)
             StudyTaskView(
@@ -485,6 +670,20 @@ class StudyPlanRepository {
         ],
       );
 
+  static List<PlanAdjustment> _adjustments(String json) {
+    try {
+      final list = jsonDecode(json);
+      if (list is! List) return const [];
+      return [
+        for (final item in list)
+          if (item is Map && item['code'] is String)
+            PlanAdjustment.fromJson(item.cast<String, Object?>()),
+      ];
+    } on FormatException {
+      return const [];
+    }
+  }
+
   /// Random UUID v4 (contracts §1: whoever creates a row creates its id).
   String _uuid() {
     final b = List<int>.generate(16, (_) => _random.nextInt(256));
@@ -497,5 +696,8 @@ class StudyPlanRepository {
 }
 
 final studyPlanRepositoryProvider = Provider<StudyPlanRepository>(
-  (ref) => StudyPlanRepository(ref.watch(appDatabaseProvider)),
+  (ref) => StudyPlanRepository(
+    ref.watch(appDatabaseProvider),
+    preferences: ref.watch(studyPreferencesRepositoryProvider),
+  ),
 );
