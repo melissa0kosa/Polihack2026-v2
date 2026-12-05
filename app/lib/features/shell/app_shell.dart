@@ -2,7 +2,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/routes.dart';
+import '../../app/theme.dart';
 import '../welcome/brand.dart';
+import 'profile_button.dart';
 
 /// Window widths where the navigation changes.
 abstract final class ShellBreakpoints {
@@ -69,6 +71,8 @@ class AppShell extends StatelessWidget {
                           ? NavigationRailLabelType.none
                           : NavigationRailLabelType.all,
                       leading: _Brand(extended: extended),
+                      trailing: ProfileButton(extended: extended),
+                      trailingAtBottom: true,
                       destinations: [
                         for (final d in appDestinations)
                           NavigationRailDestination(
@@ -98,25 +102,49 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // A plain wordmark set in the heading serif, left-aligned with the
-    // destinations, instead of a stock icon next to centred text.
-    final style = theme.textTheme.headlineSmall?.copyWith(height: 1);
-    return Padding(
-      padding: const EdgeInsets.only(top: 20, bottom: 24),
-      child: extended
-          ? SizedBox(
-              width: 224,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Text(Brand.name, style: style),
-              ),
-            )
-          : Text(
-              Brand.name[0],
-              style: style?.copyWith(color: theme.colorScheme.primary),
-              semanticsLabel: Brand.name,
-            ),
+    // The Sparq mark with the Fredoka wordmark (#219, #297), left-aligned with
+    // the destinations; only the mark when the rail is narrow. Read once as
+    // "Sparq".
+    return Semantics(
+      label: Brand.name,
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 24),
+        child: extended
+            ? SizedBox(
+                width: 224,
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: Row(
+                    children: [
+                      const BrandLogo(size: 34),
+                      const SizedBox(width: 10),
+                      // A logo: it keeps its size when the reading text
+                      // is larger, and shrinks rather than overflow.
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            Brand.name,
+                            textScaler: TextScaler.noScaling,
+                            style: TextStyle(
+                              fontFamily: Brand.font,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w500,
+                              fontVariations: const [FontVariation.weight(500)],
+                              height: 1,
+                              color: AppPalette.of(context).ink,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : const BrandLogo(size: 36),
+      ),
     );
   }
 }
