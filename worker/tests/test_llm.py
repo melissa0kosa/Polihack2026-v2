@@ -477,3 +477,35 @@ def test_daily_quota_on_one_model_falls_back_to_the_fast_model(monkeypatch):
     with pytest.raises(GenerationError, match="daily quota"):
         llm.generate(request(task=Task.VERIFY_NOTES))
     assert [c["model"] for c in gemini.calls] == ["lite", "flash"]
+
+
+def test_a_closed_gemini_client_is_rebuilt_and_the_request_retried(monkeypatch):
+    """Issue #105: 'Cannot send a request, as the client has been closed.'"""
+    closed = RuntimeError("Cannot send a request, as the client has been closed.")
+    built = []
+
+    def make_client(api_key):
+        fake = FakeGemini(closed) if not built else FakeGemini(gemini_reply('{"value": "ok"}'))
+        built.append(fake)
+        return fake
+
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(gemini_module.genai, "Client", make_client)
+    gemini_module.default_client.cache_clear()
+    sleeps = []
+    try:
+        result = GeminiProvider(sleep=sleeps.append).run(request(), "m", Tier.STANDARD)
+    finally:
+        gemini_module.default_client.cache_clear()
+    assert result.output.value == "ok"
+    assert len(built) == 2 and sleeps == []  # a fresh client, retried at once
+
+    # An injected client that stays closed: a clear, retryable GenerationError.
+    stuck = FakeGemini(*[closed] * gemini_module.MAX_ATTEMPTS)
+    with pytest.raises(GenerationError, match="connection was closed"):
+        GeminiProvider(stuck, sleep=lambda s: None).run(request(), "m", Tier.FAST)
+    # Other RuntimeErrors are real bugs and are not swallowed.
+    with pytest.raises(RuntimeError, match="other"):
+        GeminiProvider(FakeGemini(RuntimeError("other")), sleep=lambda s: None).run(
+            request(), "m", Tier.FAST
+        )
