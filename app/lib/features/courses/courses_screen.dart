@@ -7,6 +7,7 @@ import '../../core/models/lecture.dart';
 import '../chat/chat_feature.dart';
 import 'data/courses_providers.dart';
 import 'widgets/course_color.dart';
+import 'widgets/process_course_button.dart';
 import 'widgets/processing_pause_banner.dart';
 import 'widgets/state_views.dart';
 import 'widgets/sync_sources_bar.dart';
@@ -185,6 +186,9 @@ class _CourseCard extends ConsumerWidget {
                     ],
                   ),
                 ),
+              ),
+              Center(
+                child: ProcessCourseButton(course: course, lectures: lectures),
               ),
               if (chatEnabled)
                 Center(
