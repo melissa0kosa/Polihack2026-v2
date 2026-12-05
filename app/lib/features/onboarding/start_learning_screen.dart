@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/theme.dart';
 import '../../core/models/lecture.dart';
 import '../../core/onboarding/subject_matcher.dart';
 import '../courses/data/courses_providers.dart';
@@ -12,12 +15,16 @@ import '../sources/data/watched_folders.dart';
 import '../study_plan/data/study_plan_providers.dart';
 import '../study_plan/widgets/plan_form.dart';
 import 'data/onboarding_providers.dart';
-import 'widgets/match_tile.dart';
+import 'widgets/match_description.dart';
 
-enum _Step { subject, matches, goal, processing }
+enum _Step { find, plan, ready }
 
-/// "I want to start learning …" (#79): type a subject, confirm the course
-/// the app found, set the goal, and watch the lectures being processed.
+/// Waits this long after the last key press before searching.
+const searchDelay = Duration(milliseconds: 300);
+
+/// "Start learning a subject" (#79): search for the course (results appear
+/// while typing), add it, optionally plan for an exam, then watch the
+/// lectures get ready.
 class StartLearningScreen extends ConsumerStatefulWidget {
   const StartLearningScreen({super.key});
 
@@ -28,83 +35,122 @@ class StartLearningScreen extends ConsumerStatefulWidget {
 
 class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
   final _subject = TextEditingController();
-  _Step _step = _Step.subject;
-  bool _busy = false;
+  _Step _step = _Step.find;
+  Timer? _debounce;
+
+  /// Bumped on every search so a slow, older answer cannot win.
+  int _searchId = 0;
+  bool _searching = false;
+
+  /// Results for [_query]; null before the first search.
+  List<CourseMatch>? _matches;
+  String _query = '';
+
+  /// The candidate being added, while it is being added.
+  MatchCandidate? _adding;
+  bool _pickingFolder = false;
   String? _error;
-  List<CourseMatch> _matches = const [];
-  int _selected = 0;
   String? _courseId;
   String? _courseName;
 
+  bool get _busy => _adding != null || _pickingFolder;
+
   @override
   void dispose() {
+    _debounce?.cancel();
     _subject.dispose();
     super.dispose();
   }
 
-  Future<void> _search([String? text]) async {
-    if (text != null) _subject.text = text;
+  void _onTyped(String text) {
+    _debounce?.cancel();
+    if (text.trim().isEmpty) {
+      _searchId++;
+      setState(() {
+        _matches = null;
+        _query = '';
+        _searching = false;
+        _error = null;
+      });
+      return;
+    }
+    _debounce = Timer(searchDelay, _search);
+  }
+
+  Future<void> _search() async {
+    _debounce?.cancel();
     final subject = _subject.text.trim();
-    if (subject.isEmpty || _busy) return;
+    if (subject.isEmpty) return;
+    final id = ++_searchId;
     setState(() {
-      _busy = true;
+      _searching = true;
       _error = null;
     });
     try {
       final matches = await ref.read(courseSetupProvider).find(subject);
-      if (!mounted) return;
+      if (!mounted || id != _searchId) return;
       setState(() {
         _matches = matches;
-        _selected = 0;
-        _step = _Step.matches;
+        _query = subject;
       });
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not search. Try again.');
+      if (mounted && id == _searchId) {
+        setState(() => _error = 'Could not search. Try again.');
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && id == _searchId) setState(() => _searching = false);
     }
   }
 
+  void _clear() {
+    _subject.clear();
+    _onTyped('');
+  }
+
   Future<void> _start(Future<String> Function() start, String name) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    setState(() => _error = null);
     try {
       final id = await start();
       if (!mounted) return;
       setState(() {
         _courseId = id;
         _courseName = name;
-        _step = _Step.goal;
+        _step = _Step.plan;
       });
     } on FolderException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } catch (_) {
       if (mounted) setState(() => _error = 'Could not set up the course.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
-  void _startMatch() {
-    final match = _matches[_selected].candidate;
-    _start(() => ref.read(courseSetupProvider).start(match), match.name);
+  Future<void> _add(MatchCandidate match) async {
+    setState(() => _adding = match);
+    await _start(() => ref.read(courseSetupProvider).start(match), match.name);
+    if (mounted) setState(() => _adding = null);
   }
 
   Future<void> _pickFolder() async {
-    final String? path;
+    setState(() {
+      _pickingFolder = true;
+      _error = null;
+    });
     try {
-      path = await ref.read(folderPickerProvider).pickFolder();
-    } catch (_) {
-      setState(() => _error = 'The folder could not be opened.');
-      return;
+      final String? path;
+      try {
+        path = await ref.read(folderPickerProvider).pickFolder();
+      } catch (_) {
+        if (mounted) setState(() => _error = 'The folder could not be opened.');
+        return;
+      }
+      if (path == null) return;
+      await _start(
+        () => ref.read(courseSetupProvider).startFolder(path!),
+        WatchedFolder(id: '', path: path).name,
+      );
+    } finally {
+      if (mounted) setState(() => _pickingFolder = false);
     }
-    if (path == null) return;
-    await _start(
-      () => ref.read(courseSetupProvider).startFolder(path!),
-      WatchedFolder(id: '', path: path).name,
-    );
   }
 
   void _openPlan() {
@@ -112,38 +158,29 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     context.go('/plan');
   }
 
+  void _openCourse(String id) =>
+      context.go('/courses/${Uri.encodeComponent(id)}');
+
   @override
   Widget build(BuildContext context) {
     final Widget content = switch (_step) {
-      _Step.subject => _subjectStep(),
-      _Step.matches => _matchesStep(),
-      _Step.goal => _goalStep(),
-      _Step.processing => _processingStep(),
+      _Step.find => _findStep(),
+      _Step.plan => _planStep(),
+      _Step.ready => _readyStep(),
     };
-    final error = _error;
     return Scaffold(
       appBar: AppBar(title: const Text('Start learning')),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           MaxWidth(
             width: 720,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _StepHeader(step: _step),
-                const SizedBox(height: 24),
+                _Stepper(step: _step),
+                const SizedBox(height: 28),
                 content,
-                if (error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 16),
-                    child: Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
               ],
             ),
           ),
@@ -152,9 +189,12 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     );
   }
 
-  Widget _subjectStep() {
+  // ── Step 1: find ────────────────────────────────────────────────────────
+
+  Widget _findStep() {
     final theme = Theme.of(context);
-    final courses = ref.watch(coursesProvider).value ?? const [];
+    final moodle = ref.watch(moodleConnectionProvider).value;
+    final error = _error;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -162,159 +202,185 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           'What do you want to learn?',
           style: theme.textTheme.headlineSmall,
         ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _subject,
-          autofocus: true,
-          enabled: !_busy,
-          textInputAction: TextInputAction.search,
-          onSubmitted: (_) => _search(),
-          decoration: const InputDecoration(
-            hintText: 'e.g. Linear Algebra',
-            prefixIcon: Icon(Icons.search),
-            border: OutlineInputBorder(),
+        const SizedBox(height: 6),
+        Text(
+          moodle == null
+              ? 'Type a course name or code. We look in your Teams and '
+                    'OneDrive folders.'
+              : 'Type a course name or code. We look in Moodle and your '
+                    'Teams and OneDrive folders.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: ListenableBuilder(
-            listenable: _subject,
-            builder: (context, _) => FilledButton.icon(
-              onPressed: _busy || _subject.text.trim().isEmpty ? null : _search,
-              icon: _busy
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+        const SizedBox(height: 16),
+        ListenableBuilder(
+          listenable: _subject,
+          builder: (context, _) => TextField(
+            controller: _subject,
+            autofocus: true,
+            textInputAction: TextInputAction.search,
+            onChanged: _onTyped,
+            onSubmitted: (_) => _search(),
+            style: theme.textTheme.titleMedium,
+            decoration: InputDecoration(
+              hintText: 'e.g. Algorithms, Linear Algebra, AF',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     )
-                  : const Icon(Icons.travel_explore),
-              label: const Text('Find it'),
+                  : _subject.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear',
+                      icon: const Icon(Icons.close),
+                      onPressed: _clear,
+                    ),
             ),
           ),
         ),
-        if (courses.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          Text('Or one of your courses', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final c in courses)
-                ActionChip(
-                  label: Text(c.name),
-                  onPressed: _busy ? null : () => _search(c.name),
-                ),
-            ],
-          ),
-        ],
+        if (error != null) ...[const SizedBox(height: 12), _ErrorNote(error)],
+        const SizedBox(height: 24),
+        if (_matches case final matches?) _results(matches) else _yourCourses(),
+        const SizedBox(height: 28),
+        _CantFindIt(
+          moodleConnected: moodle != null,
+          busy: _busy,
+          picking: _pickingFolder,
+          onPickFolder: _pickFolder,
+        ),
       ],
     );
   }
 
-  Widget _matchesStep() {
+  Widget _yourCourses() {
     final theme = Theme.of(context);
-    final subject = _subject.text.trim();
-    if (_matches.isEmpty) {
-      final moodle = ref.watch(moodleConnectionProvider).value;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'We couldn’t find “$subject”',
-            style: theme.textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            moodle == null
-                ? 'Connect your university Moodle so we can look there, or '
-                      'choose the folder where its files are.'
-                : 'Choose the folder where its files are, or try another '
-                      'name.',
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              if (moodle == null)
-                FilledButton.icon(
-                  onPressed: () => context.go('/sources'),
-                  icon: const Icon(Icons.school_outlined),
-                  label: const Text('Connect Moodle'),
-                ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _pickFolder,
-                icon: const Icon(Icons.folder_open),
-                label: const Text('Choose a folder'),
+    final courses = ref.watch(coursesProvider).value ?? const [];
+    if (courses.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('ALREADY ADDED', style: theme.textTheme.labelSmall),
+        const SizedBox(height: 8),
+        for (final c in courses)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _ResultCard(
+              icon: Icons.school_outlined,
+              title: c.name,
+              subtitle: 'In your courses',
+              action: OutlinedButton(
+                onPressed: () => _openCourse(c.id),
+                child: const Text('Open'),
               ),
-              TextButton(
-                onPressed: _busy ? null : _back,
-                child: const Text('Search again'),
-              ),
-            ],
+            ),
           ),
-        ],
+      ],
+    );
+  }
+
+  Widget _results(List<CourseMatch> matches) {
+    final theme = Theme.of(context);
+    if (matches.isEmpty) {
+      return _ResultCard(
+        icon: Icons.search_off,
+        title: 'Nothing found for “$_query”',
+        subtitle:
+            'Check the spelling, try the course code, or add it another way '
+            'below.',
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          _matches.length == 1 ? 'Is this it?' : 'Which one is it?',
-          style: theme.textTheme.headlineSmall,
+          matches.length == 1
+              ? '1 MATCH FOR “${_query.toUpperCase()}”'
+              : '${matches.length} MATCHES FOR “${_query.toUpperCase()}”',
+          style: theme.textTheme.labelSmall,
         ),
-        const SizedBox(height: 16),
-        for (var i = 0; i < _matches.length; i++)
-          MatchTile(
-            match: _matches[i].candidate,
-            selected: i == _selected,
-            onTap: _busy ? () {} : () => setState(() => _selected = i),
-          ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              onPressed: _busy ? null : _startMatch,
-              icon: _busy
+        for (final (i, m) in matches.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _ResultCard(
+              icon: switch (m.candidate.source) {
+                MatchSource.moodle => Icons.school_outlined,
+                MatchSource.folder => Icons.folder_outlined,
+                MatchSource.syncedFolder => Icons.cloud_sync_outlined,
+              },
+              title: m.candidate.name,
+              subtitle: describeMatch(m.candidate),
+              detail: m.candidate.source == MatchSource.syncedFolder
+                  ? m.candidate.path
+                  : null,
+              highlighted: i == 0,
+              tag: i == 0 && matches.length > 1 ? 'Best match' : null,
+              action: _adding == m.candidate
                   ? const SizedBox.square(
-                      dimension: 16,
+                      dimension: 24,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.play_arrow),
-              label: const Text('Start with this'),
+                  : FilledButton.icon(
+                      onPressed: _busy ? null : () => _add(m.candidate),
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(
+                        m.candidate.source == MatchSource.folder
+                            ? 'Use'
+                            : 'Add',
+                      ),
+                    ),
             ),
-            TextButton(
-              onPressed: _busy ? null : _pickFolder,
-              child: const Text('None of these: choose a folder'),
-            ),
-            TextButton(
-              onPressed: _busy ? null : _back,
-              child: const Text('Search again'),
-            ),
-          ],
-        ),
+          ),
       ],
     );
   }
 
-  void _back() => setState(() {
-    _step = _Step.subject;
-    _error = null;
-  });
+  // ── Step 2: plan (optional) ─────────────────────────────────────────────
 
-  Widget _goalStep() {
+  Widget _planStep() {
     final theme = Theme.of(context);
+    final p = AppPalette.of(context);
     final courseId = _courseId!;
+    final name = _courseName ?? 'it';
     final existing = ref.watch(studyPlanProvider(courseId));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: p.accentSoft,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.check_circle, color: p.accent, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '$name added to your courses',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        Text('What’s your goal?', style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 6),
         Text(
-          'Why are you studying ${_courseName ?? 'it'}?',
-          style: theme.textTheme.headlineSmall,
+          'Pick a goal and how much time you have, and we spread the '
+          'lectures, reviews and practice over your days. You can also do '
+          'this later in Study plan.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         if (existing.hasValue)
@@ -327,25 +393,28 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
                 initial: existing.value,
                 onSaved: () {
                   ref.invalidate(studyPlanProvider(courseId));
-                  setState(() => _step = _Step.processing);
+                  setState(() => _step = _Step.ready);
                 },
               ),
             ),
           )
         else
           const LinearProgressIndicator(),
+        const SizedBox(height: 8),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton(
-            onPressed: () => setState(() => _step = _Step.processing),
-            child: const Text('Skip for now'),
+            onPressed: () => setState(() => _step = _Step.ready),
+            child: const Text('Skip, plan later'),
           ),
         ),
       ],
     );
   }
 
-  Widget _processingStep() {
+  // ── Step 3: lectures getting ready ──────────────────────────────────────
+
+  Widget _readyStep() {
     final theme = Theme.of(context);
     final courseId = _courseId!;
     final lectures = ref.watch(lecturesProvider(courseId)).value ?? const [];
@@ -367,32 +436,37 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
               : 'Processing $total lectures… ${ready.length} ready',
           style: theme.textTheme.headlineSmall,
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Text(
           total == 0
               ? 'New lecture files in ${_courseName ?? 'this course'} '
                     'appear here as soon as they are found.'
               : 'Notes, flashcards and quizzes are made for every lecture. '
-                    'You can start with the first ready one.',
+                    'Open the first ready one, or come back later.',
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
         const SizedBox(height: 16),
         LinearProgressIndicator(value: total == 0 ? null : done / total),
         const SizedBox(height: 16),
         for (final lecture in lectures)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              title: Text(lecture.title),
-              subtitle: LectureStatusBadge(lecture: lecture),
-              trailing: lecture.status == LectureStatus.ready
-                  ? const Icon(Icons.arrow_forward)
-                  : null,
-              onTap: lecture.status == LectureStatus.ready
-                  ? () => context.go(
-                      '/courses/${Uri.encodeComponent(courseId)}'
-                      '/lectures/${Uri.encodeComponent(lecture.id)}',
-                    )
-                  : null,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Card(
+              child: ListTile(
+                title: Text(lecture.title),
+                subtitle: LectureStatusBadge(lecture: lecture),
+                trailing: lecture.status == LectureStatus.ready
+                    ? const Icon(Icons.arrow_forward)
+                    : null,
+                onTap: lecture.status == LectureStatus.ready
+                    ? () => context.go(
+                        '/courses/${Uri.encodeComponent(courseId)}'
+                        '/lectures/${Uri.encodeComponent(lecture.id)}',
+                      )
+                    : null,
+              ),
             ),
           ),
         const SizedBox(height: 8),
@@ -406,8 +480,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
               label: const Text('Open my plan'),
             ),
             OutlinedButton(
-              onPressed: () =>
-                  context.go('/courses/${Uri.encodeComponent(courseId)}'),
+              onPressed: () => _openCourse(courseId),
               child: const Text('Open the course'),
             ),
           ],
@@ -417,40 +490,242 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
   }
 }
 
-class _StepHeader extends StatelessWidget {
-  const _StepHeader({required this.step});
+/// "1 Find your course — 2 Plan — 3 Get ready", with the current step lit.
+class _Stepper extends StatelessWidget {
+  const _Stepper({required this.step});
 
   final _Step step;
 
-  static const _labels = ['Subject', 'Find it', 'Goal', 'Process'];
+  static const _labels = ['Find your course', 'Plan (optional)', 'Get ready'];
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    Widget dot(int i) {
+      final done = i < step.index;
+      final current = i == step.index;
+      return Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done || current ? p.accent : p.surface,
+          border: Border.all(color: done || current ? p.accent : p.border),
+        ),
+        child: done
+            ? Icon(Icons.check, size: 16, color: p.onAccent)
+            : Text(
+                '${i + 1}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: current ? p.onAccent : p.muted,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      );
+    }
+
     return Wrap(
       spacing: 8,
-      runSpacing: 4,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (var i = 0; i < _labels.length; i++)
-          Chip(
-            visualDensity: VisualDensity.compact,
-            avatar: i < step.index
-                ? const Icon(Icons.check, size: 16)
-                : CircleAvatar(
-                    backgroundColor: i == step.index
-                        ? scheme.primary
-                        : scheme.surfaceContainerHighest,
-                    child: Text(
-                      '${i + 1}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: i == step.index ? scheme.onPrimary : null,
-                      ),
-                    ),
-                  ),
-            label: Text(_labels[i]),
-            backgroundColor: i == step.index ? scheme.primaryContainer : null,
+        for (var i = 0; i < _labels.length; i++) ...[
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              dot(i),
+              const SizedBox(width: 8),
+              Text(
+                _labels[i],
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: i == step.index ? p.ink : p.muted,
+                  fontWeight: i == step.index ? FontWeight.w700 : null,
+                ),
+              ),
+            ],
           ),
+          if (i < _labels.length - 1)
+            Container(width: 24, height: 1.5, color: p.border),
+        ],
+      ],
+    );
+  }
+}
+
+/// A search result or course row: icon, name, details and one action.
+class _ResultCard extends StatelessWidget {
+  const _ResultCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.detail,
+    this.action,
+    this.tag,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final String? detail;
+  final Widget? action;
+  final String? tag;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.raised,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: highlighted ? p.accent : p.border,
+          width: highlighted ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: p.accentSoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: p.accent, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(title, style: theme.textTheme.titleMedium),
+                    if (tag != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.accentSoft,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                        child: Text(
+                          tag!,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: p.accent,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(subtitle, style: theme.textTheme.bodySmall),
+                if (detail != null)
+                  Text(
+                    detail!,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall,
+                  ),
+              ],
+            ),
+          ),
+          if (action != null) ...[const SizedBox(width: 12), action!],
+        ],
+      ),
+    );
+  }
+}
+
+/// Always-visible ways in when search does not help.
+class _CantFindIt extends StatelessWidget {
+  const _CantFindIt({
+    required this.moodleConnected,
+    required this.busy,
+    required this.picking,
+    required this.onPickFolder,
+  });
+
+  final bool moodleConnected;
+  final bool busy;
+  final bool picking;
+  final VoidCallback onPickFolder;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Can’t find it?', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(
+            moodleConnected
+                ? 'Add the folder where its lecture files are.'
+                : 'Add the folder where its lecture files are, or connect '
+                      'Moodle so we can search there too.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: busy ? null : onPickFolder,
+                icon: picking
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.folder_open),
+                label: const Text('Choose a folder'),
+              ),
+              if (!moodleConnected)
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/sources'),
+                  icon: const Icon(Icons.school_outlined),
+                  label: const Text('Connect Moodle'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorNote extends StatelessWidget {
+  const _ErrorNote(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = Theme.of(context).colorScheme.error;
+    return Row(
+      children: [
+        Icon(Icons.error_outline, color: error, size: 18),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(message, style: TextStyle(color: error)),
+        ),
       ],
     );
   }
