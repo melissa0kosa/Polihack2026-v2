@@ -117,7 +117,7 @@ void main() {
     expect(calls, 2);
   });
 
-  testWidgets('empty state links to Sources', (tester) async {
+  testWidgets('empty state starts onboarding', (tester) async {
     final none = InMemoryCoursesRepository();
     addTearDown(none.dispose);
     await pumpApp(
@@ -125,13 +125,11 @@ void main() {
       overrides: [coursesRepositoryProvider.overrideWithValue(none)],
     );
     expect(find.text('No courses yet'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
 
-    await tester.tap(find.text('Go to Sources'));
+    await tester.tap(find.text('Start learning a subject'));
     await settle(tester);
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text('Sources')),
-      findsOneWidget,
-    );
+    expect(find.text('What do you want to learn?'), findsOneWidget);
   });
 
   testWidgets('lists courses with a lecture summary', (tester) async {
