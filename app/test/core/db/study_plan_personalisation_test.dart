@@ -123,9 +123,7 @@ void main() {
     expect(firstDay.map((t) => t.estimatedMinutes), [60, 30]);
     // more_cards: a flashcard block on review days.
     expect(
-      plan.tasks.where(
-        (t) => t.type == 'review_cards' && t.date != monday,
-      ),
+      plan.tasks.where((t) => t.type == 'review_cards' && t.date != monday),
       isNotEmpty,
     );
   });
