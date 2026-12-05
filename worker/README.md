@@ -36,3 +36,16 @@ Slide numbers are 1-based and times are in seconds, matching `Citation` in docs/
 **Speech-to-text** uses any OpenAI-compatible `/audio/transcriptions` endpoint. Set `TRANSCRIPTION_API_KEY` in `.env`; for Groq (cheaper, faster) also set `TRANSCRIPTION_API_URL=https://api.groq.com/openai/v1` and `TRANSCRIPTION_MODEL=whisper-large-v3-turbo`.
 
 **ffmpeg** comes with the `imageio-ffmpeg` package, so nothing extra to install. Set `FFMPEG_PATH` to use a specific binary.
+
+## Notes generation (`app/generate/`)
+
+`generate_notes(extraction, lecture_id, output_language)` returns a contract `Note` (docs/contracts.md §2.5) plus a suggested title:
+
+1. The lecture becomes Claude content blocks (`source.py`): slide text + speaker notes (images attached for slides with little text, max 20), or the transcript with `[t=start-end]` markers. The source is prompt-cached, so the verification pass and card generation (#21) reuse it cheaply.
+2. One structured-output call (`claude.py`, prompt in `prompts/notes.txt`) returns summary, sections/bullets, key concepts, glossary and exam topics, all with citations, written in `output_language`.
+3. Citations are checked: slide numbers must exist, times are snapped to the transcript line they fall in. Items with no valid citation are dropped; ids (`s1`, `s1b2`, `k1`, `e1`) are assigned by code.
+4. A verification pass marks each bullet `verified` if the source supports it (`VERIFY_NOTES=false` to skip). If it fails, notes are kept unverified.
+
+Model: `NOTES_MODEL` / `VERIFY_MODEL` (default `claude-opus-5-5`), effort `NOTES_EFFORT` (default `medium`). Server-side refusal fallback is on. Failures raise `GenerationError` (contract code `generation_failed`).
+
+**Credentials:** run `ant auth login` (browser sign-in, nothing to paste), or set `ANTHROPIC_API_KEY` in `.env`.

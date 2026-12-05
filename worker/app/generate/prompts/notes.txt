@@ -1,0 +1,18 @@
+Create study notes for the lecture above.
+
+{source_description}
+
+Write everything in the language with BCP-47 code "{output_language}", even if the lecture is in another language. Keep formulas, code and proper names as they are.
+
+Produce:
+- suggested_title: a short, clear title for the lecture.
+- summary: 3-6 sentences on what the lecture covers and why it matters, with citations.
+- sections: 3-8 sections following the lecture's structure. Each has a heading and 2-8 bullets. A bullet is one self-contained idea a student can learn from, explained simply. Prefer the lecturer's explanations and examples over generic textbook wording.
+- key_concepts: 4-12 of the most important concepts, each with a simple explanation and, if the lecture gives one, an example.
+- glossary: technical terms a student must know. If you write in a different language than the lecture, put the term as it appears in the lecture in original_term.
+- exam_topics: 1-6 topics most likely to be examined. Use what the lecturer emphasised, repeated or explicitly called important; say why in "why".
+
+Rules:
+- Every summary, bullet, concept, glossary entry and exam topic needs at least one citation pointing to where it is in the source. Add a short quote from the source when it helps.
+- Use only what the source says. If something is unclear in the source, leave it out rather than guess.
+- Use plain text. Inline `code` and **bold** are allowed; no headings or tables inside bullets.
