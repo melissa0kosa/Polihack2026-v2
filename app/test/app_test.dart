@@ -196,6 +196,33 @@ void main() {
     expect(find.text('Not syncing'), findsOneWidget);
   });
 
+  group('Settings ?section= (#299)', () {
+    Finder group(String title) =>
+        find.descendant(of: find.byType(ListView), matching: find.text(title));
+
+    testWidgets('preferences scrolls to the Study plan group', (tester) async {
+      await pumpApp(
+        tester,
+        size: large,
+        initialLocation: '/settings?section=preferences',
+      );
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(group('Study plan')).dy;
+      expect(top, inInclusiveRange(0, 300));
+    });
+
+    testWidgets('profile shows the Profile group at the top', (tester) async {
+      await pumpApp(
+        tester,
+        size: large,
+        initialLocation: '/settings?section=profile',
+      );
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(group('Profile')).dy;
+      expect(top, inInclusiveRange(0, 300));
+    });
+  });
+
   testWidgets('Settings: reading font, spacing, size and motion', (
     tester,
   ) async {
