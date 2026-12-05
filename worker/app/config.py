@@ -1,3 +1,6 @@
+import re
+
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Version of docs/contracts.md this worker implements.
@@ -15,6 +18,16 @@ class Settings(BaseSettings):
     # (ES256/RS256). SUPABASE_JWT_SECRET is optional, for the local `supabase start` stack only:
     # when set, HS256 tokens signed with it are accepted too. Leave it empty in production.
     supabase_url: str = ""
+
+    @field_validator("supabase_url")
+    @classmethod
+    def _project_url(cls, value: str) -> str:
+        """The project URL only. Supabase's dashboard also shows the REST API URL
+        (`…supabase.co/rest/v1/`); a pasted API path would double every address the
+        worker builds, so it is cut off here (#218)."""
+        value = value.strip().strip('"').strip("'").rstrip("/")
+        return re.sub(r"/(rest|auth|storage)/v1$", "", value)
+
     supabase_service_key: str = ""
     supabase_jwt_secret: str = ""
     # Write concept links (#173) to Supabase. Off until the `concept_links` migration exists.
