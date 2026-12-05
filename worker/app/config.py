@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     # Providers cap uploads at ~25 MB; 20 min of 24 kbps Opus is ~3.6 MB.
     transcription_chunk_sec: int = 1200
 
+    # Claude. Credentials: ANTHROPIC_API_KEY, or an `ant auth login` profile when empty.
+    notes_model: str = "claude-opus-5-5"
+    notes_effort: str = "medium"  # low | medium | high | xhigh | max
+    verify_notes: bool = True
+    verify_model: str = "claude-opus-5-5"
+
     # Optional explicit ffmpeg binary; default is ffmpeg on PATH, else the bundled one.
     ffmpeg_path: str = ""
 
