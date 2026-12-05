@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:drift/drift.dart' show DatabaseConnection;
@@ -16,6 +17,7 @@ import 'package:study_app/features/courses/data/in_memory_courses_repository.dar
 import 'package:study_app/features/onboarding/data/course_setup.dart';
 import 'package:study_app/features/onboarding/data/onboarding_providers.dart';
 import 'package:study_app/features/sources/data/folder_picker.dart';
+import 'package:study_app/features/sources/data/folder_survey.dart';
 import 'package:study_app/features/sources/data/moodle_auth.dart';
 import 'package:study_app/features/sources/data/sources_providers.dart';
 import 'package:study_app/features/sources/data/watched_folders.dart';
@@ -91,6 +93,9 @@ void main() {
   late FakePicker picker;
   late FakeMoodleAuthService moodle;
   late InMemoryWatchedFoldersService folders;
+  // Still scanning, unless a test says otherwise.
+  Future<FolderSurvey> Function(String) surveyor = (_) =>
+      Completer<FolderSurvey>().future;
 
   setUp(() {
     db = AppDatabase(
@@ -160,6 +165,7 @@ void main() {
           folderPickerProvider.overrideWithValue(picker),
           moodleAuthServiceProvider.overrideWithValue(moodle),
           watchedFoldersServiceProvider.overrideWithValue(folders),
+          folderSurveyorProvider.overrideWithValue((p) => surveyor(p)),
         ],
         child: StudyApp(initialLocation: location),
       ),
@@ -319,6 +325,57 @@ void main() {
     await tapAdd(tester);
     await tapText(tester, 'Skip, plan later');
     expect(find.text('Looking for lectures…'), findsOneWidget);
+  });
+
+  group('folder course with no lectures yet (#178)', () {
+    setUp(() async {
+      await courses.dispose();
+      courses = InMemoryCoursesRepository(
+        courses: const [Course(id: 'c', name: 'Algorithms Lectures')],
+      );
+    });
+    tearDown(() => surveyor = (_) => Completer<FolderSurvey>().future);
+
+    testWidgets('an empty folder says so and offers another', (tester) async {
+      final surveyed = <String>[];
+      surveyor = (path) async {
+        surveyed.add(path);
+        return const FolderSurvey(others: {'zip': 1});
+      };
+      await pumpAt(tester, '/courses/start');
+      await search(tester, 'algo');
+      await tapAdd(tester, at: 1);
+      await tapText(tester, 'Skip, plan later');
+
+      expect(surveyed, [r'C:\Teams\Algorithms - Documents\Lectures']);
+      expect(find.text('No lectures found in this folder'), findsOneWidget);
+      expect(find.textContaining('This folder has: 1 .zip.'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+
+      picker.result = r'C:\Teams\Algorithms - Documents\Slides';
+      await tapText(tester, 'Choose another folder');
+      expect(setup.folders.last, r'C:\Teams\Algorithms - Documents\Slides');
+    });
+
+    testWidgets('lecture files found: says how many', (tester) async {
+      surveyor = (_) async => const FolderSurvey(lectures: 9);
+      await pumpAt(tester, '/courses/start');
+      await search(tester, 'algo');
+      await tapAdd(tester, at: 1);
+      await tapText(tester, 'Skip, plan later');
+      expect(
+        find.text('Found 9 lectures in Algorithms Lectures'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('still scanning: keeps looking', (tester) async {
+      await pumpAt(tester, '/courses/start');
+      await search(tester, 'algo');
+      await tapAdd(tester, at: 1);
+      await tapText(tester, 'Skip, plan later');
+      expect(find.text('Looking for lectures…'), findsOneWidget);
+    });
   });
 
   testWidgets('Courses screen button opens onboarding', (tester) async {

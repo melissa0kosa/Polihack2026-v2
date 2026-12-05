@@ -11,6 +11,7 @@ import 'data/processing_status.dart';
 import 'widgets/lecture_status_badge.dart';
 import 'widgets/processing_pause_banner.dart';
 import 'widgets/resync_button.dart';
+import 'widgets/sign_in_notice.dart';
 import 'widgets/state_views.dart';
 
 /// One course with its lectures and their processing status.
@@ -87,6 +88,7 @@ class CourseDetailScreen extends ConsumerWidget {
         child: Column(
           children: [
             const ProcessingPauseBanner(),
+            SignInToProcessNotice(lectures: list),
             if (list.where((l) => l.status == LectureStatus.failed).length
                 case final failed when failed > 1)
               Padding(

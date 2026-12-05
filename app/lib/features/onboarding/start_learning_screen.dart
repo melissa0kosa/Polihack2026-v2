@@ -9,7 +9,9 @@ import '../../core/models/lecture.dart';
 import '../../core/onboarding/subject_matcher.dart';
 import '../courses/data/courses_providers.dart';
 import '../courses/widgets/lecture_status_badge.dart';
+import '../courses/widgets/sign_in_notice.dart';
 import '../courses/widgets/state_views.dart';
+import '../sources/data/folder_survey.dart';
 import '../sources/data/sources_providers.dart';
 import '../sources/data/watched_folders.dart';
 import '../study_plan/data/study_plan_providers.dart';
@@ -57,6 +59,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
   String? _info;
   String? _courseId;
   String? _courseName;
+
+  /// The course's folder, for folder courses: to tell "still looking" from
+  /// "no lectures in it" (#178).
+  String? _coursePath;
 
   bool get _busy => _adding != null || _pickingFolder;
 
@@ -113,7 +119,11 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     _onTyped('');
   }
 
-  Future<void> _start(Future<String> Function() start, String name) async {
+  Future<void> _start(
+    Future<String> Function() start,
+    String name, {
+    String? path,
+  }) async {
     setState(() {
       _error = null;
       _info = null;
@@ -124,6 +134,7 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
       setState(() {
         _courseId = id;
         _courseName = name;
+        _coursePath = path;
         _step = _Step.plan;
       });
     } on FolderException catch (e) {
@@ -140,7 +151,11 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
 
   Future<void> _add(MatchCandidate match) async {
     setState(() => _adding = match);
-    await _start(() => ref.read(courseSetupProvider).start(match), match.name);
+    await _start(
+      () => ref.read(courseSetupProvider).start(match),
+      match.name,
+      path: match.source == MatchSource.moodle ? null : match.path,
+    );
     if (mounted) setState(() => _adding = null);
   }
 
@@ -161,10 +176,21 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
       await _start(
         () => ref.read(courseSetupProvider).startFolder(path!),
         WatchedFolder(id: '', path: path).name,
+        path: path,
       );
     } finally {
       if (mounted) setState(() => _pickingFolder = false);
     }
+  }
+
+  /// Back to step 1 and the folder dialog, after an empty folder.
+  void _chooseAnotherFolder() {
+    setState(() {
+      _step = _Step.find;
+      _courseId = null;
+      _coursePath = null;
+    });
+    _pickFolder();
   }
 
   void _openPlan() {
@@ -438,12 +464,24 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
     final failed = lectures.where((l) => l.status == LectureStatus.failed);
     final done = ready.length + failed.length;
     final total = lectures.length;
+    final path = _coursePath;
+    final survey = total == 0 && path != null
+        ? ref.watch(folderSurveyProvider(path)).value
+        : null;
+    final nothingHere = survey != null && survey.lectures == 0;
+    final name = _courseName ?? 'this course';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          total == 0
+          nothingHere
+              ? 'No lectures found in this folder'
+              : total == 0 && survey != null
+              ? survey.lectures == 1
+                    ? 'Found 1 lecture in $name'
+                    : 'Found ${survey.lectures} lectures in $name'
+              : total == 0
               ? 'Looking for lectures…'
               : done == total
               ? total == 1
@@ -454,8 +492,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          total == 0
-              ? 'New lecture files in ${_courseName ?? 'this course'} '
+          nothingHere
+              ? survey.nothingFoundReason
+              : total == 0
+              ? 'New lecture files in $name '
                     'appear here as soon as they are found.'
               : 'Notes, flashcards and quizzes are made for every lecture. '
                     'Open the first ready one, or come back later.',
@@ -463,8 +503,10 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
+        SignInToProcessNotice(lectures: lectures),
         const SizedBox(height: 16),
-        LinearProgressIndicator(value: total == 0 ? null : done / total),
+        if (!nothingHere)
+          LinearProgressIndicator(value: total == 0 ? null : done / total),
         const SizedBox(height: 16),
         for (final lecture in lectures)
           Padding(
@@ -490,15 +532,27 @@ class _StartLearningScreenState extends ConsumerState<StartLearningScreen> {
           spacing: 12,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              onPressed: _openPlan,
-              icon: const Icon(Icons.today),
-              label: const Text('Open my plan'),
-            ),
-            OutlinedButton(
-              onPressed: () => _openCourse(courseId),
-              child: const Text('Open the course'),
-            ),
+            if (nothingHere) ...[
+              FilledButton.icon(
+                onPressed: _chooseAnotherFolder,
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Choose another folder'),
+              ),
+              OutlinedButton(
+                onPressed: () => _openCourse(courseId),
+                child: const Text('Open the course anyway'),
+              ),
+            ] else ...[
+              FilledButton.icon(
+                onPressed: _openPlan,
+                icon: const Icon(Icons.today),
+                label: const Text('Open my plan'),
+              ),
+              OutlinedButton(
+                onPressed: () => _openCourse(courseId),
+                child: const Text('Open the course'),
+              ),
+            ],
           ],
         ),
       ],
