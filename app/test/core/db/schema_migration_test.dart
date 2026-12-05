@@ -48,6 +48,7 @@ void main() {
           setup: (raw) {
             if (downgraded) return;
             downgraded = true;
+            _dropV6(raw);
             raw.execute('DROP TABLE study_plans');
             raw.execute(_v1StudyPlans);
             raw.execute(_v1Plan);
@@ -87,7 +88,7 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 4);
+      expect(version.data.values.single, 5);
     },
   );
 
@@ -130,6 +131,7 @@ void main() {
           setup: (raw) {
             if (downgraded) return;
             downgraded = true;
+            _dropV6(raw);
             raw.execute('ALTER TABLE study_plans DROP COLUMN adjustments');
             raw.execute('ALTER TABLE study_plans DROP COLUMN advice_text');
             _dropV7(raw);
@@ -156,7 +158,7 @@ void main() {
       expect(prefs.aiAdvice, isFalse);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 4);
+      expect(version.data.values.single, 5);
     },
   );
 
@@ -188,6 +190,7 @@ void main() {
           setup: (raw) {
             if (downgraded) return;
             downgraded = true;
+            _dropV6(raw);
             _dropV9(raw);
             raw.execute('PRAGMA user_version = 3');
           },
@@ -204,9 +207,50 @@ void main() {
       expect(row.storagePath, isNull);
       expect(row.storedAt, isNull);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 4);
+      expect(version.data.values.single, 5);
     },
   );
+
+  test('v4 -> v5 adds course sources and duplicate lectures (#140)', () async {
+    final fresh = AppDatabase(NativeDatabase(file));
+    await fresh
+        .into(fresh.courses)
+        .insert(
+          CoursesCompanion.insert(
+            id: 'c1',
+            name: 'Databases',
+            source: 'folder',
+          ),
+        );
+    await fresh.close();
+
+    var downgraded = false;
+    final db = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          if (downgraded) return;
+          downgraded = true;
+          _dropV6(raw);
+          raw.execute('PRAGMA user_version = 4');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    expect((await db.select(db.courses).getSingle()).name, 'Databases');
+    expect(await db.select(db.courseSources).get(), isEmpty);
+    expect((await db.select(db.lectures).get()), isEmpty);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, 5);
+  });
+}
+
+/// Removes what schema version 5 (contract v6) added.
+void _dropV6(dynamic raw) {
+  raw.execute('DROP TABLE IF EXISTS course_sources');
+  raw.execute('ALTER TABLE source_files DROP COLUMN course_source_id');
+  raw.execute('ALTER TABLE lectures DROP COLUMN duplicate_of');
 }
 
 /// Removes what schema version 4 (contract v9) added to source files.

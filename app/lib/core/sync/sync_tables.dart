@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../db/course_sources.dart';
 import '../db/database.dart';
 import '../db/study_preferences_repository.dart';
 
@@ -47,6 +48,8 @@ class SyncTable {
     this.remoteOwnedValues = const {},
     this.localRequestValues = const {},
     this.beforePush,
+    this.omitWhenNull = const {},
+    this.optional = false,
   });
 
   /// Table name, the same locally and in Supabase.
@@ -96,13 +99,22 @@ class SyncTable {
   /// would reject into one it accepts (`study_preferences`, #247).
   final Future<void> Function(AppDatabase db)? beforePush;
 
+  /// Columns left out of a push while null, so a server without them (older migration) still
+  /// accepts the row: PostgREST rejects unknown columns even when they are null.
+  final Set<String> omitWhenNull;
+
+  /// True for a table the server may not have yet (its migration not applied): a failed pull
+  /// is skipped instead of stopping the whole sync round, and pushes are retried later.
+  final bool optional;
+
   /// Turns a local row into the JSON pushed to Supabase.
   Map<String, Object?> toRemote(DataClass row) {
     final json = row.toJson(serializer: const SyncSerializer());
     json
       ..remove('dirty')
       ..remove('server_updated_at')
-      ..removeWhere((k, _) => localOnly.contains(k));
+      ..removeWhere((k, _) => localOnly.contains(k))
+      ..removeWhere((k, v) => v == null && omitWhenNull.contains(k));
     final allowed = appColumns;
     if (allowed != null) {
       const always = {'created_at', 'updated_at', 'deleted_at'};
@@ -132,10 +144,20 @@ final List<SyncTable> syncTables = [
     localOnly: const {'folder_path'},
   ),
   SyncTable(
+    name: 'course_sources',
+    table: (db) => db.courseSources,
+    fromJson: CourseSourceRow.fromJson,
+    localOnly: const {'folder_path'},
+    // Courses from builds before contract v6 get their first source here (#140).
+    beforePush: CourseSourcesRepository.ensureFirstSources,
+    optional: true,
+  ),
+  SyncTable(
     name: 'source_files',
     table: (db) => db.sourceFiles,
     fromJson: SourceFileRow.fromJson,
     localOnly: const {'local_path'},
+    omitWhenNull: const {'course_source_id'},
   ),
   SyncTable(
     name: 'lectures',
@@ -158,9 +180,10 @@ final List<SyncTable> syncTables = [
       'estimated_minutes',
       'processed_at',
       'suggested_title',
+      'duplicate_of',
     },
     remoteOwnedValues: const {
-      'status': {'processing', 'ready', 'failed'},
+      'status': {'processing', 'ready', 'failed', 'duplicate'},
     },
     localRequestValues: const {
       'status': {'pending'},

@@ -12,6 +12,7 @@ part 'database.g.dart';
 @DriftDatabase(
   tables: [
     Courses,
+    CourseSources,
     SourceFiles,
     Lectures,
     Notes,
@@ -41,13 +42,13 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      for (final statement in _indexes) {
+      for (final statement in [..._indexes, _courseSourcesIndex]) {
         await customStatement(statement);
       }
     },
@@ -81,8 +82,18 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(sourceFiles, sourceFiles.storagePath);
         await m.addColumn(sourceFiles, sourceFiles.storedAt);
       }
+      if (from < 5) {
+        // Contract v6 (#140): several sources per course, duplicate lectures.
+        await m.createTable(courseSources);
+        await m.addColumn(sourceFiles, sourceFiles.courseSourceId);
+        await m.addColumn(lectures, lectures.duplicateOf);
+        await customStatement(_courseSourcesIndex);
+      }
     },
   );
+
+  static const _courseSourcesIndex =
+      'CREATE INDEX course_sources_course_idx ON course_sources (course_id)';
 
   // Indexes for the screens' queries, the planner and due cards.
   static const _indexes = [

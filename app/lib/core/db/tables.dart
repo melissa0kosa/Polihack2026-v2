@@ -44,11 +44,34 @@ class Courses extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
+/// §2.13: where a course's files come from. A course has zero or more sources.
+@DataClassName('CourseSourceRow')
+class CourseSources extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get courseId => text()();
+
+  /// `folder` | `moodle`.
+  TextColumn get kind => text()();
+  TextColumn get name => text()();
+
+  /// `kind = folder`: the watched folder on this device. Local only, never synced.
+  TextColumn get folderPath => text().nullable()();
+  TextColumn get moodleSiteUrl => text().nullable()();
+  IntColumn get moodleCourseId => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// §2.2
 @DataClassName('SourceFileRow')
 class SourceFiles extends Table with SyncColumns {
   TextColumn get id => text()();
   TextColumn get courseId => text()();
+
+  /// The source it was found in (§2.13); null for `origin = upload` and for files made by
+  /// builds before contract v6. Not pushed while null (older servers lack the column).
+  TextColumn get courseSourceId => text().nullable()();
   TextColumn get lectureId => text().nullable()();
   TextColumn get origin => text()();
   TextColumn get fileName => text()();
@@ -90,6 +113,9 @@ class Lectures extends Table with SyncColumns {
   IntColumn get estimatedMinutes => integer().nullable()();
   DateTimeColumn get processedAt => dateTime().nullable()();
   TextColumn get suggestedTitle => text().nullable()();
+
+  /// Set by the worker with `status = duplicate`: the lecture with the same content (§2.3).
+  TextColumn get duplicateOf => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

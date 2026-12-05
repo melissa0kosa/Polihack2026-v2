@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/db/course_sources.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
 import 'package:study_app/core/db/study_preferences_repository.dart';
@@ -18,6 +19,9 @@ class FakeRemote implements RemoteStore {
   var _tick = 0;
   bool offline = false;
   Set<String> rejectIds = {};
+
+  /// Tables this server lacks (migration not applied): every request on them fails.
+  Set<String> missingTables = {};
   void Function(String table)? onUpsert;
 
   /// Tables with one live row per user, like Supabase's `study_preferences_one_per_user`.
@@ -47,6 +51,9 @@ class FakeRemote implements RemoteStore {
     required int limit,
   }) async {
     if (offline) throw Exception('offline');
+    if (missingTables.contains(table)) {
+      throw Exception('relation does not exist');
+    }
     final rows =
         (tables[table]?.values ?? const <Map<String, Object?>>[])
             .where(
@@ -71,6 +78,9 @@ class FakeRemote implements RemoteStore {
     required String onConflict,
   }) async {
     if (offline) throw Exception('offline');
+    if (missingTables.contains(table)) {
+      throw Exception('relation does not exist');
+    }
     onUpsert?.call(table);
     final key = onConflict == 'id' ? 'id' : 'card_id';
     if (rows.any((r) => rejectIds.contains(r[key]))) {
@@ -128,7 +138,9 @@ void main() {
         CoursesCompanion.insert(
           id: id,
           name: name,
-          source: 'folder',
+          // Manual: no course source, so these tests see only their own rows (#140 sources
+          // have their own tests below).
+          source: 'manual',
           folderPath: Value(folderPath),
           updatedAt: Value(updatedAt ?? t0),
           dirty: Value(dirty),
@@ -794,5 +806,168 @@ void main() {
         expect((await prefs('b')).deletedAt, isNull);
       },
     );
+  });
+
+  group('course sources (#140)', () {
+    Future<void> folderCourse(String id, {String? folderPath}) => db
+        .into(db.courses)
+        .insert(
+          CoursesCompanion.insert(
+            id: id,
+            name: 'Databases',
+            source: 'folder',
+            folderPath: Value(folderPath),
+            updatedAt: Value(t0),
+            dirty: const Value(true),
+          ),
+        );
+
+    test('a folder course pushes its first source after the course, without the folder', () async {
+      await folderCourse('c1', folderPath: r'C:\Teams\DB');
+      remote.onUpsert = (table) =>
+          remote.upserts.putIfAbsent('order', () => []).add([
+            {'table': table},
+          ]);
+      await sync.syncOnce();
+
+      final order = [
+        for (final b in remote.upserts['order']!) b.single['table'],
+      ];
+      expect(
+        order.indexOf('courses'),
+        lessThan(order.indexOf('course_sources')),
+      );
+      final sent = remote.upserts['course_sources']!.single.single;
+      expect(sent['id'], firstSourceId('c1'));
+      expect(sent['course_id'], 'c1');
+      expect(sent['kind'], 'folder');
+      expect(sent.containsKey('folder_path'), isFalse);
+      final local = await db.select(db.courseSources).getSingle();
+      expect(local.dirty, isFalse);
+      expect(local.folderPath, r'C:\Teams\DB');
+    });
+
+    test('a source the server already has is not written again', () async {
+      remote.put('courses', {
+        'id': 'c1',
+        'name': 'Databases',
+        'code': null,
+        'source': 'folder',
+        'moodle_site_url': null,
+        'moodle_course_id': null,
+        'color': null,
+        'updated_at': '2026-12-05T09:00:00.000Z',
+      });
+      remote.put('course_sources', {
+        'id': firstSourceId('c1'),
+        'course_id': 'c1',
+        'kind': 'folder',
+        'name': 'Teams: Databases',
+        'moodle_site_url': null,
+        'moodle_course_id': null,
+        'updated_at': '2026-12-05T09:00:00.000Z',
+      });
+      await sync.syncOnce();
+
+      expect(remote.upserts['course_sources'], isNull);
+      expect(
+        (await db.select(db.courseSources).getSingle()).name,
+        'Teams: Databases',
+      );
+    });
+
+    test('a server without course_sources: the rest still syncs, sources retry later', () async {
+      remote.missingTables = {'course_sources'};
+      await folderCourse('c1');
+      final result = await sync.syncOnce();
+
+      expect(remote.tables['courses']!.keys, ['c1']);
+      expect(result.failed, 1);
+      expect((await db.select(db.courseSources).getSingle()).dirty, isTrue);
+
+      remote.missingTables = {};
+      await sync.syncOnce();
+      expect(remote.tables['course_sources']!.keys, [firstSourceId('c1')]);
+    });
+
+    test(
+      'a source file without a course source does not send the column',
+      () async {
+        await db
+            .into(db.sourceFiles)
+            .insert(
+              SourceFilesCompanion.insert(
+                id: 'sf1',
+                courseId: 'c1',
+                origin: 'upload',
+                fileName: 'a.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 1,
+                sha256: 'ab' * 32,
+                fileModifiedAt: t0,
+                dirty: const Value(true),
+              ),
+            );
+        await db
+            .into(db.sourceFiles)
+            .insert(
+              SourceFilesCompanion.insert(
+                id: 'sf2',
+                courseId: 'c1',
+                courseSourceId: const Value('s1'),
+                origin: 'folder',
+                fileName: 'b.pdf',
+                mimeType: 'application/pdf',
+                sizeBytes: 1,
+                sha256: 'cd' * 32,
+                fileModifiedAt: t0,
+                dirty: const Value(true),
+              ),
+            );
+        await sync.syncOnce();
+
+        final sent = {
+          for (final r in remote.upserts['source_files']!.single) r['id']: r,
+        };
+        expect(sent['sf1']!.containsKey('course_source_id'), isFalse);
+        expect(sent['sf2']!['course_source_id'], 's1');
+      },
+    );
+
+    test('a duplicate from the worker wins over a stale local edit and is never pushed back', () async {
+      await db
+          .into(db.lectures)
+          .insert(
+            LecturesCompanion.insert(
+              id: 'l1',
+              courseId: 'c1',
+              sourceFileId: 'sf1',
+              title: 'Curs 1',
+              outputLanguage: 'en',
+              status: const Value('queued'),
+              updatedAt: Value(t0.add(const Duration(hours: 1))),
+              dirty: const Value(true),
+            ),
+          );
+      remote.put('lectures', {
+        'id': 'l1',
+        'course_id': 'c1',
+        'source_file_id': 'sf1',
+        'title': 'Curs 1',
+        'order_index': 0,
+        'status': 'duplicate',
+        'duplicate_of': 'l0',
+        'output_language': 'en',
+        'updated_at': t0.toIso8601String(),
+      });
+      await sync.syncOnce();
+
+      final row = await db.select(db.lectures).getSingle();
+      expect(row.status, 'duplicate');
+      expect(row.duplicateOf, 'l0');
+      final pushed = remote.upserts['lectures']!.last.single;
+      expect(pushed.containsKey('status'), isFalse);
+      expect(pushed.containsKey('duplicate_of'), isFalse);
+    });
   });
 }

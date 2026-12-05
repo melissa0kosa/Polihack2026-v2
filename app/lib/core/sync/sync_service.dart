@@ -61,7 +61,13 @@ class SyncService {
     var pushed = 0;
     var failed = 0;
     for (final spec in _tables) {
-      pulled += await _pull(spec);
+      try {
+        pulled += await _pull(spec);
+      } catch (e) {
+        if (!spec.optional) rethrow;
+        // E.g. the server's migration for this table is not applied yet.
+        debugPrint('Sync pull of ${spec.name} skipped: $e');
+      }
     }
     for (final spec in _tables.where((t) => t.pushable)) {
       final (ok, bad) = await _push(spec);
