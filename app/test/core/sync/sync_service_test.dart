@@ -533,6 +533,35 @@ void main() {
       });
     });
 
+    test('local changes trigger a debounced round; its own writes do not', () {
+      fakeAsync((async) {
+        final controller = SyncController(
+          sync,
+          canSync: () => true,
+          interval: const Duration(hours: 1),
+          debounce: const Duration(seconds: 2),
+        );
+        var rounds = 0;
+        controller.results.listen((_) => rounds++);
+        db.tableUpdates().listen((_) => controller.notifyLocalChange());
+        controller.start();
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, 1);
+
+        localCourse('c1', 'New');
+        async.elapse(const Duration(seconds: 1));
+        expect(rounds, 1, reason: 'debounced');
+        async.elapse(const Duration(seconds: 2));
+        expect(rounds, 2);
+        expect(remote.tables['courses']!['c1'], isNotNull);
+
+        // Marking the row clean was a write, but it happened during the round.
+        async.elapse(const Duration(minutes: 5));
+        expect(rounds, 2);
+        controller.dispose();
+      });
+    });
+
     test('does nothing while signed out', () {
       fakeAsync((async) {
         localCourse('c1', 'A');

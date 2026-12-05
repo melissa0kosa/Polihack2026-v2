@@ -34,6 +34,7 @@ class SyncController {
   Timer? _timer;
   int _failures = 0;
   bool _started = false;
+  bool _busy = false;
 
   final _results = StreamController<SyncResult>.broadcast();
 
@@ -49,9 +50,10 @@ class SyncController {
     _schedule(Duration.zero);
   }
 
-  /// Call after the app writes to the local database.
+  /// Call after the app writes to the local database. Ignored while a round is running, since
+  /// the round's own writes would otherwise schedule another one.
   void notifyLocalChange() {
-    if (_started && _failures == 0) _schedule(debounce);
+    if (_started && !_busy && _failures == 0) _schedule(debounce);
   }
 
   /// Runs a round now (e.g. after sign-in or a "sync now" button).
@@ -74,6 +76,7 @@ class SyncController {
       if (_started) _schedule(interval);
       return null;
     }
+    _busy = true;
     try {
       final result = await _service.syncOnce();
       _failures = 0;
@@ -91,6 +94,8 @@ class SyncController {
       debugPrint('Sync failed ($_failures in a row), retrying in $backoff: $e');
       if (_started) _schedule(backoff);
       return null;
+    } finally {
+      _busy = false;
     }
   }
 }
