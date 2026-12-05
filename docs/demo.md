@@ -66,44 +66,60 @@ quota; only the questions asked on stage do (1–3 s each on the free tier).
 
 ## 2. The 3-minute script
 
+**One story, done flawlessly:** *"I said I want to study Linear Algebra, and everything else
+happened by itself."* The demo shows the problem we solve (the student does nothing; the
+studying is ready), not a list of features. Anything not in this table is not shown on stage.
+
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Title slide | "Every student has a folder of lecture slides and recordings they never get through. We turn every lecture into notes, flashcards and a study plan, automatically, from the tools students already use." |
-| 0:20 | App: **Courses** | "I connected my Teams folder and Moodle once. Every new lecture is picked up on its own." Point at the three courses and their source badges. |
-| 0:40 | **Linear Algebra → Curs 9** notes | "This lecture is in Romanian. The notes are in English, my language." Tap a citation: "Every point links back to the exact slide. Nothing is made up: a second AI pass checks each point against the source." |
-| 1:15 | **Operating Systems → Deadlocks** | "This one was a recording. Tap a citation and you get the exact moment in the lecture." |
-| 1:30 | **Chat** (Linear Algebra) | Ask: *"Why can't the zero vector be an eigenvector?"* "I asked in English; the slides are in Romanian. The answer cites the slide, and if my lectures don't cover something, it says so instead of guessing." |
-| 1:50 | **Flashcards** | Flip two cards. "Cards are scheduled with FSRS, the spaced-repetition algorithm behind Anki, so you review just before you'd forget." |
-| 2:05 | **Quiz** | Answer one right, one wrong, show the explanation and the citation. "Wrong answers tell you which slide to re-read." |
-| 2:25 | **Study plan** | Enter the exam date and hours per day. "It plans every day until the exam: new lectures first, then reviews of your weakest topics, then mock quizzes." |
-| 2:45 | Turn Wi-Fi off, keep studying | "And it all works offline. The heavy AI work runs once in the cloud; studying happens on your device." |
-| 2:55 | Close | "Zero friction: you just go to class. We do the rest." |
+| 0:00 | Title slide | "Every student has a folder of lecture slides and recordings they never get through. Turning them into something you can study takes hours, every week." |
+| 0:15 | **Onboarding** (#79): type *Linear Algebra* | "All I do is say what I want to learn." The app finds the Moodle course and shows what it found. Pick **Exam coming up**, set the date and 2 h/day. "That's the only question it asks." |
+| 0:40 | **Courses** | "Everything was picked up on its own: Moodle, and the Teams folder for my other courses. New lectures keep arriving without me doing anything." Point at the source badges. |
+| 0:55 | **Linear Algebra → Curs 9** notes | "This lecture is in Romanian; the notes are in English, my language." Tap a citation: "Every point links to the exact slide, and is checked against it: if the quote isn't on the slide, the point isn't marked verified." |
+| 1:25 | **Operating Systems → Deadlocks** | "This one was a recording. Tap a citation and you jump to the moment it was said." (Keep it short.) |
+| 1:40 | **Flashcards** | Flip two cards, grade them. "Scheduled with FSRS, the spaced-repetition algorithm behind Anki: you review just before you'd forget." |
+| 2:00 | **Quiz** | Answer one right, one wrong; show the explanation and the citation. "A wrong answer tells you which slide to re-read." |
+| 2:20 | **Study plan / Today** | "And this is my day, planned from the exam date I gave at the start: new lectures first, then my weakest topics, then mock exams." |
+| 2:40 | Turn Wi-Fi off, keep studying | "It all works offline. The AI work happens once, in the background; studying happens on your device." |
+| 2:50 | Close | "Zero friction: you go to class, we do the rest." |
+
+**Optional ending: chat (15 s, only if we are ahead of time and the Wi-Fi works).** Linear
+Algebra chat, ask *"Why can't the zero vector be an eigenvector?"*: "And you can ask your
+lectures anything; the answer cites the Romanian slide." Otherwise keep chat for the Q&A, as
+the answer to "why not NotebookLM?". Never let it eat time from the rows above.
 
 Backup lines for judges:
-- **Cost:** free AI tiers for the demo; about $0.02 per lecture on the cheap model tier,
-  with caching and deduplication (a lecture shared by a whole class is processed once).
+- **"Why not NotebookLM / ChatGPT?"** They wait for you to upload files and ask questions. Ours
+  comes to you: every lecture is picked up and turned into notes, cards and a plan without you
+  doing anything. (Show the chat here if they ask about asking questions.)
+- **Cost:** free AI tiers for the demo; about $0.01 per lecture on Claude Haiku (2 model calls,
+  quotes checked by code), with caching and deduplication: a lecture shared by a whole class is
+  processed once.
 - **"Everyday"?** The everyday problem is the lecture itself: every day there's a new one
   you haven't processed. Exams are when it pays off.
 - **Privacy:** files stay on the student's computer; only extracted text and compressed
   audio go to the worker.
+- **Phone?** Same Flutter code; the phone app is for reviewing on the go (roadmap slide).
 
 ## 3. Fallback plan
 
 | If this fails | Do this |
 |---|---|
 | Live processing (optional) is slow or fails | Say "this takes about a minute, here's one I prepared" and open the same lecture from the pack. |
-| No Wi-Fi at the venue | The demo runs from the pack. Skip the live steps and show the chat from the backup video. |
-| Chat is slow or says the model is unavailable | Gemini's free **daily** quota may be used up (the worker then switches to the lighter model by itself). Ask the second prepared question once; otherwise play the chat clip from the backup video. |
+| No Wi-Fi at the venue | The demo runs from the pack; nothing in the main script needs the internet. Skip the optional chat ending. |
+| Chat (optional ending) is slow or says the model is unavailable | Skip it: "you can also ask your lectures questions, happy to show it after." Gemini's free **daily** quota may be used up. |
 | The app crashes on the demo laptop | Restart it (keep it pinned to the taskbar). Second laptop with the same build, already open on the Courses screen. |
 | Both laptops fail | Screen recording of the full demo (record it after the second rehearsal) on a USB stick and in the cloud. |
-| A screen isn't finished by demo day | Cut its row from the script; do not demo half-working features. |
+| A screen isn't finished by demo day | Cut its row from the script; do not demo half-working features. If onboarding (#79) isn't ready, start at **Courses** with: "I connected Moodle and my Teams folder once." |
 
 ## 4. Before demo day (checklist)
 
 - [ ] The app loads the demo pack offline (see "Open work" below).
-- [ ] Demo pack loaded into the worker for the demo account (`load_demo_pack.py`); both chat
-      questions tried once the day before. **Don't** rebuild the pack or test heavily on demo
-      day: the free Gemini quota is per day.
+- [ ] The onboarding in demo mode finds **Linear Algebra** and the plan it creates matches the
+      "Today" screen shown at 2:20.
+- [ ] Optional chat ending only: demo pack loaded into the worker for the demo account
+      (`load_demo_pack.py`), the question tried once the day before. **Don't** rebuild the pack
+      or test heavily on demo day: the free Gemini quota is per day.
 - [ ] Release build of the app installed on both laptops; Wi-Fi off test passed.
 - [ ] Rehearsal 1 end to end, with a timer. Fix whatever ran over.
 - [ ] Rehearsal 2 end to end, recorded as the backup video.
@@ -111,11 +127,11 @@ Backup lines for judges:
 
 ## 5. Open work for the demo
 
-- **Load the pack in the app** (@nastied, @amabarbus): a demo mode that reads `demo/pack/` (as
-  Flutter assets or from disk) into the existing repositories instead of the hard-coded demo
-  data. `Course.fromJson`, `Lecture.fromJson`, `Note.fromJson` and `QuizQuestion.fromJson` already
-  parse every file (checked); `WorkerSlideImageLoader` has the same interface as a pack-based
-  slide loader would.
-- Flashcard review (#10), study plan (#12, #17) and FSRS (#15) screens are needed for their
-  script rows.
-- Chat screen (#73, @nastied) for the chat row; the app's `WorkerClient.chat()` is ready for it.
+Done: flashcard review (#10), study plan (#12, #17), FSRS (#15), chat screen (#73), folder
+watcher (#14), Moodle (#16).
+
+- **Load the pack in the app** (#121, @nastied): demo mode shows the real pack instead of
+  the hand-written sample data, so what judges see is what the pipeline really produced.
+- **Onboarding** (#79, @nastied): the opening of the script; in demo mode it must find
+  Linear Algebra and create the exam plan without a network.
+- **Rehearsals** (everyone): two timed run-throughs, the second recorded as the backup video.
