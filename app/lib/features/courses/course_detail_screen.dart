@@ -87,7 +87,11 @@ class _LectureTile extends StatelessWidget {
           child: LectureStatusBadge(lecture: lecture),
         ),
       ),
-      // Opening a lecture's notes comes with #9.
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => context.go(
+        '/courses/${Uri.encodeComponent(lecture.courseId)}'
+        '/lectures/${Uri.encodeComponent(lecture.id)}',
+      ),
     );
   }
 }
