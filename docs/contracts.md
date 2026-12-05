@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 8**
+**Contract version: 9**
+
+Changes in version 9 (issue #188): lecture files in cloud storage. A private Supabase Storage bucket `lecture-files` holds the documents (PDF, PPTX) of every source file, uploaded by the app in the background whether or not the lecture is processed (§2.17). `source_files` gets `storage_path` and `stored_at` (§2.2). A device with no local copy downloads the cloud copy to open or process it (§2.2 "Which file is uploaded"). The worker API is unchanged.
 
 Changes in version 8 (issue #173): course knowledge graph. New table `concept_links` between the key concepts of a course's lectures, written by the worker only (§2.16). New worker endpoint `GET /v1/lectures/{lecture_id}/concept-links` (§3.3).
 
@@ -74,10 +76,12 @@ A file the app found (watched folder, Moodle, manual upload). One source file pr
 | `local_path` | string? | Local only, never synced |
 | `moodle_file_url` | string? | Without the token |
 | `file_modified_at` | timestamp | From the file system / Moodle |
+| `storage_path` | string? | Object path in the `lecture-files` bucket (§2.17), `{user_id}/{sha256}`. `null` = not in the cloud (yet) |
+| `stored_at` | timestamp? | When the cloud copy was confirmed |
 
 **Duplicates across sources.** The SHA-256 check covers **the whole course**, all its sources together, not one folder or one Moodle course. When a new file has the same `sha256` as a live source file of the course, the app creates the `source_files` row with the **existing** `lecture_id` and creates no lecture. Files with different bytes but the same content (PPTX vs PDF export, re-saved file) are caught by the worker (§3.3, `compare_lecture_ids`).
 
-**Which file is uploaded.** The app uploads a lecture from **any live source file of that lecture that has a local path on this device** (e.g. the Teams copy when the Moodle copy isn't downloaded here). `lectures.source_file_id` is the file the lecture was last processed from; when that file is soft-deleted, the app moves `source_file_id` to another live source file of the lecture. A lecture whose source files are all deleted is soft-deleted.
+**Which file is uploaded.** The app uploads a lecture from **any live source file of that lecture that has a local path on this device** (e.g. the Teams copy when the Moodle copy isn't downloaded here). When none has one but a source file has a `storage_path`, the app first downloads the cloud copy (§2.17). `lectures.source_file_id` is the file the lecture was last processed from; when that file is soft-deleted, the app moves `source_file_id` to another live source file of the lecture. A lecture whose source files are all deleted is soft-deleted.
 
 **PPTX and PDF of the same lecture in one import.** The upload queue doesn't start a file while another lecture of the same course with the **same file name without extension** (e.g. `Curs 3.pptx` / `Curs 3.pdf`) is queued or processing. It waits until that one is `ready`, then uploads with it in `compare_lecture_ids`. App behaviour, no API change.
 
@@ -366,6 +370,19 @@ Plus the sync columns of every user table (§1): `user_id`, `created_at`, `updat
 - **Dangling ids.** A note is regenerated when its lecture is reprocessed, so a link from another lecture may point at a `to_concept_id` that no longer exists. Clients skip such links, and links to lectures that are not `ready`.
 - **Deleted lectures.** When a lecture is soft-deleted, its links on both sides are soft-deleted too (database trigger).
 - **Drawing (app).** `same_as` concepts are one node listing every lecture that has the concept; `prerequisite` is an arrow, `related` a line, `part_of` a dashed line into the bigger concept.
+
+### 2.17 Lecture files in cloud storage
+
+The files themselves (issue #188), so a lecture opens and can be processed on every device, even if it was never processed. Only metadata is in `source_files`; the bytes are in **Supabase Storage**.
+
+- **Bucket:** `lecture-files`, **private**. Object path `{user_id}/{sha256}`: identical bytes are stored once, even when found in Moodle and in a Teams folder. Storage RLS: a user can read, write and delete only objects under their own `{user_id}/` folder. No public URLs.
+- **What is uploaded (v1):** documents the worker accepts (§3.2: PDF, PPTX) of **live** source files, at most **50 MB** each. Audio and video are not uploaded in v1. Larger files and other types stay "only on this device".
+- **When:** the app uploads in the background **independently of processing**, as soon as a file is found (folder watcher, Moodle download), so the cloud copy exists even when processing fails, waits for the AI limit or never starts. Before uploading, it checks whether `{user_id}/{sha256}` already exists; if so it only sets `storage_path`. After a confirmed upload it sets `storage_path` and `stored_at` on every live `source_files` row of the user with that `sha256`, and they sync as usual. Failures retry with backoff; offline waits.
+- **Switch (per device, local, not synced):** "Upload lecture files to the cloud", **on by default**. Turning it off stops new uploads from this device; it does not delete cloud copies.
+- **Status for the UI (app, derived):** *in the cloud* (`storage_path` set) · *uploading* / *waiting* (offline or switch off) / *failed* (core stream, local only) · *only on this device* (no `storage_path`, local copy here) · *too large or not a document* (rules above).
+- **Opening and processing on another device:** the app downloads the object into its own data folder; the sign-out wipe removes those copies.
+- **Deleting:** when the last live `source_files` row of the user with that `sha256` is soft-deleted, the app deletes the object. Deleting the account deletes the user's whole folder.
+- **Worker:** unchanged in v1 (the app still uploads the bytes in `POST /v1/lectures`). Later, the app may send the `storage_path` instead, and the worker downloads it with the service key (its own contract change).
 
 ---
 
@@ -777,5 +794,6 @@ A job that fails this way has `status = failed` with this error object in `error
 |---|---|---|---|
 | Entities §2 | `app/lib/core/models/` | `worker/app/models.py` (Pydantic) | `supabase/migrations/` |
 | Worker API §3 | `app/lib/core/worker_client/` | `worker/app/api/` | – |
+| File storage §2.17 | `app/lib/core/sync/` | – | bucket `lecture-files` + storage policies in `supabase/migrations/` |
 
 Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`, `study_preferences`, `concept_links`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
