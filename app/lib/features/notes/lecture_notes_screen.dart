@@ -81,6 +81,19 @@ class LectureNotesScreen extends ConsumerWidget {
                 label: const Text('Quiz'),
               ),
             ),
+          if (lecture case AsyncData(value: final l?)
+              when l.status == LectureStatus.ready)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}/chat'
+                  '?lecture=${Uri.encodeComponent(lectureId)}',
+                ),
+                icon: const Icon(Icons.forum_outlined),
+                label: const Text('Ask'),
+              ),
+            ),
         ],
       ),
       body: body,
