@@ -146,6 +146,18 @@ void main() {
   Future<void> tick([int ms = 60]) =>
       Future<void>.delayed(Duration(milliseconds: ms));
 
+  /// Waits until [done] holds (or [timeout] passes), so a slow machine running the whole suite
+  /// does not fail a fixed wait (#273). The expectations after it still check the result.
+  Future<void> until(
+    bool Function() done, {
+    Duration timeout = const Duration(seconds: 5),
+  }) async {
+    final end = DateTime.now().add(timeout);
+    while (!done() && DateTime.now().isBefore(end)) {
+      await tick(10);
+    }
+  }
+
   test(
     'a pending lecture is uploaded with its metadata and becomes queued',
     () async {
@@ -854,12 +866,13 @@ void main() {
         await lecture('b', order: 1);
         processor.failWith = quota;
         queue.start();
-        await tick();
+        await until(() => pauseFile().existsSync());
         expect(pauseFile().existsSync(), isTrue);
         await queue.dispose();
 
         processor.failWith = null;
         queue = saving()..start();
+        await until(() => queue.pause.value != null);
         await tick();
         expect(
           processor.uploads,
@@ -873,7 +886,12 @@ void main() {
         );
 
         now = now.add(const Duration(hours: 6));
-        await tick(250);
+        await until(
+          () =>
+              queue.pause.value == null &&
+              processor.uploads.length >= 2 &&
+              !pauseFile().existsSync(),
+        );
         expect(queue.pause.value, isNull);
         expect(processor.uploads.map((m) => m.lectureId), ['a', 'b']);
         expect(
@@ -897,7 +915,7 @@ void main() {
         );
         await lecture('a');
         queue.start();
-        await tick();
+        await until(() => processor.uploads.isNotEmpty);
         expect(queue.pause.value, isNull);
         expect(processor.uploads.single.lectureId, 'a');
 
@@ -915,12 +933,12 @@ void main() {
       final seen = <QueuePause?>[];
       final sub = queue.watchPause().listen(seen.add);
       addTearDown(sub.cancel);
-      await tick();
+      await until(() => processor.uploads.isNotEmpty);
       processor.failWith = quota;
       processor.finish('a');
-      await tick();
+      await until(() => seen.length >= 2);
       now = now.add(const Duration(hours: 6));
-      await tick(250);
+      await until(() => seen.length >= 3);
       expect(seen, [
         null,
         QueuePause(
