@@ -129,6 +129,14 @@ void main() {
     await settle(tester);
   }
 
+  /// Picks a course (or "All courses") in the drop-down at the top.
+  Future<void> pickCourse(WidgetTester tester, String name) async {
+    await tester.tap(find.byKey(const ValueKey('plan-course')));
+    await settle(tester);
+    await tester.tap(find.text(name).last);
+    await settle(tester);
+  }
+
   testWidgets('no courses points to adding one', (tester) async {
     final empty = InMemoryCoursesRepository();
     addTearDown(empty.dispose);
@@ -143,6 +151,7 @@ void main() {
   ) async {
     await addLecturesToDb(tester);
     await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
     expect(find.text('Plan Algorithms'), findsOneWidget);
     expect(find.text('2 h'), findsOneWidget);
 
@@ -231,6 +240,7 @@ void main() {
       ),
     );
     await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
     expect(find.text('Exam Wed 9 Dec · in 2 days'), findsOneWidget);
     expect(find.textContaining('Not enough time'), findsOneWidget);
     expect(find.textContaining('You’d need about'), findsOneWidget);
@@ -246,6 +256,7 @@ void main() {
       ),
     );
     await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
     await tapText(tester, 'Edit');
     expect(find.text('Mon 21 Dec · in 14 days'), findsOneWidget);
     await tester.tap(find.text('Same every day'));
@@ -273,8 +284,47 @@ void main() {
       ),
     );
     await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
     expect(find.textContaining('Exam Mon 21 Dec'), findsOneWidget);
-    await tapText(tester, 'Linear Algebra');
+    expect(find.text('Edit'), findsOneWidget);
+    await pickCourse(tester, 'Linear Algebra');
+    expect(find.text('Plan Linear Algebra'), findsOneWidget);
+    await pickCourse(tester, 'All courses');
+    expect(find.text('Exams & deadlines'), findsOneWidget);
+  });
+
+  testWidgets('all courses: one calendar, today, exams and deadlines', (
+    tester,
+  ) async {
+    await addLecturesToDb(tester);
+    await tester.runAsync(
+      () => plans.savePlan(
+        courseId: 'c',
+        examDate: CalendarDate(2026, 12, 21),
+        hoursPerDay: const WeeklyHours.everyDay(1),
+      ),
+    );
+    await pumpPlan(tester);
+
+    // Opens on all courses, calendar before the task lists (#245).
+    expect(find.text('All courses'), findsWidgets);
+    final calendar = tester.getTopLeft(find.text('Calendar'));
+    final today = tester.getTopLeft(find.text('Today').last);
+    expect(calendar.dy, lessThan(today.dy));
+
+    // Today's tasks say which course they belong to.
+    expect(find.textContaining('Algorithms · '), findsWidgets);
+    // The exam day is on the combined calendar.
+    await tester.ensureVisible(find.byKey(const ValueKey('day-2026-12-21')));
+    await tester.tap(find.byKey(const ValueKey('day-2026-12-21')));
+    await settle(tester);
+    expect(find.text('Exam day. Good luck!'), findsOneWidget);
+
+    // Each course's exam, or a way to plan it.
+    expect(find.text('Exams & deadlines'), findsOneWidget);
+    expect(find.text('Exam Mon 21 Dec · in 14 days'), findsOneWidget);
+    expect(find.text('No plan yet'), findsOneWidget);
+    await tapText(tester, 'Plan it');
     expect(find.text('Plan Linear Algebra'), findsOneWidget);
   });
 

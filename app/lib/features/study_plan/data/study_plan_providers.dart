@@ -16,12 +16,12 @@ final planClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
 CalendarDate planToday(WidgetRef ref) =>
     CalendarDate.of(ref.read(planClockProvider)());
 
-/// The course shown on the Study plan tab (null: the first course).
+/// The course shown on the Study plan tab; null shows all courses (#245).
 class SelectedPlanCourse extends Notifier<String?> {
   @override
   String? build() => null;
 
-  void select(String courseId) => state = courseId;
+  void select(String? courseId) => state = courseId;
 }
 
 final selectedPlanCourseProvider =

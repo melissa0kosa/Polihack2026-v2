@@ -114,6 +114,8 @@ void main() {
             courseRepository ?? courses,
           ),
           planClockProvider.overrideWithValue(() => now),
+          // These tests are about one course's plan, not all courses.
+          selectedPlanCourseProvider.overrideWith(_Algorithms.new),
         ],
         child: const StudyApp(initialLocation: '/plan'),
       ),
@@ -246,6 +248,7 @@ void main() {
           planClockProvider.overrideWithValue(
             () => now.add(const Duration(days: 3)),
           ),
+          selectedPlanCourseProvider.overrideWith(_Algorithms.new),
         ],
         child: const StudyApp(initialLocation: '/plan'),
       ),
@@ -260,4 +263,9 @@ void main() {
     await tapText(tester, 'Revise');
     expect(tester.takeException(), isNull);
   });
+}
+
+class _Algorithms extends SelectedPlanCourse {
+  @override
+  String? build() => 'c';
 }

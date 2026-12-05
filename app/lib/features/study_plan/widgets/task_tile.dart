@@ -12,12 +12,16 @@ class TaskTile extends StatelessWidget {
     required this.courseId,
     required this.lectureTitles,
     required this.onDone,
+    this.courseName,
   });
 
   final StudyTaskView task;
   final String courseId;
   final Map<String, String> lectureTitles;
   final ValueChanged<bool>? onDone;
+
+  /// Shown first in the subtitle when tasks of several courses are listed.
+  final String? courseName;
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +51,12 @@ class TaskTile extends StatelessWidget {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                '${formatMinutes(task.estimatedMinutes)} · '
-                '${phaseName(task.phase)}',
+                [
+                  ?courseName,
+                  formatMinutes(task.estimatedMinutes),
+                  phaseName(task.phase),
+                ].join(' · '),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],
