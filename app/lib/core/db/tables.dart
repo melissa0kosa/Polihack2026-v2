@@ -208,8 +208,14 @@ class StudyPlans extends Table with SyncColumns {
   TextColumn get id => text()();
   TextColumn get courseId => text()();
 
-  /// Calendar date, `YYYY-MM-DD`.
-  TextColumn get examDate => text()();
+  /// `exam` | `catch_up` | `keep_up` | `revise` (contracts §2.11, v4).
+  TextColumn get goal => text().withDefault(const Constant('exam'))();
+
+  /// Calendar date, `YYYY-MM-DD`. Set exactly when [goal] is `exam`.
+  TextColumn get examDate => text().nullable()();
+
+  /// Calendar date, `YYYY-MM-DD`: "caught up by" / "revised by". Null for `exam` and `keep_up`.
+  TextColumn get targetDate => text().nullable()();
 
   /// `{mon .. sun}` hours as JSON text.
   TextColumn get hoursPerDay => text()();

@@ -264,4 +264,54 @@ void main() {
     expect(events.first, 0);
     expect(events.last, 1);
   });
+
+  group('plan goals (contracts v4, #93)', () {
+    test(
+      'saving an exam plan sets the goal and clears a target date',
+      () async {
+        final plan = await save();
+        await (db.update(
+          db.studyPlans,
+        )..where((p) => p.id.equals(plan.id))).write(
+          const StudyPlansCompanion(
+            goal: Value('revise'),
+            examDate: Value(null),
+            targetDate: Value('2027-01-10'),
+          ),
+        );
+        await save();
+        final row = await db.select(db.studyPlans).getSingle();
+        expect(row.id, plan.id, reason: 'same plan, updated');
+        expect(row.goal, 'exam');
+        expect(row.examDate, exam.toString());
+        expect(row.targetDate, isNull);
+      },
+    );
+
+    test('a plan with another goal (e.g. synced) is skipped until the planner modes', () async {
+      await db
+          .into(db.studyPlans)
+          .insert(
+            StudyPlansCompanion.insert(
+              id: 'p-catch-up',
+              courseId: 'c1',
+              goal: const Value('catch_up'),
+              targetDate: const Value('2026-12-20'),
+              hoursPerDay:
+                  '{"mon":1,"tue":1,"wed":1,"thu":1,"fri":1,"sat":0,"sun":0}',
+              startDate: monday.toString(),
+              fits: true,
+              requiredHoursPerDay: 1,
+              generatedAt: DateTime.utc(2026, 12, 7),
+            ),
+          );
+      expect(await repo.watchPlan('c1').first, isNull);
+      await repo.regenerate('c1');
+      await repo.regenerateAll();
+      expect(await liveTasks(), isEmpty);
+      final row = await db.select(db.studyPlans).getSingle();
+      expect(row.goal, 'catch_up', reason: 'left untouched');
+      expect(row.dirty, isFalse);
+    });
+  });
 }

@@ -40,7 +40,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -48,6 +48,18 @@ class AppDatabase extends _$AppDatabase {
       await m.createAll();
       for (final statement in _indexes) {
         await customStatement(statement);
+      }
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        // Contract v4 (#93): study plan goals. Rebuilds the table so exam_date can be null;
+        // existing plans become `exam` plans.
+        await m.alterTable(
+          TableMigration(
+            studyPlans,
+            newColumns: [studyPlans.goal, studyPlans.targetDate],
+          ),
+        );
       }
     },
   );

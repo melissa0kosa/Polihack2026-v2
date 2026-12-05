@@ -131,7 +131,7 @@ void main() {
             StudyPlansCompanion.insert(
               id: 'p1',
               courseId: 'c1',
-              examDate: '2026-12-20',
+              examDate: Value('2026-12-20'),
               hoursPerDay: '{}',
               startDate: '2026-12-07',
               fits: true,
@@ -281,7 +281,7 @@ void main() {
             StudyPlansCompanion.insert(
               id: 'old',
               courseId: 'c2',
-              examDate: '2026-12-20',
+              examDate: Value('2026-12-20'),
               hoursPerDay: '{}',
               startDate: '2026-12-01',
               fits: true,

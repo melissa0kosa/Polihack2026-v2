@@ -266,6 +266,10 @@ void main() {
     final serverPlans = await user.from('study_plans').select();
     expect(serverPlans, hasLength(1));
     expect(serverPlans.single['hours_per_day'], containsPair('sat', 4));
+    // Contract v4 (#93): the goal columns travel with the plan.
+    expect(serverPlans.single['goal'], 'exam');
+    expect(serverPlans.single['exam_date'], isNotNull);
+    expect(serverPlans.single['target_date'], isNull);
     final serverTasks = await user
         .from('study_tasks')
         .select()

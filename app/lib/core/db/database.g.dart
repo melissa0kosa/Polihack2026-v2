@@ -7665,6 +7665,16 @@ class $StudyPlansTable extends StudyPlans
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _goalMeta = const VerificationMeta('goal');
+  @override
+  late final GeneratedColumn<String> goal = GeneratedColumn<String>(
+    'goal',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('exam'),
+  );
   static const VerificationMeta _examDateMeta = const VerificationMeta(
     'examDate',
   );
@@ -7672,9 +7682,20 @@ class $StudyPlansTable extends StudyPlans
   late final GeneratedColumn<String> examDate = GeneratedColumn<String>(
     'exam_date',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _targetDateMeta = const VerificationMeta(
+    'targetDate',
+  );
+  @override
+  late final GeneratedColumn<String> targetDate = GeneratedColumn<String>(
+    'target_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _hoursPerDayMeta = const VerificationMeta(
     'hoursPerDay',
@@ -7741,7 +7762,9 @@ class $StudyPlansTable extends StudyPlans
     dirty,
     id,
     courseId,
+    goal,
     examDate,
+    targetDate,
     hoursPerDay,
     startDate,
     fits,
@@ -7806,13 +7829,23 @@ class $StudyPlansTable extends StudyPlans
     } else if (isInserting) {
       context.missing(_courseIdMeta);
     }
+    if (data.containsKey('goal')) {
+      context.handle(
+        _goalMeta,
+        goal.isAcceptableOrUnknown(data['goal']!, _goalMeta),
+      );
+    }
     if (data.containsKey('exam_date')) {
       context.handle(
         _examDateMeta,
         examDate.isAcceptableOrUnknown(data['exam_date']!, _examDateMeta),
       );
-    } else if (isInserting) {
-      context.missing(_examDateMeta);
+    }
+    if (data.containsKey('target_date')) {
+      context.handle(
+        _targetDateMeta,
+        targetDate.isAcceptableOrUnknown(data['target_date']!, _targetDateMeta),
+      );
     }
     if (data.containsKey('hours_per_day')) {
       context.handle(
@@ -7900,10 +7933,18 @@ class $StudyPlansTable extends StudyPlans
         DriftSqlType.string,
         data['${effectivePrefix}course_id'],
       )!,
+      goal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}goal'],
+      )!,
       examDate: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}exam_date'],
-      )!,
+      ),
+      targetDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target_date'],
+      ),
       hoursPerDay: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}hours_per_day'],
@@ -7950,8 +7991,14 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
   final String id;
   final String courseId;
 
-  /// Calendar date, `YYYY-MM-DD`.
-  final String examDate;
+  /// `exam` | `catch_up` | `keep_up` | `revise` (contracts §2.11, v4).
+  final String goal;
+
+  /// Calendar date, `YYYY-MM-DD`. Set exactly when [goal] is `exam`.
+  final String? examDate;
+
+  /// Calendar date, `YYYY-MM-DD`: "caught up by" / "revised by". Null for `exam` and `keep_up`.
+  final String? targetDate;
 
   /// `{mon .. sun}` hours as JSON text.
   final String hoursPerDay;
@@ -7969,7 +8016,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     required this.dirty,
     required this.id,
     required this.courseId,
-    required this.examDate,
+    required this.goal,
+    this.examDate,
+    this.targetDate,
     required this.hoursPerDay,
     required this.startDate,
     required this.fits,
@@ -7990,7 +8039,13 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     map['dirty'] = Variable<bool>(dirty);
     map['id'] = Variable<String>(id);
     map['course_id'] = Variable<String>(courseId);
-    map['exam_date'] = Variable<String>(examDate);
+    map['goal'] = Variable<String>(goal);
+    if (!nullToAbsent || examDate != null) {
+      map['exam_date'] = Variable<String>(examDate);
+    }
+    if (!nullToAbsent || targetDate != null) {
+      map['target_date'] = Variable<String>(targetDate);
+    }
     map['hours_per_day'] = Variable<String>(hoursPerDay);
     map['start_date'] = Variable<String>(startDate);
     map['fits'] = Variable<bool>(fits);
@@ -8012,7 +8067,13 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       dirty: Value(dirty),
       id: Value(id),
       courseId: Value(courseId),
-      examDate: Value(examDate),
+      goal: Value(goal),
+      examDate: examDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(examDate),
+      targetDate: targetDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(targetDate),
       hoursPerDay: Value(hoursPerDay),
       startDate: Value(startDate),
       fits: Value(fits),
@@ -8036,7 +8097,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       dirty: serializer.fromJson<bool>(json['dirty']),
       id: serializer.fromJson<String>(json['id']),
       courseId: serializer.fromJson<String>(json['course_id']),
-      examDate: serializer.fromJson<String>(json['exam_date']),
+      goal: serializer.fromJson<String>(json['goal']),
+      examDate: serializer.fromJson<String?>(json['exam_date']),
+      targetDate: serializer.fromJson<String?>(json['target_date']),
       hoursPerDay: serializer.fromJson<String>(json['hours_per_day']),
       startDate: serializer.fromJson<String>(json['start_date']),
       fits: serializer.fromJson<bool>(json['fits']),
@@ -8057,7 +8120,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       'dirty': serializer.toJson<bool>(dirty),
       'id': serializer.toJson<String>(id),
       'course_id': serializer.toJson<String>(courseId),
-      'exam_date': serializer.toJson<String>(examDate),
+      'goal': serializer.toJson<String>(goal),
+      'exam_date': serializer.toJson<String?>(examDate),
+      'target_date': serializer.toJson<String?>(targetDate),
       'hours_per_day': serializer.toJson<String>(hoursPerDay),
       'start_date': serializer.toJson<String>(startDate),
       'fits': serializer.toJson<bool>(fits),
@@ -8074,7 +8139,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     bool? dirty,
     String? id,
     String? courseId,
-    String? examDate,
+    String? goal,
+    Value<String?> examDate = const Value.absent(),
+    Value<String?> targetDate = const Value.absent(),
     String? hoursPerDay,
     String? startDate,
     bool? fits,
@@ -8090,7 +8157,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     dirty: dirty ?? this.dirty,
     id: id ?? this.id,
     courseId: courseId ?? this.courseId,
-    examDate: examDate ?? this.examDate,
+    goal: goal ?? this.goal,
+    examDate: examDate.present ? examDate.value : this.examDate,
+    targetDate: targetDate.present ? targetDate.value : this.targetDate,
     hoursPerDay: hoursPerDay ?? this.hoursPerDay,
     startDate: startDate ?? this.startDate,
     fits: fits ?? this.fits,
@@ -8108,7 +8177,11 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
       dirty: data.dirty.present ? data.dirty.value : this.dirty,
       id: data.id.present ? data.id.value : this.id,
       courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      goal: data.goal.present ? data.goal.value : this.goal,
       examDate: data.examDate.present ? data.examDate.value : this.examDate,
+      targetDate: data.targetDate.present
+          ? data.targetDate.value
+          : this.targetDate,
       hoursPerDay: data.hoursPerDay.present
           ? data.hoursPerDay.value
           : this.hoursPerDay,
@@ -8133,7 +8206,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           ..write('dirty: $dirty, ')
           ..write('id: $id, ')
           ..write('courseId: $courseId, ')
+          ..write('goal: $goal, ')
           ..write('examDate: $examDate, ')
+          ..write('targetDate: $targetDate, ')
           ..write('hoursPerDay: $hoursPerDay, ')
           ..write('startDate: $startDate, ')
           ..write('fits: $fits, ')
@@ -8152,7 +8227,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
     dirty,
     id,
     courseId,
+    goal,
     examDate,
+    targetDate,
     hoursPerDay,
     startDate,
     fits,
@@ -8170,7 +8247,9 @@ class StudyPlanRow extends DataClass implements Insertable<StudyPlanRow> {
           other.dirty == this.dirty &&
           other.id == this.id &&
           other.courseId == this.courseId &&
+          other.goal == this.goal &&
           other.examDate == this.examDate &&
+          other.targetDate == this.targetDate &&
           other.hoursPerDay == this.hoursPerDay &&
           other.startDate == this.startDate &&
           other.fits == this.fits &&
@@ -8186,7 +8265,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
   final Value<bool> dirty;
   final Value<String> id;
   final Value<String> courseId;
-  final Value<String> examDate;
+  final Value<String> goal;
+  final Value<String?> examDate;
+  final Value<String?> targetDate;
   final Value<String> hoursPerDay;
   final Value<String> startDate;
   final Value<bool> fits;
@@ -8201,7 +8282,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     this.dirty = const Value.absent(),
     this.id = const Value.absent(),
     this.courseId = const Value.absent(),
+    this.goal = const Value.absent(),
     this.examDate = const Value.absent(),
+    this.targetDate = const Value.absent(),
     this.hoursPerDay = const Value.absent(),
     this.startDate = const Value.absent(),
     this.fits = const Value.absent(),
@@ -8217,7 +8300,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     this.dirty = const Value.absent(),
     required String id,
     required String courseId,
-    required String examDate,
+    this.goal = const Value.absent(),
+    this.examDate = const Value.absent(),
+    this.targetDate = const Value.absent(),
     required String hoursPerDay,
     required String startDate,
     required bool fits,
@@ -8226,7 +8311,6 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        courseId = Value(courseId),
-       examDate = Value(examDate),
        hoursPerDay = Value(hoursPerDay),
        startDate = Value(startDate),
        fits = Value(fits),
@@ -8240,7 +8324,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Expression<bool>? dirty,
     Expression<String>? id,
     Expression<String>? courseId,
+    Expression<String>? goal,
     Expression<String>? examDate,
+    Expression<String>? targetDate,
     Expression<String>? hoursPerDay,
     Expression<String>? startDate,
     Expression<bool>? fits,
@@ -8256,7 +8342,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       if (dirty != null) 'dirty': dirty,
       if (id != null) 'id': id,
       if (courseId != null) 'course_id': courseId,
+      if (goal != null) 'goal': goal,
       if (examDate != null) 'exam_date': examDate,
+      if (targetDate != null) 'target_date': targetDate,
       if (hoursPerDay != null) 'hours_per_day': hoursPerDay,
       if (startDate != null) 'start_date': startDate,
       if (fits != null) 'fits': fits,
@@ -8275,7 +8363,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     Value<bool>? dirty,
     Value<String>? id,
     Value<String>? courseId,
-    Value<String>? examDate,
+    Value<String>? goal,
+    Value<String?>? examDate,
+    Value<String?>? targetDate,
     Value<String>? hoursPerDay,
     Value<String>? startDate,
     Value<bool>? fits,
@@ -8291,7 +8381,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
       dirty: dirty ?? this.dirty,
       id: id ?? this.id,
       courseId: courseId ?? this.courseId,
+      goal: goal ?? this.goal,
       examDate: examDate ?? this.examDate,
+      targetDate: targetDate ?? this.targetDate,
       hoursPerDay: hoursPerDay ?? this.hoursPerDay,
       startDate: startDate ?? this.startDate,
       fits: fits ?? this.fits,
@@ -8325,8 +8417,14 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
     if (courseId.present) {
       map['course_id'] = Variable<String>(courseId.value);
     }
+    if (goal.present) {
+      map['goal'] = Variable<String>(goal.value);
+    }
     if (examDate.present) {
       map['exam_date'] = Variable<String>(examDate.value);
+    }
+    if (targetDate.present) {
+      map['target_date'] = Variable<String>(targetDate.value);
     }
     if (hoursPerDay.present) {
       map['hours_per_day'] = Variable<String>(hoursPerDay.value);
@@ -8361,7 +8459,9 @@ class StudyPlansCompanion extends UpdateCompanion<StudyPlanRow> {
           ..write('dirty: $dirty, ')
           ..write('id: $id, ')
           ..write('courseId: $courseId, ')
+          ..write('goal: $goal, ')
           ..write('examDate: $examDate, ')
+          ..write('targetDate: $targetDate, ')
           ..write('hoursPerDay: $hoursPerDay, ')
           ..write('startDate: $startDate, ')
           ..write('fits: $fits, ')
@@ -12753,7 +12853,9 @@ typedef $$StudyPlansTableCreateCompanionBuilder = StudyPlansCompanion Function({
   Value<bool> dirty,
   required String id,
   required String courseId,
-  required String examDate,
+  Value<String> goal,
+  Value<String?> examDate,
+  Value<String?> targetDate,
   required String hoursPerDay,
   required String startDate,
   required bool fits,
@@ -12769,7 +12871,9 @@ typedef $$StudyPlansTableUpdateCompanionBuilder = StudyPlansCompanion Function({
   Value<bool> dirty,
   Value<String> id,
   Value<String> courseId,
-  Value<String> examDate,
+  Value<String> goal,
+  Value<String?> examDate,
+  Value<String?> targetDate,
   Value<String> hoursPerDay,
   Value<String> startDate,
   Value<bool> fits,
@@ -12822,8 +12926,18 @@ class $$StudyPlansTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get goal => $composableBuilder(
+    column: $table.goal,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get examDate => $composableBuilder(
     column: $table.examDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get targetDate => $composableBuilder(
+    column: $table.targetDate,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12897,8 +13011,18 @@ class $$StudyPlansTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get goal => $composableBuilder(
+    column: $table.goal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get examDate => $composableBuilder(
     column: $table.examDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get targetDate => $composableBuilder(
+    column: $table.targetDate,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -12960,8 +13084,16 @@ class $$StudyPlansTableAnnotationComposer
   GeneratedColumn<String> get courseId =>
       $composableBuilder(column: $table.courseId, builder: (column) => column);
 
+  GeneratedColumn<String> get goal =>
+      $composableBuilder(column: $table.goal, builder: (column) => column);
+
   GeneratedColumn<String> get examDate =>
       $composableBuilder(column: $table.examDate, builder: (column) => column);
+
+  GeneratedColumn<String> get targetDate => $composableBuilder(
+    column: $table.targetDate,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get hoursPerDay => $composableBuilder(
     column: $table.hoursPerDay,
@@ -13023,7 +13155,9 @@ class $$StudyPlansTableTableManager
                 Value<bool> dirty = const Value.absent(),
                 Value<String> id = const Value.absent(),
                 Value<String> courseId = const Value.absent(),
-                Value<String> examDate = const Value.absent(),
+                Value<String> goal = const Value.absent(),
+                Value<String?> examDate = const Value.absent(),
+                Value<String?> targetDate = const Value.absent(),
                 Value<String> hoursPerDay = const Value.absent(),
                 Value<String> startDate = const Value.absent(),
                 Value<bool> fits = const Value.absent(),
@@ -13038,7 +13172,9 @@ class $$StudyPlansTableTableManager
                 dirty: dirty,
                 id: id,
                 courseId: courseId,
+                goal: goal,
                 examDate: examDate,
+                targetDate: targetDate,
                 hoursPerDay: hoursPerDay,
                 startDate: startDate,
                 fits: fits,
@@ -13055,7 +13191,9 @@ class $$StudyPlansTableTableManager
                 Value<bool> dirty = const Value.absent(),
                 required String id,
                 required String courseId,
-                required String examDate,
+                Value<String> goal = const Value.absent(),
+                Value<String?> examDate = const Value.absent(),
+                Value<String?> targetDate = const Value.absent(),
                 required String hoursPerDay,
                 required String startDate,
                 required bool fits,
@@ -13070,7 +13208,9 @@ class $$StudyPlansTableTableManager
                 dirty: dirty,
                 id: id,
                 courseId: courseId,
+                goal: goal,
                 examDate: examDate,
+                targetDate: targetDate,
                 hoursPerDay: hoursPerDay,
                 startDate: startDate,
                 fits: fits,
