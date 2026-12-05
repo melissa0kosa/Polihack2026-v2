@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/plan_refresher.dart';
 import 'package:study_app/core/db/study_plan_repository.dart';
+import 'package:study_app/core/db/study_preferences_repository.dart';
 import 'package:study_app/core/planner/planner.dart';
 
 /// Records what the refresher asks for instead of regenerating.
@@ -157,6 +159,35 @@ void main() {
       await wait(150);
       expect(repo.calls, isEmpty);
     });
+  });
+
+  test('changed preferences regenerate every plan (#264)', () async {
+    final prefs = StreamController<StudyPreferences>();
+    final repo = RecordingRepository(db);
+    final refresher = PlanRefresher(
+      db,
+      repo,
+      debounce: const Duration(milliseconds: 50),
+      dayCheckInterval: const Duration(hours: 1),
+      clock: () => now,
+      preferences: prefs.stream,
+    )..start();
+    addTearDown(() async {
+      await refresher.dispose();
+      await prefs.close();
+    });
+    await until(() => repo.calls.isNotEmpty);
+    prefs.add(const StudyPreferences());
+    await wait(150);
+    expect(repo.calls, ['*'], reason: 'the first value is the start state');
+
+    prefs.add(StudyPreferences(breakDates: {CalendarDate(2026, 12, 24)}));
+    await until(() => repo.calls.length > 1);
+    expect(repo.calls, ['*', '*']);
+
+    prefs.add(StudyPreferences(breakDates: {CalendarDate(2026, 12, 24)}));
+    await wait(150);
+    expect(repo.calls, hasLength(2), reason: 'the same preferences again');
   });
 
   test('a lecture that syncs in later gets a task in the plan', () async {
