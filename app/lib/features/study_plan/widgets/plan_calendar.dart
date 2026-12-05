@@ -6,18 +6,23 @@ import '../../../core/db/study_plan_repository.dart';
 import '../../../core/planner/planner.dart';
 import '../data/plan_format.dart';
 
-/// Month-style grid from the plan's first day to the exam: planned time per
-/// day, coloured by phase. Tapping a day selects it.
+/// Month-style grid from the plans' first day to the last exam: planned time
+/// per day, coloured by phase. Tapping a day selects it. Shows one course's
+/// plan or several together (#245).
 class PlanCalendar extends StatelessWidget {
   const PlanCalendar({
     super.key,
-    required this.plan,
+    required this.plans,
     required this.today,
     required this.selected,
     required this.onSelect,
+    this.courseNames = const {},
   });
 
-  final StudyPlanView plan;
+  final List<StudyPlanView> plans;
+
+  /// Course names by id, for the exam days' tooltips.
+  final Map<String, String> courseNames;
   final CalendarDate today;
   final CalendarDate? selected;
   final ValueChanged<CalendarDate> onSelect;
@@ -26,21 +31,31 @@ class PlanCalendar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final byDay = <CalendarDate, List<StudyTaskView>>{};
-    for (final task in plan.tasks) {
-      (byDay[task.date] ??= []).add(task);
-    }
-    var first = plan.startDate.compareTo(today) < 0 ? plan.startDate : today;
-    if (plan.tasks.isNotEmpty && plan.tasks.first.date.compareTo(first) < 0) {
-      first = plan.tasks.first.date;
-    }
-    // Up to the exam or target date, and at least to the last task (an
-    // open-ended goal has no date).
-    var last = first;
-    for (final date in [
-      planDeadline(plan),
-      if (plan.tasks.isNotEmpty) plan.tasks.last.date,
-    ]) {
-      if (date != null && date.compareTo(last) > 0) last = date;
+    // Exam days, with the courses that have their exam then.
+    final exams = <CalendarDate, List<String>>{};
+    var first = today;
+    var last = today;
+    for (final plan in plans) {
+      for (final task in plan.tasks) {
+        (byDay[task.date] ??= []).add(task);
+      }
+      if (plan.examDateOrNull case final exam?) {
+        (exams[exam] ??= []).add(courseNames[plan.courseId] ?? '');
+      }
+      for (final date in [
+        plan.startDate,
+        if (plan.tasks.isNotEmpty) plan.tasks.first.date,
+      ]) {
+        if (date.compareTo(first) < 0) first = date;
+      }
+      // Up to the exam or target date, and at least to the last task (an
+      // open-ended goal has no date).
+      for (final date in [
+        planDeadline(plan),
+        if (plan.tasks.isNotEmpty) plan.tasks.last.date,
+      ]) {
+        if (date != null && date.compareTo(last) > 0) last = date;
+      }
     }
     final gridStart = first.addDays(1 - first.weekday);
     final weeks = (gridStart.daysUntil(last) ~/ 7) + 1;
@@ -58,7 +73,8 @@ class PlanCalendar extends StatelessWidget {
       }
       final tasks = byDay[date] ?? const [];
       final minutes = tasks.fold<int>(0, (s, t) => s + t.estimatedMinutes);
-      final isExam = date == plan.examDateOrNull;
+      final examCourses = exams[date];
+      final isExam = examCourses != null;
       final allDone = tasks.isNotEmpty && tasks.every((t) => t.isDone);
       // The phase with the most time that day.
       final phases = <String, int>{};
@@ -75,8 +91,12 @@ class PlanCalendar extends StatelessWidget {
           : phaseColor(phase);
       final foreground = isExam ? scheme.onErrorContainer : null;
       final isSelected = date == selected;
+      final names = examCourses?.where((n) => n.isNotEmpty).join(', ');
       return Tooltip(
-        message: formatDate(date, thisYear: today.year),
+        message: [
+          formatDate(date, thisYear: today.year),
+          if (names != null && names.isNotEmpty) 'Exam: $names',
+        ].join(' · '),
         child: InkWell(
           key: ValueKey('day-$date'),
           borderRadius: BorderRadius.circular(8),

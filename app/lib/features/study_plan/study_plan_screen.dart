@@ -52,10 +52,11 @@ class _CoursePicker extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wanted = ref.watch(selectedPlanCourseProvider);
-    final course = courses.firstWhere(
-      (c) => c.id == wanted,
-      orElse: () => courses.first,
-    );
+    // One course: no choice to make. Otherwise null (or a deleted course)
+    // shows all courses.
+    final course = courses.length == 1
+        ? courses.single
+        : courses.where((c) => c.id == wanted).firstOrNull;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -65,26 +66,226 @@ class _CoursePicker extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (courses.length > 1) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
+                DropdownMenu<String?>(
+                  key: const ValueKey('plan-course'),
+                  // Full width.
+                  expandedInsets: EdgeInsets.zero,
+                  label: const Text('Course'),
+                  leadingIcon: const Icon(Icons.school_outlined),
+                  initialSelection: course?.id,
+                  requestFocusOnTap: false,
+                  onSelected: (id) =>
+                      ref.read(selectedPlanCourseProvider.notifier).select(id),
+                  dropdownMenuEntries: [
+                    const DropdownMenuEntry(
+                      value: null,
+                      label: 'All courses',
+                      leadingIcon: Icon(Icons.apps),
+                    ),
                     for (final c in courses)
-                      ChoiceChip(
-                        label: Text(c.name),
-                        selected: c.id == course.id,
-                        onSelected: (_) => ref
-                            .read(selectedPlanCourseProvider.notifier)
-                            .select(c.id),
-                      ),
+                      DropdownMenuEntry(value: c.id, label: c.name),
                   ],
                 ),
                 const SizedBox(height: 16),
               ],
-              _CoursePlan(key: ValueKey(course.id), course: course),
+              if (course == null)
+                _AllPlans(courses: courses)
+              else
+                _CoursePlan(key: ValueKey(course.id), course: course),
             ],
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// Every course together (#245): one calendar, the tasks of the picked day
+/// and of today, and each course's exam or deadline.
+class _AllPlans extends ConsumerStatefulWidget {
+  const _AllPlans({required this.courses});
+
+  final List<Course> courses;
+
+  @override
+  ConsumerState<_AllPlans> createState() => _AllPlansState();
+}
+
+class _AllPlansState extends ConsumerState<_AllPlans> {
+  CalendarDate? _selected;
+
+  Future<void> _setDone(String courseId, StudyTaskView task, bool done) async {
+    try {
+      await ref
+          .read(studyPlanRepositoryProvider)
+          .setTaskDone(task.id, done: done);
+      if (mounted) ref.invalidate(studyPlanProvider(courseId));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Could not update the task.')),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final today = planToday(ref);
+    final names = {for (final c in widget.courses) c.id: c.name};
+    final plans = <StudyPlanView>[];
+    final withoutPlan = <Course>[];
+    var loading = false;
+    for (final c in widget.courses) {
+      switch (ref.watch(studyPlanProvider(c.id))) {
+        case AsyncValue(value: final p?):
+          plans.add(p);
+        case AsyncValue(hasValue: true):
+          withoutPlan.add(c);
+        case AsyncError():
+          withoutPlan.add(c);
+        default:
+          loading = true;
+      }
+    }
+    if (loading && plans.isEmpty) {
+      return const SizedBox(height: 320, child: LoadingView());
+    }
+    final titles = <String, String>{
+      for (final p in plans)
+        for (final l
+            in ref.watch(lecturesProvider(p.courseId)).value ??
+                const <Lecture>[])
+          l.id: l.title,
+    };
+    final selected = _selected;
+
+    Widget tasksOn(CalendarDate date, String empty) {
+      final rows = [
+        for (final p in plans)
+          for (final t in p.tasksOn(date)) (p.courseId, t),
+      ];
+      if (rows.isEmpty) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(
+            empty,
+            style: TextStyle(color: theme.colorScheme.outline),
+          ),
+        );
+      }
+      return Column(
+        children: [
+          for (final (courseId, task) in rows)
+            TaskTile(
+              key: ValueKey(task.id),
+              task: task,
+              courseId: courseId,
+              courseName: names[courseId],
+              lectureTitles: titles,
+              onDone: (done) => _setDone(courseId, task, done),
+            ),
+        ],
+      );
+    }
+
+    void open(String courseId) =>
+        ref.read(selectedPlanCourseProvider.notifier).select(courseId);
+
+    // Soonest exam or deadline first; open-ended plans after.
+    final dated = [...plans]
+      ..sort((a, b) {
+        final da = planDeadline(a);
+        final db = planDeadline(b);
+        return switch ((da, db)) {
+          (final x?, final y?) => x.compareTo(y),
+          (null, null) => 0,
+          (null, _) => 1,
+          (_, null) => -1,
+        };
+      });
+
+    final todayMinutes = [for (final p in plans) ...p.tasksOn(today)]
+        .where((t) => !t.isDone)
+        .fold<int>(0, (s, t) => s + t.estimatedMinutes);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Calendar', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        if (plans.isEmpty)
+          Text(
+            'No plans yet. Pick a course above to plan it.',
+            style: TextStyle(color: theme.colorScheme.outline),
+          )
+        else
+          PlanCalendar(
+            plans: plans,
+            courseNames: names,
+            today: today,
+            selected: selected,
+            onSelect: (d) => setState(
+              () => _selected = d == selected || d == today ? null : d,
+            ),
+          ),
+        if (selected != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            formatDate(selected, thisYear: today.year),
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          tasksOn(
+            selected,
+            plans.any((p) => p.examDateOrNull == selected)
+                ? 'Exam day. Good luck!'
+                : 'No tasks.',
+          ),
+        ],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(child: Text('Today', style: theme.textTheme.titleLarge)),
+            if (todayMinutes > 0)
+              Text(
+                '${formatMinutes(todayMinutes)} left',
+                style: theme.textTheme.labelLarge,
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        tasksOn(today, 'Nothing planned today. Enjoy the break.'),
+        const SizedBox(height: 16),
+        Text('Exams & deadlines', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        for (final p in dated)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: Icon(
+                GoalPicker.icon(p.goal),
+                color: theme.colorScheme.primary,
+              ),
+              title: Text(names[p.courseId] ?? 'Course'),
+              subtitle: Text(planHeadline(p, today)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(p.courseId),
+            ),
+          ),
+        for (final c in withoutPlan)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: const Icon(Icons.event_note_outlined),
+              title: Text(c.name),
+              subtitle: const Text('No plan yet'),
+              trailing: const Text('Plan it'),
+              onTap: () => open(c.id),
+            ),
+          ),
       ],
     );
   }
@@ -296,26 +497,11 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
             },
           ),
         const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(child: Text('Today', style: theme.textTheme.titleLarge)),
-            if (todayMinutes > 0)
-              Text(
-                '${formatMinutes(todayMinutes)} left',
-                style: theme.textTheme.labelLarge,
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        tasks(
-          todayTasks,
-          examPassed ? 'No tasks.' : 'Nothing planned today. Enjoy the break.',
-        ),
-        const SizedBox(height: 16),
         Text('Calendar', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         PlanCalendar(
-          plan: plan,
+          plans: [plan],
+          courseNames: {_courseId: widget.course.name},
           today: today,
           selected: selected,
           onSelect: (d) => setState(
@@ -336,6 +522,22 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
                 : 'No tasks.',
           ),
         ],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(child: Text('Today', style: theme.textTheme.titleLarge)),
+            if (todayMinutes > 0)
+              Text(
+                '${formatMinutes(todayMinutes)} left',
+                style: theme.textTheme.labelLarge,
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        tasks(
+          todayTasks,
+          examPassed ? 'No tasks.' : 'Nothing planned today. Enjoy the break.',
+        ),
       ],
     );
   }
