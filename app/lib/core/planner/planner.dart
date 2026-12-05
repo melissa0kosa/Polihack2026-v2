@@ -357,6 +357,32 @@ class PlannerInput {
   /// day (contracts §2.11 "Plans that overlap"). Replaces [hoursPerDay] on those dates.
   final Map<CalendarDate, int> dayMinutes;
 
+  /// True when the plan must be done by a date: an exam with its date, or a catch_up / revise
+  /// with a target date. Only such plans are triaged (§2.11).
+  bool get hasEndDate =>
+      (goal == PlanGoal.exam && examDate != null) ||
+      ((goal == PlanGoal.catchUp || goal == PlanGoal.revise) &&
+          targetDate != null);
+
+  /// The same input with other [lectures] (e.g. without the ones triage dropped).
+  PlannerInput withLectures(List<PlannerLecture> lectures) => PlannerInput(
+    startDate: startDate,
+    goal: goal,
+    examDate: examDate,
+    targetDate: targetDate,
+    hoursPerDay: hoursPerDay,
+    lectures: lectures,
+    dueCardCount: dueCardCount,
+    minutesUsedToday: minutesUsedToday,
+    pace: pace,
+    sessionMinutes: sessionMinutes,
+    breakMinutes: breakMinutes,
+    taskOrder: taskOrder,
+    mix: mix,
+    breakDates: breakDates,
+    dayMinutes: dayMinutes,
+  );
+
   /// The same input with the pace applied to the learning still to do.
   PlannerInput _paced() {
     if (pace == 1.0) return this;

@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../planner/activity.dart';
 import '../planner/planner.dart';
+import '../models/note.dart' show NoteContent;
 import '../planner/shared_days.dart';
+import '../planner/triage.dart';
 import 'database.dart';
 import 'study_preferences_repository.dart';
 import 'repositories/drift_notes_repository.dart' show decodeJsonObject;
@@ -564,28 +566,35 @@ class StudyPlanRepository {
     ];
     final reviews = goal == PlanGoal.exam || goal == PlanGoal.revise;
 
-    final generated = generatePlan(
-      PlannerInput(
-        startDate: today,
-        goal: goal,
-        examDate: examDate,
-        targetDate: targetDate,
-        hoursPerDay: effective,
-        lectures: lectures,
-        dueCardCount: await _dueCardCount(courseId, today),
-        minutesUsedToday: done
-            .where((t) => t.date == today.toString())
-            .fold(0, (sum, t) => sum + t.estimatedMinutes),
-        pace: pace ?? 1.0,
-        sessionMinutes: prefs.sessionMinutes,
-        breakMinutes: prefs.breakMinutes,
-        taskOrder: prefs.taskOrder,
-        mix: prefs.mix,
-        breakDates: prefs.breakDates,
-        dayMinutes: dayMinutes,
-      ),
+    final input = PlannerInput(
+      startDate: today,
+      goal: goal,
+      examDate: examDate,
+      targetDate: targetDate,
+      hoursPerDay: effective,
+      lectures: lectures,
+      dueCardCount: await _dueCardCount(courseId, today),
+      minutesUsedToday: done
+          .where((t) => t.date == today.toString())
+          .fold(0, (sum, t) => sum + t.estimatedMinutes),
+      pace: pace ?? 1.0,
+      sessionMinutes: prefs.sessionMinutes,
+      breakMinutes: prefs.breakMinutes,
+      taskOrder: prefs.taskOrder,
+      mix: prefs.mix,
+      breakDates: prefs.breakDates,
+      dayMinutes: dayMinutes,
     );
-    if (dryRun) return (generated: generated, hours: effective);
+    // A dry run only measures the work: triage runs inside the plan's real share.
+    if (dryRun) return (generated: generatePlan(input), hours: effective);
+    final triaged = generateWithTriage(
+      input,
+      facts: await _triageFacts(courseId, lectures),
+      pinned: previous == null
+          ? const {}
+          : pinnedIdsOf(previous.pinnedLectureIds),
+    );
+    final generated = triaged.plan;
 
     final inOrder = _byOrder(lectures);
     final adjustments = [
@@ -616,6 +625,7 @@ class StudyPlanRepository {
       for (final l in inOrder)
         if (l.reviewWeight != 1.0)
           PlanAdjustment.aiWeight(l.id, l.reviewWeight),
+      ...triaged.dropped,
     ];
 
     await _db
@@ -702,6 +712,45 @@ class StudyPlanRepository {
       );
     }
     return (generated: generated, hours: effective);
+  }
+
+  /// Strength (whether or not the plan adapts) and exam topics per lecture, for triage
+  /// (contracts §2.11, v10). A lecture has no exam topics only when it has a note and none of
+  /// its notes lists one.
+  Future<Map<String, TriageFacts>> _triageFacts(
+    String courseId,
+    List<PlannerLecture> lectures,
+  ) async {
+    if (lectures.isEmpty) return const {};
+    final scores = await _recentScores(courseId);
+    final lapses = await _averageLapses(courseId);
+    final ids = [for (final l in lectures) l.id];
+    final notes = await (_db.select(
+      _db.notes,
+    )..where((n) => n.lectureId.isIn(ids) & n.deletedAt.isNull())).get();
+    final topics = <String, bool>{};
+    for (final n in notes) {
+      bool has;
+      try {
+        has = NoteContent.fromJson(decodeJsonObject(n.content))
+            .examTopics
+            .isNotEmpty;
+      } on Object {
+        has =
+            true; // Unreadable: keep the lecture rather than call it low yield.
+      }
+      topics[n.lectureId] = (topics[n.lectureId] ?? false) || has;
+    }
+    return {
+      for (final l in lectures)
+        l.id: TriageFacts(
+          strength: lectureStrength(
+            recentScores: scores[l.id] ?? const [],
+            averageLapses: lapses[l.id],
+          ),
+          hasExamTopics: topics[l.id] ?? true,
+        ),
+    };
   }
 
   /// Pairs each new task (by index in [planned]) with an existing unfinished row it can reuse:
