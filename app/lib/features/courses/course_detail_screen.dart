@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models/lecture.dart';
+import '../flashcards/data/flashcards_providers.dart';
 import 'data/courses_providers.dart';
 import 'widgets/lecture_status_badge.dart';
 import 'widgets/state_views.dart';
@@ -61,6 +62,18 @@ class CourseDetailScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(title),
         actions: [
+          if (ref.watch(dueCardCountProvider(courseId))
+              case AsyncData(value: final due) when due > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: TextButton.icon(
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}/review',
+                ),
+                icon: Badge.count(count: due, child: const Icon(Icons.style)),
+                label: const Text('Review cards'),
+              ),
+            ),
           if (lectures case AsyncData(value: final list)
               when list.any((l) => l.status == LectureStatus.ready))
             Padding(
