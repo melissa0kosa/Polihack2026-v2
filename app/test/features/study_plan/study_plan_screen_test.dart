@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/study_plan_repository.dart';
+import 'package:study_app/core/db/study_preferences_repository.dart';
 import 'package:study_app/core/models/course.dart';
 import 'package:study_app/core/models/lecture.dart';
 import 'package:study_app/core/planner/planner.dart';
@@ -326,6 +327,33 @@ void main() {
     expect(find.text('No plan yet'), findsOneWidget);
     await tapText(tester, 'Plan it');
     expect(find.text('Plan Linear Algebra'), findsOneWidget);
+  });
+
+  testWidgets('says why the plan changed (#255)', (tester) async {
+    await addLecturesToDb(tester);
+    await tester.runAsync(() async {
+      await StudyPreferencesRepository(db)
+          .save(const StudyPreferences(restDays: {DateTime.sunday}));
+      await plans.savePlan(
+        courseId: 'c',
+        examDate: CalendarDate(2026, 12, 21),
+        hoursPerDay: const WeeklyHours.everyDay(1),
+      );
+    });
+    await pumpPlan(tester);
+    await pickCourse(tester, 'Algorithms');
+
+    expect(find.text('Why the plan changed'), findsOneWidget);
+    const reason = 'Nothing on Sundays: your rest days.';
+    if (find.text(reason).evaluate().isEmpty) {
+      await tapText(tester, 'Why the plan changed');
+    }
+    expect(find.text(reason), findsOneWidget);
+    // Above the calendar.
+    expect(
+      tester.getTopLeft(find.text('Why the plan changed')).dy,
+      lessThan(tester.getTopLeft(find.text('Calendar')).dy),
+    );
   });
 
   testWidgets('small window has no overflow', (tester) async {

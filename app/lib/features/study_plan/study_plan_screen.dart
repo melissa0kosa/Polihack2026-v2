@@ -8,11 +8,13 @@ import '../../core/models/lecture.dart';
 import '../../core/planner/planner.dart';
 import '../courses/data/courses_providers.dart';
 import '../courses/widgets/state_views.dart';
+import 'data/plan_changes.dart';
 import 'data/plan_format.dart';
 import 'data/study_plan_providers.dart';
 import 'widgets/plan_calendar.dart';
 import 'widgets/goal_picker.dart';
 import 'widgets/plan_form.dart';
+import 'widgets/plan_notes.dart';
 import 'widgets/task_tile.dart';
 
 /// Study plan per course: exam date and hours in, a day-by-day plan out
@@ -496,6 +498,19 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
                     '${formatHours(plan.requiredHoursPerDay)} a day.',
             },
           ),
+        PlanNotes(
+          advice: plan.adviceText,
+          changes: whyPlanChanged(
+            plan.adjustments,
+            lectureTitles: lectureTitles,
+            courseNames: {
+              for (final c
+                  in ref.watch(coursesProvider).value ?? const <Course>[])
+                c.id: c.name,
+            },
+            thisYear: today.year,
+          ),
+        ),
         const SizedBox(height: 16),
         Text('Calendar', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
