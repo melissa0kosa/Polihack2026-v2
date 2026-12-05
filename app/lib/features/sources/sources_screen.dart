@@ -50,9 +50,10 @@ class SourcesScreen extends ConsumerWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Preview: folder watching and Moodle sync are not '
-                            'connected yet. Changes here last until you close '
-                            'the app.',
+                            'Preview (demo mode): nothing here reaches a real '
+                            'Moodle or watches real folders, and changes last '
+                            'until you close the app. Sign in to Moodle with '
+                            'username “demo” and password “demo”.',
                             style: TextStyle(
                               color: theme.colorScheme.onSecondaryContainer,
                             ),
