@@ -288,15 +288,125 @@ void main() {
       },
     );
 
-    test('a plan with another goal (e.g. synced) is skipped until the planner modes', () async {
+    test('a catch-up plan: no exam date, a target, learning tasks', () async {
+      final plan = await repo.savePlan(
+        courseId: 'c1',
+        goal: PlanGoal.catchUp,
+        examDate: exam, // ignored: not an exam plan
+        targetDate: monday.addDays(5),
+        hoursPerDay: WeeklyHours.everyDay(2),
+      );
+      expect(plan.goal, PlanGoal.catchUp);
+      expect(plan.examDateOrNull, isNull);
+      expect(() => plan.examDate, throwsStateError);
+      expect(plan.targetDate, monday.addDays(5));
+      expect(plan.fits, isTrue);
+      expect(plan.tasks.map((t) => t.type).toSet(), {'learn_lecture'});
+      final row = await db.select(db.studyPlans).getSingle();
+      expect(row.goal, 'catch_up');
+      expect(row.examDate, isNull);
+      expect(row.targetDate, monday.addDays(5).toString());
+      expect(row.dirty, isTrue);
+    });
+
+    test(
+      'watchPlan shows other goals only when asked (screens keep working)',
+      () async {
+        await repo.savePlan(
+          courseId: 'c1',
+          goal: PlanGoal.keepUp,
+          hoursPerDay: WeeklyHours.everyDay(1),
+        );
+        expect(await repo.watchPlan('c1').first, isNull);
+        final any = await repo.watchPlan('c1', anyGoal: true).first;
+        expect(any!.goal, PlanGoal.keepUp);
+        expect(any.tasks, isNotEmpty);
+      },
+    );
+
+    test('changing the goal updates the same plan and clears dates that no longer apply', () async {
+      final first = await repo.savePlan(
+        courseId: 'c1',
+        goal: PlanGoal.revise,
+        targetDate: monday.addDays(3),
+        hoursPerDay: WeeklyHours.everyDay(2),
+      );
+      final second = await repo.savePlan(
+        courseId: 'c1',
+        goal: PlanGoal.keepUp,
+        targetDate: monday.addDays(3), // ignored for keep_up
+        hoursPerDay: WeeklyHours.everyDay(2),
+      );
+      expect(second.id, first.id);
+      expect(second.targetDate, isNull);
+      final third = await save(); // back to an exam plan
+      expect(third.id, first.id);
+      expect(third.goal, PlanGoal.exam);
+      expect(third.examDate, exam);
+      expect(await db.select(db.studyPlans).get(), hasLength(1));
+    });
+
+    test('date checks per goal', () async {
+      expect(
+        () =>
+            repo.savePlan(courseId: 'c1', hoursPerDay: WeeklyHours.everyDay(1)),
+        throwsArgumentError,
+        reason: 'an exam plan needs an exam date',
+      );
+      expect(
+        () => repo.savePlan(
+          courseId: 'c1',
+          goal: PlanGoal.catchUp,
+          targetDate: monday.addDays(-1),
+          hoursPerDay: WeeklyHours.everyDay(1),
+        ),
+        throwsArgumentError,
+      );
+      final today = await repo.savePlan(
+        courseId: 'c1',
+        goal: PlanGoal.revise,
+        targetDate: monday, // today is fine (inclusive)
+        hoursPerDay: WeeklyHours.everyDay(1),
+      );
+      expect(today.targetDate, monday);
+    });
+
+    test(
+      'regenerate: every goal reflows; a passed target is left alone',
+      () async {
+        await repo.savePlan(
+          courseId: 'c1',
+          goal: PlanGoal.catchUp,
+          targetDate: monday.addDays(2),
+          hoursPerDay: WeeklyHours.everyDay(1),
+        );
+        final before = await liveTasks();
+        now = now.add(const Duration(days: 1)); // a day passes, nothing done
+        await repo.regenerate('c1');
+        final after = await liveTasks();
+        expect(
+          after.every(
+            (t) => t.date.compareTo(monday.addDays(1).toString()) >= 0,
+          ),
+          isTrue,
+        );
+        expect(after, isNot(equals(before)));
+
+        now = now.add(const Duration(days: 5)); // the target has passed
+        final kept = await liveTasks();
+        await repo.regenerate('c1');
+        expect((await liveTasks()).map((t) => t.id), kept.map((t) => t.id));
+      },
+    );
+
+    test('a synced plan with an unknown goal and no exam date is planned as keep_up', () async {
       await db
           .into(db.studyPlans)
           .insert(
             StudyPlansCompanion.insert(
-              id: 'p-catch-up',
+              id: 'p-future',
               courseId: 'c1',
-              goal: const Value('catch_up'),
-              targetDate: const Value('2026-12-20'),
+              goal: const Value('cram'),
               hoursPerDay:
                   '{"mon":1,"tue":1,"wed":1,"thu":1,"fri":1,"sat":0,"sun":0}',
               startDate: monday.toString(),
@@ -305,13 +415,10 @@ void main() {
               generatedAt: DateTime.utc(2026, 12, 7),
             ),
           );
-      expect(await repo.watchPlan('c1').first, isNull);
-      await repo.regenerate('c1');
+      final view = await repo.watchPlan('c1', anyGoal: true).first;
+      expect(view!.goal, PlanGoal.keepUp);
       await repo.regenerateAll();
-      expect(await liveTasks(), isEmpty);
-      final row = await db.select(db.studyPlans).getSingle();
-      expect(row.goal, 'catch_up', reason: 'left untouched');
-      expect(row.dirty, isFalse);
+      expect(await liveTasks(), isNotEmpty);
     });
   });
 }

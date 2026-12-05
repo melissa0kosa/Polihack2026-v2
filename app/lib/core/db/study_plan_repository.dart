@@ -13,18 +13,35 @@ class StudyPlanView {
   const StudyPlanView({
     required this.id,
     required this.courseId,
-    required this.examDate,
+    this.goal = PlanGoal.exam,
+    CalendarDate? examDate,
+    this.targetDate,
     required this.hoursPerDay,
     required this.startDate,
     required this.fits,
     required this.requiredHoursPerDay,
     required this.generatedAt,
     required this.tasks,
-  });
+  }) : examDateOrNull = examDate;
 
   final String id;
   final String courseId;
-  final CalendarDate examDate;
+
+  /// What the plan is for (contracts §2.11, v4).
+  final PlanGoal goal;
+
+  /// The exam date; set exactly for [PlanGoal.exam] plans.
+  final CalendarDate? examDateOrNull;
+
+  /// "Caught up by" / "revised by" (inclusive), for catch_up and revise; often null.
+  final CalendarDate? targetDate;
+
+  /// The exam date of an `exam` plan. [StudyPlanRepository.watchPlan] only returns exam plans
+  /// unless asked with `anyGoal`; for other goals this throws: check [goal] or use
+  /// [examDateOrNull].
+  CalendarDate get examDate =>
+      examDateOrNull ??
+      (throw StateError('Plan $id has goal ${goal.value}, not an exam date'));
   final WeeklyHours hoursPerDay;
   final CalendarDate startDate;
 
@@ -89,14 +106,15 @@ class StudyPlanRepository {
 
   /// The live plan of a course, or null when none was created yet.
   ///
-  /// Only `exam` plans are shown for now: plans with another goal (contracts v4, #93) come with
-  /// the planner modes, and until then read as no plan.
-  Stream<StudyPlanView?> watchPlan(String courseId) {
+  /// By default only `exam` plans are returned (others read as no plan), so screens that use
+  /// [StudyPlanView.examDate] keep working. With [anyGoal], plans of every goal are returned.
+  Stream<StudyPlanView?> watchPlan(String courseId, {bool anyGoal = false}) {
     final plans = _db.select(_db.studyPlans)
       ..where((p) => p.courseId.equals(courseId) & p.deletedAt.isNull())
       ..limit(1);
     return plans.watchSingleOrNull().asyncExpand((plan) {
-      if (plan == null || plan.examDate == null) return Stream.value(null);
+      if (plan == null) return Stream.value(null);
+      if (!anyGoal && _goalOf(plan) != PlanGoal.exam) return Stream.value(null);
       final tasks = _db.select(_db.studyTasks)
         ..where((t) => t.planId.equals(plan.id) & t.deletedAt.isNull())
         ..orderBy([(t) => OrderingTerm(expression: t.date)]);
@@ -104,16 +122,41 @@ class StudyPlanRepository {
     });
   }
 
-  /// Creates or updates the plan's inputs and regenerates it. Throws [ArgumentError] when the
-  /// exam is not in the future or the hours are invalid ([WeeklyHours.validate]).
+  /// Creates or updates the plan's goal and inputs and regenerates it (the course keeps one
+  /// plan; changing the goal updates it).
+  ///
+  /// - `exam`: [examDate] is required and must be after today.
+  /// - `catch_up` / `revise`: [targetDate] is optional and must not be before today.
+  /// - `keep_up`: no dates.
+  ///
+  /// Dates that do not belong to the goal are ignored (not stored). Throws [ArgumentError] for a
+  /// missing or past date, or invalid hours ([WeeklyHours.validate]).
   Future<StudyPlanView> savePlan({
     required String courseId,
-    required CalendarDate examDate,
+    PlanGoal goal = PlanGoal.exam,
+    CalendarDate? examDate,
+    CalendarDate? targetDate,
     required WeeklyHours hoursPerDay,
   }) async {
     final today = _today;
-    if (examDate.compareTo(today) <= 0) {
-      throw ArgumentError.value(examDate, 'examDate', 'must be after today');
+    final exam = goal == PlanGoal.exam ? examDate : null;
+    final target = (goal == PlanGoal.catchUp || goal == PlanGoal.revise)
+        ? targetDate
+        : null;
+    if (goal == PlanGoal.exam) {
+      if (exam == null) {
+        throw ArgumentError.notNull('examDate');
+      }
+      if (exam.compareTo(today) <= 0) {
+        throw ArgumentError.value(exam, 'examDate', 'must be after today');
+      }
+    }
+    if (target != null && target.compareTo(today) < 0) {
+      throw ArgumentError.value(
+        target,
+        'targetDate',
+        'must not be in the past',
+      );
     }
     final invalid = hoursPerDay.validate();
     if (invalid != null) {
@@ -124,26 +167,35 @@ class StudyPlanRepository {
       await _generateAndStore(
         courseId: courseId,
         planId: existing?.id ?? _uuid(),
-        examDate: examDate,
+        goal: goal,
+        examDate: exam,
+        targetDate: target,
         hoursPerDay: hoursPerDay,
         today: today,
       );
     });
-    return (await watchPlan(courseId).first)!;
+    return (await watchPlan(courseId, anyGoal: true).first)!;
   }
 
   /// Regenerates a course's plan from today's progress (after a missed day, a finished task,
   /// new lectures, quiz results). Does nothing when the course has no plan. A plan whose exam
-  /// has passed is left as it is.
+  /// or target date has passed is left as it is.
   Future<void> regenerate(String courseId) => _db.transaction(() async {
     final plan = await _livePlan(courseId);
-    if (plan == null || plan.examDate == null) return; // other goals: #93
-    final examDate = CalendarDate.parse(plan.examDate!);
-    if (examDate.compareTo(_today) <= 0) return;
+    if (plan == null) return;
+    final goal = _goalOf(plan);
+    final exam = _dateOrNull(plan.examDate);
+    final target = _dateOrNull(plan.targetDate);
+    if (goal == PlanGoal.exam && exam != null && exam.compareTo(_today) <= 0) {
+      return;
+    }
+    if (target != null && target.compareTo(_today) < 0) return;
     await _generateAndStore(
       courseId: courseId,
       planId: plan.id,
-      examDate: examDate,
+      goal: goal,
+      examDate: goal == PlanGoal.exam ? exam : null,
+      targetDate: target,
       hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
       today: _today,
     );
@@ -180,6 +232,12 @@ class StudyPlanRepository {
 
   // ---------------------------------------------------------------------------
 
+  static PlanGoal _goalOf(StudyPlanRow plan) =>
+      PlanGoal.parse(plan.goal, hasExamDate: plan.examDate != null);
+
+  static CalendarDate? _dateOrNull(String? text) =>
+      text == null ? null : CalendarDate.parse(text);
+
   Future<StudyPlanRow?> _livePlan(String courseId) =>
       (_db.select(_db.studyPlans)
             ..where((p) => p.courseId.equals(courseId) & p.deletedAt.isNull())
@@ -189,10 +247,14 @@ class StudyPlanRepository {
   Future<void> _generateAndStore({
     required String courseId,
     required String planId,
-    required CalendarDate examDate,
+    required PlanGoal goal,
+    required CalendarDate? examDate,
+    required CalendarDate? targetDate,
     required WeeklyHours hoursPerDay,
     required CalendarDate today,
   }) async {
+    // An exam plan without a date is planned (and stored) as keep_up, like the planner does.
+    if (goal == PlanGoal.exam && examDate == null) goal = PlanGoal.keepUp;
     final now = _now;
     final liveTasks = await (_db.select(
       _db.studyTasks,
@@ -202,7 +264,9 @@ class StudyPlanRepository {
     final generated = generatePlan(
       PlannerInput(
         startDate: today,
+        goal: goal,
         examDate: examDate,
+        targetDate: targetDate,
         hoursPerDay: hoursPerDay,
         lectures: await _plannerLectures(courseId, done),
         dueCardCount: await _dueCardCount(courseId, today),
@@ -218,9 +282,9 @@ class StudyPlanRepository {
           StudyPlansCompanion.insert(
             id: planId,
             courseId: courseId,
-            goal: const Value('exam'),
-            examDate: Value(examDate.toString()),
-            targetDate: const Value(null),
+            goal: Value(goal.value),
+            examDate: Value(examDate?.toString()),
+            targetDate: Value(targetDate?.toString()),
             hoursPerDay: jsonEncode(hoursPerDay.toJson()),
             startDate: today.toString(),
             fits: generated.fits,
@@ -346,7 +410,9 @@ class StudyPlanRepository {
       StudyPlanView(
         id: plan.id,
         courseId: plan.courseId,
-        examDate: CalendarDate.parse(plan.examDate!),
+        goal: _goalOf(plan),
+        examDate: _dateOrNull(plan.examDate),
+        targetDate: _dateOrNull(plan.targetDate),
         hoursPerDay: WeeklyHours.fromJson(decodeJsonObject(plan.hoursPerDay)),
         startDate: CalendarDate.parse(plan.startDate),
         fits: plan.fits,
