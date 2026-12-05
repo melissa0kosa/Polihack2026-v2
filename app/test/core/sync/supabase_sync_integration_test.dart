@@ -1,0 +1,190 @@
+// Sync against a real Supabase stack (the local one from `supabase start`). Skipped unless
+// SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY and SUPABASE_TEST_SERVICE_KEY are set:
+//
+//   cd app
+//   SUPABASE_TEST_URL=http://127.0.0.1:54321 SUPABASE_TEST_ANON_KEY=... \
+//   SUPABASE_TEST_SERVICE_KEY=... flutter test test/core/sync/supabase_sync_integration_test.dart
+//
+// Never point it at the hosted project: it creates a user.
+import 'dart:io';
+import 'dart:math';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:study_app/core/db/database.dart';
+import 'package:study_app/core/db/repositories/drift_courses_repository.dart';
+import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
+import 'package:study_app/core/models/lecture.dart';
+import 'package:study_app/core/sync/remote_store.dart';
+import 'package:study_app/core/sync/sync_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+final _env = Platform.environment;
+final _url = _env['SUPABASE_TEST_URL'];
+final _anon = _env['SUPABASE_TEST_ANON_KEY'];
+final _service = _env['SUPABASE_TEST_SERVICE_KEY'];
+
+String _uuid(Random r) {
+  String hex(int n) =>
+      List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join();
+  return '${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}';
+}
+
+void main() {
+  final skip = (_url == null || _anon == null || _service == null)
+      ? 'set SUPABASE_TEST_URL, SUPABASE_TEST_ANON_KEY and SUPABASE_TEST_SERVICE_KEY'
+      : null;
+
+  test(
+    'two devices sync through Supabase, with worker writes in between',
+    () async {
+      final random = Random();
+      final user = SupabaseClient(
+        _url!,
+        _anon!,
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+      );
+      final worker = SupabaseClient(_url!, _service!);
+      final email = 'sync-${random.nextInt(1 << 32)}@example.com';
+      await user.auth.signUp(email: email, password: 'test-pass-123');
+      final userId = user.auth.currentUser!.id;
+      addTearDown(() => worker.auth.admin.deleteUser(userId));
+
+      final courseId = _uuid(random);
+      final fileId = _uuid(random);
+      final lectureId = _uuid(random);
+      final now = DateTime.now().toUtc();
+
+      // Device A works offline-first, then syncs.
+      final deviceA = AppDatabase(NativeDatabase.memory());
+      addTearDown(deviceA.close);
+      final syncA = SyncService(deviceA, SupabaseRemoteStore(user));
+      await deviceA
+          .into(deviceA.courses)
+          .insert(
+            CoursesCompanion.insert(
+              id: courseId,
+              name: 'Algorithms',
+              source: 'folder',
+              folderPath: const Value(r'C:\Courses\ADS'),
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+      await deviceA
+          .into(deviceA.sourceFiles)
+          .insert(
+            SourceFilesCompanion.insert(
+              id: fileId,
+              courseId: courseId,
+              origin: 'folder',
+              fileName: 'L5.pdf',
+              mimeType: 'application/pdf',
+              sizeBytes: 1024,
+              sha256: 'ab' * 32,
+              fileModifiedAt: now,
+              localPath: const Value(r'C:\Courses\ADS\L5.pdf'),
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+      await deviceA
+          .into(deviceA.lectures)
+          .insert(
+            LecturesCompanion.insert(
+              id: lectureId,
+              courseId: courseId,
+              sourceFileId: fileId,
+              title: 'L5.pdf',
+              outputLanguage: 'en',
+              status: const Value('queued'),
+              updatedAt: Value(now),
+              dirty: const Value(true),
+            ),
+          );
+      final first = await syncA.syncOnce();
+      expect(first.failed, 0);
+      expect(first.pushed, 3);
+
+      // The worker processes the lecture with the service role.
+      await worker
+          .from('lectures')
+          .update({
+            'status': 'ready',
+            'estimated_minutes': 68,
+            'slide_count': 34,
+            'suggested_title': 'Heaps and Priority Queues',
+            'processed_at': now.toIso8601String(),
+          })
+          .eq('id', lectureId);
+      await worker.from('notes').insert({
+        'user_id': userId,
+        'lecture_id': lectureId,
+        'language': 'en',
+        'content': {
+          'summary': {'text': 'Heaps.', 'citations': <Object?>[]},
+          'sections': <Object?>[],
+        },
+        'verified': true,
+        'model': 'claude-sonnet-5-5',
+        'generated_at': now.toIso8601String(),
+      });
+
+      // Meanwhile device A renames the lecture (still "queued" locally).
+      await (deviceA.update(
+        deviceA.lectures,
+      )..where((l) => l.id.equals(lectureId))).write(
+        LecturesCompanion(
+          title: const Value('Lecture 5: Heaps'),
+          updatedAt: Value(DateTime.now().toUtc()),
+          dirty: const Value(true),
+        ),
+      );
+      final second = await syncA.syncOnce();
+      expect(second.failed, 0);
+
+      final lectureA = (await DriftCoursesRepository(
+        deviceA,
+      ).watchLectures(courseId).first).single;
+      expect(lectureA.title, 'Lecture 5: Heaps');
+      expect(lectureA.estimatedMinutes, 68);
+      expect(lectureA.suggestedTitle, 'Heaps and Priority Queues');
+      final note = await DriftNotesRepository(deviceA)
+          .watchNote(lectureId)
+          .first;
+      expect(note!.content.summary!.text, 'Heaps.');
+
+      // The server kept the worker's status and the app's title.
+      final serverLecture = await user
+          .from('lectures')
+          .select()
+          .eq('id', lectureId)
+          .single();
+      expect(serverLecture['status'], 'ready');
+      expect(serverLecture['title'], 'Lecture 5: Heaps');
+
+      // Device B starts empty and gets everything, without device A's local paths.
+      final deviceB = AppDatabase(NativeDatabase.memory());
+      addTearDown(deviceB.close);
+      final pulled = await SyncService(
+        deviceB,
+        SupabaseRemoteStore(user),
+      ).syncOnce();
+      expect(pulled.pulled, 4);
+      final lectureB = (await DriftCoursesRepository(
+        deviceB,
+      ).watchLectures(courseId).first).single;
+      expect(lectureB.status, LectureStatus.ready);
+      expect(lectureB.title, 'Lecture 5: Heaps');
+      final courseB = await DriftCoursesRepository(deviceB)
+          .watchCourse(courseId)
+          .first;
+      expect(courseB!.folderPath, isNull);
+      expect(await deviceB.select(deviceB.sourceFiles).getSingle(), isNotNull);
+    },
+    skip: skip,
+  );
+}
