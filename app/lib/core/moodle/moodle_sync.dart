@@ -70,6 +70,16 @@ class MoodleSyncService {
 
   Future<MoodleSyncResult>? _running;
 
+  /// Runs one sync at a time, so a full sync and a course resync cannot import the same file
+  /// twice (#143).
+  Future<void> _lock = Future.value();
+
+  Future<T> _exclusive<T>(Future<T> Function() work) {
+    final result = _lock.then((_) => work());
+    _lock = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
+
   /// Where downloaded Moodle files are kept: `<app support>/moodle`.
   static Future<Directory> defaultDirectory() async => Directory(
     '${(await getApplicationSupportDirectory()).path}${Platform.pathSeparator}moodle',
@@ -77,72 +87,125 @@ class MoodleSyncService {
 
   /// Syncs once. Concurrent calls share the same run. Never throws.
   Future<MoodleSyncResult> syncOnce() =>
-      _running ??= _sync().whenComplete(() => _running = null);
+      _running ??= _exclusive(_sync).whenComplete(() => _running = null);
+
+  /// Syncs one app course now, e.g. for a "Resync" button (#143). With [fileUrl], only that
+  /// Moodle file. With [fetchMissing], a known file whose local copy is missing (e.g. it was
+  /// found on another device) is downloaded even though Moodle reports no change.
+  ///
+  /// Returns `courses: 0` when the course is not a Moodle course of the connected account, or
+  /// no account is connected. Never throws.
+  Future<MoodleSyncResult> syncCourse(
+    String courseId, {
+    String? fileUrl,
+    bool fetchMissing = false,
+  }) => _exclusive(() async {
+    final account = await _accounts.account();
+    if (account == null) return const MoodleSyncResult();
+    final course =
+        await (_db.select(_db.courses)..where(
+              (c) =>
+                  c.id.equals(courseId) &
+                  c.deletedAt.isNull() &
+                  c.source.equals('moodle') &
+                  c.moodleSiteUrl.equals(account.siteUrl),
+            ))
+            .getSingleOrNull();
+    final moodleCourseId = course?.moodleCourseId;
+    if (moodleCourseId == null) return const MoodleSyncResult();
+    final counts = _Counts()..courses = 1;
+    try {
+      await _syncCourseFiles(
+        _client(account.siteUrl),
+        account.token,
+        courseId,
+        moodleCourseId,
+        await _downloadDirectory(),
+        counts,
+        fileUrl: fileUrl,
+        fetchMissing: fetchMissing,
+      );
+      return counts.result();
+    } on MoodleException catch (e) {
+      debugPrint('Moodle course sync stopped: $e');
+      return counts.result(e.code);
+    } catch (e, s) {
+      debugPrint('Moodle course sync failed: $e\n$s');
+      return counts.result(MoodleErrorCode.unknown);
+    }
+  });
 
   Future<MoodleSyncResult> _sync() async {
     final account = await _accounts.account();
     if (account == null) return const MoodleSyncResult();
     final client = _client(account.siteUrl);
-    var courses = 0;
-    var newLectures = 0;
-    var updated = 0;
+    final counts = _Counts();
     try {
       final remote = await client.courses(account.token, account.userId);
       final root = await _downloadDirectory();
       for (final course in remote) {
-        courses++;
+        counts.courses++;
         final courseId = await _appCourse(account.siteUrl, course);
-        final files = await client.courseFiles(account.token, course.id);
-        for (final file in files) {
-          final mime = lectureMimeType(file.fileName);
-          if (mime == null || file.size > maxSizeBytes(mime)) continue;
-          final _Outcome outcome;
-          try {
-            outcome = await _syncFile(
-              client,
-              account.token,
-              courseId,
-              file,
-              mime,
-              Directory('${root.path}${Platform.pathSeparator}$courseId'),
-            );
-          } on MoodleException catch (e) {
-            // A bad token or no connection stops the sync; one broken file does not.
-            if (e.code == MoodleErrorCode.invalidLogin ||
-                e.code == MoodleErrorCode.network) {
-              rethrow;
-            }
-            debugPrint('Moodle: skipping ${file.fileName}: $e');
-            continue;
-          } on FileSystemException catch (e) {
-            debugPrint('Moodle: cannot save ${file.fileName}: $e');
-            continue;
-          }
-          if (outcome == _Outcome.created) newLectures++;
-          if (outcome == _Outcome.updated) updated++;
-        }
+        await _syncCourseFiles(
+          client,
+          account.token,
+          courseId,
+          course.id,
+          root,
+          counts,
+        );
       }
-      return MoodleSyncResult(
-        courses: courses,
-        newLectures: newLectures,
-        updated: updated,
-      );
+      return counts.result();
     } on MoodleException catch (e) {
       debugPrint('Moodle sync stopped: $e');
-      return MoodleSyncResult(
-        courses: courses,
-        newLectures: newLectures,
-        updated: updated,
-        error: e.code,
-      );
+      return counts.result(e.code);
     } catch (e, s) {
       debugPrint('Moodle sync failed: $e\n$s');
-      return MoodleSyncResult(
-        courses: courses,
-        newLectures: newLectures,
-        updated: updated,
-        error: MoodleErrorCode.unknown,
-      );
+      return counts.result(MoodleErrorCode.unknown);
+    }
+  }
+
+  /// Downloads the lecture files of one Moodle course into app course [courseId].
+  Future<void> _syncCourseFiles(
+    MoodleClient client,
+    String token,
+    String courseId,
+    int moodleCourseId,
+    Directory root,
+    _Counts counts, {
+    String? fileUrl,
+    bool fetchMissing = false,
+  }) async {
+    final files = await client.courseFiles(token, moodleCourseId);
+    for (final file in files) {
+      if (fileUrl != null && file.fileUrl != fileUrl) continue;
+      final mime = lectureMimeType(file.fileName);
+      if (mime == null || file.size > maxSizeBytes(mime)) continue;
+      final _Outcome outcome;
+      try {
+        outcome = await _syncFile(
+          client,
+          token,
+          courseId,
+          file,
+          mime,
+          Directory('${root.path}${Platform.pathSeparator}$courseId'),
+          fetchMissing: fetchMissing,
+        );
+      } on MoodleException catch (e) {
+        // A bad token or no connection stops the sync; one broken file does not.
+        if (e.code == MoodleErrorCode.invalidLogin ||
+            e.code == MoodleErrorCode.network) {
+          rethrow;
+        }
+        debugPrint('Moodle: skipping ${file.fileName}: $e');
+        continue;
+      } on FileSystemException catch (e) {
+        debugPrint('Moodle: cannot save ${file.fileName}: $e');
+        continue;
+      }
+      if (outcome == _Outcome.created) counts.newLectures++;
+      if (outcome == _Outcome.updated) counts.updated++;
     }
   }
 
@@ -186,8 +249,9 @@ class MoodleSyncService {
     String courseId,
     MoodleFile file,
     String mime,
-    Directory folder,
-  ) async {
+    Directory folder, {
+    bool fetchMissing = false,
+  }) async {
     final known =
         await (_db.select(_db.sourceFiles)
               ..where(
@@ -199,7 +263,11 @@ class MoodleSyncService {
               ..limit(1))
             .getSingleOrNull();
     if (known != null && _sameTime(known.fileModifiedAt, file.modified)) {
-      return _Outcome.unchanged; // no request at all
+      final local = known.localPath;
+      final missing = local == null || !File(local).existsSync();
+      if (!(fetchMissing && missing)) {
+        return _Outcome.unchanged; // no request at all
+      }
     }
 
     final target = File(
@@ -333,6 +401,19 @@ class MoodleSyncService {
 
 enum _Outcome { created, updated, unchanged }
 
+class _Counts {
+  int courses = 0;
+  int newLectures = 0;
+  int updated = 0;
+
+  MoodleSyncResult result([MoodleErrorCode? error]) => MoodleSyncResult(
+    courses: courses,
+    newLectures: newLectures,
+    updated: updated,
+    error: error,
+  );
+}
+
 /// Syncs Moodle after every sign-in and then every [interval].
 class MoodleSyncController {
   MoodleSyncController(
@@ -364,6 +445,14 @@ class MoodleSyncController {
     if (!_results.isClosed) _results.add(result);
     return result;
   }
+
+  /// One course (or one file of it) now; see [MoodleSyncService.syncCourse].
+  Future<MoodleSyncResult> syncCourse(
+    String courseId, {
+    String? fileUrl,
+    bool fetchMissing = false,
+  }) =>
+      _sync.syncCourse(courseId, fileUrl: fileUrl, fetchMissing: fetchMissing);
 
   Future<void> dispose() async {
     _timer?.cancel();

@@ -121,6 +121,98 @@ void main() {
     },
   );
 
+  group('syncCourse: one course or one file (#143)', () {
+    Future<String> appCourse(int moodleId) async => (await (db.select(
+      db.courses,
+    )..where((c) => c.moodleCourseId.equals(moodleId))).getSingle()).id;
+
+    Future<SourceFileRow> fileNamed(String name) async =>
+        (await db.select(db.sourceFiles).get()).singleWhere(
+          (f) => f.fileName == name,
+        );
+
+    setUp(() {
+      moodle.courses = [
+        ...moodle.courses,
+        {'id': 3, 'shortname': 'LA', 'fullname': 'Linear Algebra'},
+      ];
+      moodle.contents[3] = [
+        {
+          'section': 1,
+          'modules': [moodle.resource(30, 'Curs 1.pdf')],
+        },
+      ];
+    });
+
+    test('only that course is fetched', () async {
+      await signIn();
+      await sync.syncOnce();
+      (moodle.contents[2]![1]['modules']! as List).add(
+        moodle.resource(14, 'Lecture 2.pptx'),
+      );
+      (moodle.contents[3]![0]['modules']! as List).add(
+        moodle.resource(31, 'Curs 2.pdf'),
+      );
+      final r = await sync.syncCourse(await appCourse(3));
+      expect(r.courses, 1);
+      expect(r.newLectures, 1);
+      expect(r.error, isNull);
+      final titles = (await lectures()).map((l) => l.title);
+      expect(titles, contains('Curs 2.pdf'));
+      expect(titles, isNot(contains('Lecture 2.pptx')));
+    });
+
+    test(
+      'with fileUrl only that file; fetchMissing downloads a missing copy',
+      () async {
+        await signIn();
+        await sync.syncOnce();
+        final course = await appCourse(2);
+        final lecture1 = await fileNamed('Lecture 1.pdf');
+        File(lecture1.localPath!).deleteSync();
+        moodle.downloads.clear();
+
+        // Same time on Moodle: without fetchMissing nothing is downloaded.
+        await sync.syncCourse(course, fileUrl: lecture1.moodleFileUrl);
+        expect(moodle.downloads, isEmpty);
+
+        final r = await sync.syncCourse(
+          course,
+          fileUrl: lecture1.moodleFileUrl,
+          fetchMissing: true,
+        );
+        expect(r.error, isNull);
+        expect(moodle.downloads, hasLength(1));
+        expect(
+          File((await fileNamed('Lecture 1.pdf')).localPath!).existsSync(),
+          isTrue,
+        );
+        expect(await lectures(), hasLength(4), reason: 'no new lecture');
+      },
+    );
+
+    test('signed out, or not a Moodle course: courses 0', () async {
+      expect((await sync.syncCourse('nope')).courses, 0);
+      await signIn();
+      await sync.syncOnce();
+      expect((await sync.syncCourse('nope')).courses, 0);
+    });
+
+    test('a course resync during a full sync does not import twice', () async {
+      await signIn();
+      await sync.syncOnce();
+      (moodle.contents[3]![0]['modules']! as List).add(
+        moodle.resource(31, 'Curs 2.pdf'),
+      );
+      final course = await appCourse(3);
+      await Future.wait([sync.syncOnce(), sync.syncCourse(course)]);
+      expect(
+        (await lectures()).where((l) => l.title == 'Curs 2.pdf'),
+        hasLength(1),
+      );
+    });
+  });
+
   test('a second sync downloads nothing and creates nothing', () async {
     await signIn();
     await sync.syncOnce();

@@ -264,6 +264,11 @@ class FolderWatcherService implements WatchedFoldersService {
     return added;
   });
 
+  /// Reads one file of a watched course again now, e.g. for "Resync lecture" (#143). A changed
+  /// file sends its lecture back to `pending`; an unchanged one is not even hashed.
+  Future<void> rescanFile(String courseId, String path) =>
+      _serialized(() => _ingest(courseId, path));
+
   // --- Watching ------------------------------------------------------------------
 
   /// Never throws: it runs from timers and unawaited calls.
