@@ -11,6 +11,7 @@ import 'package:study_app/features/study_plan/data/study_plan_providers.dart';
 import 'package:study_app/features/today/data/progress_stats.dart';
 import 'package:study_app/features/today/widgets/today_tasks.dart';
 import 'package:study_app/features/today/widgets/week_stats.dart';
+import 'package:study_app/features/today/widgets/empty_hint.dart';
 
 final today = CalendarDate(2026, 12, 6);
 
@@ -64,6 +65,57 @@ void main() {
     expect(find.text(_weekday(today.addDays(-2))), findsOneWidget);
     expect(find.text('6 of 7'), findsOneWidget);
   });
+
+  testWidgets('an empty week shows one hint, not tiles of zeros', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          progressStatsProvider.overrideWithValue(
+            AsyncData(week([0, 0, 0, 0, 0, 0, 0])),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: WeekStats()),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(EmptyHint), findsOneWidget);
+    expect(find.text('Review flashcards'), findsOneWidget);
+    expect(find.text('0 min'), findsNothing);
+    expect(find.text('0 days'), findsNothing);
+    expect(find.text('–'), findsNothing);
+  });
+
+  for (final width in [320.0, 800.0]) {
+    testWidgets('EmptyHint fits at $width px', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: width,
+                child: EmptyHint(
+                  icon: Icons.event_available_outlined,
+                  message:
+                      'Nothing planned today. A plan spreads your lectures '
+                      'over the days before the exam.',
+                  action: 'Make a plan',
+                  onPressed: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Make a plan'), findsOneWidget);
+    });
+  }
 
   group('TodayTasks', () {
     Future<void> pump(WidgetTester tester, List<StudyTaskView> tasks) async {
@@ -132,7 +184,7 @@ void main() {
 
     testWidgets('nothing planned offers to make a plan', (tester) async {
       await pump(tester, const []);
-      expect(find.text('Nothing planned today.'), findsOneWidget);
+      expect(find.textContaining('Nothing planned today.'), findsOneWidget);
       expect(find.text('Make a plan'), findsOneWidget);
     });
   });

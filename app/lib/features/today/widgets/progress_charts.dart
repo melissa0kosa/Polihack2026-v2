@@ -185,7 +185,11 @@ class _PlanRing extends StatelessWidget {
                   Text("Today's plan", style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   if (planned == 0) ...[
-                    const SizedBox(height: 2),
+                    Text(
+                      'No tasks for today yet.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
                     OutlinedButton(
                       onPressed: () => context.go('/plan'),
                       child: const Text('Make a plan'),
