@@ -9,7 +9,7 @@ import '../../courses/data/courses_providers.dart';
 import '../../study_plan/data/plan_format.dart';
 import '../../study_plan/data/study_plan_providers.dart';
 import '../../study_plan/widgets/task_tile.dart';
-import '../../../app/theme_soft.dart';
+import 'empty_hint.dart';
 
 /// Today's tasks from every course's study plan, to tick off right here.
 class TodayTasks extends ConsumerWidget {
@@ -66,30 +66,13 @@ class TodayTasks extends ConsumerWidget {
           ],
         ),
         if (rows.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: palette.raised,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Soft.hairline(palette.border)),
-              boxShadow: Soft.shadows(context),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.event_available_outlined, color: palette.muted),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Nothing planned today.',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                ),
-                OutlinedButton(
-                  onPressed: () => context.go('/plan'),
-                  child: const Text('Make a plan'),
-                ),
-              ],
-            ),
+          EmptyHint(
+            icon: Icons.event_available_outlined,
+            message:
+                'Nothing planned today. A plan spreads your lectures over '
+                'the days before the exam.',
+            action: 'Make a plan',
+            onPressed: () => context.go('/plan'),
           )
         else ...[
           for (final (courseId, task) in rows.take(shown))

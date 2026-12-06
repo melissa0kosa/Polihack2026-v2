@@ -1,10 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/planner/planner.dart';
 import '../../study_plan/data/plan_format.dart';
 import '../data/progress_stats.dart';
+import 'empty_hint.dart';
 import '../../../app/theme_soft.dart';
 
 /// A row of small figures about the last seven days.
@@ -18,6 +20,17 @@ class WeekStats extends ConsumerWidget {
     final stats = ref.watch(progressStatsProvider).value;
     if (stats == null) return const SizedBox.shrink();
     final s = weekFigures(stats);
+    // Four tiles of zeros say nothing; one line says what to do.
+    if (s.week == 0 && s.studied == 0) {
+      return EmptyHint(
+        icon: Icons.local_fire_department_outlined,
+        message:
+            'No study yet this week. Ten minutes of flashcards starts '
+            'a streak.',
+        action: 'Review flashcards',
+        onPressed: () => context.go('/today/flashcards'),
+      );
+    }
     const days = [
       'Monday',
       'Tuesday',
@@ -31,7 +44,7 @@ class WeekStats extends ConsumerWidget {
       _Stat(
         icon: Icons.schedule_outlined,
         label: 'This week',
-        value: s.week == 0 ? '0 min' : formatMinutes(s.week),
+        value: formatMinutes(s.week),
       ),
       _Stat(
         icon: Icons.local_fire_department_outlined,
