@@ -83,13 +83,17 @@ class SettingsScreen extends ConsumerWidget {
                         children: [
                           _FontOption(
                             font: ReadingFont.standard,
-                            description: 'The system font.',
+                            description: 'Modern and clear. The default.',
                           ),
                           _FontOption(
                             font: ReadingFont.atkinson,
                             description:
-                                'Recommended. Easy to tell letters apart '
+                                'Easy to tell letters apart '
                                 '(I l 1, O 0, b d).',
+                          ),
+                          _FontOption(
+                            font: ReadingFont.system,
+                            description: "Your computer's own font.",
                           ),
                           _FontOption(
                             font: ReadingFont.openDyslexic,

@@ -135,7 +135,11 @@ abstract final class AppTheme {
     final family = prefs.font.family;
     final isDark = brightness == Brightness.dark;
     final p = (isDark ? AppPalette.dark : AppPalette.light).copyWith(
-      leftAlignReading: family != null,
+      // The accessibility fonts read better left-aligned; Inter and the
+      // system font keep centred cards.
+      leftAlignReading:
+          prefs.font == ReadingFont.atkinson ||
+          prefs.font == ReadingFont.openDyslexic,
     );
     // Muted brick: errors must still read as errors, without a bright accent.
     final error = isDark ? const Color(0xFFD9A59E) : const Color(0xFF8A4B45);
@@ -373,17 +377,18 @@ abstract final class AppTheme {
       height: prefs.lineSpacing.height,
       letterSpacing: spacing(s, null),
     );
-    // Headings in a serif (Source Serif 4) give the app its own voice; body
-    // text keeps the reading font. OpenDyslexic readers keep it everywhere.
-    final serif = prefs.font != ReadingFont.openDyslexic;
+    // Headings in a modern geometric sans (Plus Jakarta Sans), bold and a
+    // little tight; body text keeps the reading font. OpenDyslexic readers
+    // keep it everywhere.
+    final display = prefs.font != ReadingFont.openDyslexic;
     TextStyle? head(TextStyle? s, Color color) => s?.copyWith(
       color: color,
-      fontFamily: serif ? 'Source Serif 4' : null,
-      fontFamilyFallback: serif ? _fallback : null,
-      fontWeight: FontWeight.w600,
-      fontVariations: serif ? const [FontVariation('wght', 600)] : null,
+      fontFamily: display ? 'Plus Jakarta Sans' : null,
+      fontFamilyFallback: display ? _fallback : null,
+      fontWeight: FontWeight.w700,
+      fontVariations: display ? const [FontVariation('wght', 700)] : null,
       height: prefs.lineSpacing == LineSpacing.relaxed ? 1.35 : null,
-      letterSpacing: spacing(s, serif ? -0.3 : -0.2),
+      letterSpacing: spacing(s, display ? -0.4 : -0.2),
     );
     TextStyle? label(TextStyle? s, Color color, double normal) =>
         s?.copyWith(color: color, letterSpacing: spacing(s, normal));
