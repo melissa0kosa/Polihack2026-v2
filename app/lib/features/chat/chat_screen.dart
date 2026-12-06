@@ -116,6 +116,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               content: reply.answer,
               citations: reply.citations,
               grounded: reply.grounded,
+              buildsOn: reply.buildsOn,
               createdAt: ref.read(chatClockProvider)(),
             ),
           );

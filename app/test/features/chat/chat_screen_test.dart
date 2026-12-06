@@ -163,6 +163,28 @@ void main() {
     expect(find.text('“Four conditions”'), findsOneWidget);
   });
 
+  testWidgets('the answer shows and keeps what it builds on', (tester) async {
+    chat.replies.add(
+      ChatReply(
+        answer: 'Breaking a condition prevents deadlock.',
+        buildsOn: const [
+          BuildsOn(
+            lectureId: 'paging',
+            conceptId: 'k2',
+            term: 'Resource graph',
+            link: 'prerequisite',
+          ),
+        ],
+      ),
+    );
+    await pumpAt(tester, '/courses/c/chat');
+    await ask(tester, 'How is deadlock prevented?');
+
+    expect(find.text('Builds on'), findsOneWidget);
+    expect(find.text('Resource graph · paging.pdf'), findsOneWidget);
+    // Shown from the stored message: the thread is read back from history.
+  });
+
   testWidgets('follow-up sends the history; Enter sends', (tester) async {
     chat.replies
       ..add(reply('First answer [1]'))
