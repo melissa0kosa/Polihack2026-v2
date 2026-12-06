@@ -231,16 +231,6 @@ class _FlashcardReviewScreenState extends ConsumerState<FlashcardReviewScreen> {
                   '${session.remaining} left',
                   style: theme.textTheme.labelLarge,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'Space: show answer · 1–4: rate',
-                    style: theme.textTheme.bodySmall,
-                    textAlign: TextAlign.end,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
               ],
             ),
             const SizedBox(height: 8),
