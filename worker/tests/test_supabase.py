@@ -242,3 +242,26 @@ def test_concept_links_replace_this_lectures_links_and_failures_are_ignored(monk
     client = httpx.Client(transport=httpx.MockTransport(broken))
     writer = SupabaseWriter("https://proj.supabase.co", "service-key", client=client)
     assert sync_lecture(r, (fake_note(r.id), [], []), writer=writer, links=[_link(r)])
+
+
+def test_lecture_origin_reads_the_source_file():
+    lecture, source = uuid4(), uuid4()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/lectures"):
+            assert request.url.params["id"] == f"eq.{lecture}"
+            return httpx.Response(200, json=[{"source_file_id": str(source)}])
+        assert request.url.params["id"] == f"eq.{source}"
+        return httpx.Response(200, json=[{"origin": "moodle"}])
+
+    writer = SupabaseWriter(
+        "https://x", "k", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    assert writer.lecture_origin(lecture) == "moodle"
+
+    empty = SupabaseWriter(
+        "https://x",
+        "k",
+        client=httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json=[]))),
+    )
+    assert empty.lecture_origin(lecture) is None

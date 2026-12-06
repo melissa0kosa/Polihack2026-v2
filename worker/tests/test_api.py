@@ -1,6 +1,7 @@
 """Worker HTTP API (contracts 3.x): auth, upload, jobs, results, errors, re-upload, restart."""
 
 import json
+import pathlib
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -627,3 +628,59 @@ def test_concept_links_are_stored_and_served_and_never_fail_the_lecture(
     assert client.get(f"/v1/jobs/{body['job_id']}", headers=bearer()).json()["status"] == "ready"
     r = client.get(f"/v1/lectures/{third}/concept-links", headers=bearer())
     assert r.status_code == 200 and r.json()["links"] == []
+
+
+# --- pause Moodle (save AI credits) ----------------------------------------------------
+
+
+class _OriginWriter:
+    def __init__(self, origin=None, error=None):
+        self.origin, self.error, self.asked = origin, error, []
+
+    def lecture_origin(self, lecture_id):
+        self.asked.append(lecture_id)
+        if self.error:
+            raise self.error
+        return self.origin
+
+
+def _pause(monkeypatch, writer, on=True):
+    from app.api import lectures as lectures_api
+
+    monkeypatch.setattr(settings, "pause_moodle", on)
+    monkeypatch.setattr(lectures_api, "get_writer", lambda: writer)
+
+
+def test_paused_moodle_lecture_waits_without_any_ai_call(client, pdf, fake_generation, monkeypatch):
+    _pause(monkeypatch, _OriginWriter("moodle"))
+    r = upload(client, pdf)
+    assert r.status_code == 429
+    error = r.json()["error"]
+    assert error["code"] == "quota_exceeded"
+    retry_at = datetime.fromisoformat(error["retry_at"].replace("Z", "+00:00"))
+    assert retry_at > datetime.now(UTC) + timedelta(minutes=100)
+    assert "notes" not in fake_generation  # nothing generated, nothing stored
+    assert not list((pathlib.Path(settings.data_dir) / "uploads").glob("*"))
+
+
+def test_paused_moodle_lets_folder_lectures_through(client, pdf, fake_generation, monkeypatch):
+    writer = _OriginWriter("folder")
+    _pause(monkeypatch, writer)
+    assert upload(client, pdf).status_code == 202
+    assert writer.asked
+
+
+def test_paused_moodle_never_blocks_when_the_origin_is_unknown(
+    client, pdf, fake_generation, monkeypatch
+):
+    _pause(monkeypatch, _OriginWriter(error=RuntimeError("Supabase down")))
+    assert upload(client, pdf).status_code == 202
+    _pause(monkeypatch, _OriginWriter(None))
+    assert upload(client, pdf).status_code == 202
+
+
+def test_moodle_is_processed_when_the_pause_is_off(client, pdf, fake_generation, monkeypatch):
+    writer = _OriginWriter("moodle")
+    _pause(monkeypatch, writer, on=False)
+    assert upload(client, pdf).status_code == 202
+    assert writer.asked == []
