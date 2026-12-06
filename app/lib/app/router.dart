@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/courses/course_detail_screen.dart';
 import '../features/chat/chat_screen.dart';
+import '../features/concept_map/concept_map_screen.dart';
 import '../features/courses/courses_screen.dart';
 import '../features/flashcards/flashcard_review_screen.dart';
 import '../features/notes/lecture_notes_screen.dart';
@@ -118,6 +119,12 @@ GoRouter createRouter({
                         builder: (context, state) => ChatScreen(
                           courseId: state.pathParameters['courseId']!,
                           lectureId: state.uri.queryParameters['lecture'],
+                        ),
+                      ),
+                      GoRoute(
+                        path: 'concept-map',
+                        builder: (context, state) => ConceptMapScreen(
+                          courseId: state.pathParameters['courseId']!,
                         ),
                       ),
                       GoRoute(
