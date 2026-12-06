@@ -72,14 +72,14 @@ class WeekBars extends ConsumerWidget {
   }
 }
 
-/// The chart colours: the palette's ink, and a lighter (dark mode: darker)
-/// step of the same hue for the ring's track. Validated against the card
+/// The chart colours: the palette's amber spark for progress, and a neutral
+/// track. Validated against the card
 /// surface in both modes (one hue, track contrast >= 2:1).
 ({Color fill, Color track, Color grid}) _colors(BuildContext context) {
   final p = AppPalette.of(context);
   final dark = Theme.of(context).brightness == Brightness.dark;
   return (
-    fill: p.ink,
+    fill: p.spark,
     track: dark ? const Color(0xFF6E6A62) : const Color(0xFFA3AAB2),
     grid: p.border,
   );

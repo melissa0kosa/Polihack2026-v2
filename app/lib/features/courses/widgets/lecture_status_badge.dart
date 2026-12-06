@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/theme.dart';
 import '../../../core/models/lecture.dart';
 import '../../../core/watcher/upload_queue.dart';
 import '../data/processing_status.dart';
@@ -36,6 +37,8 @@ class LectureStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Amber while working, teal when ready; always with an icon and label.
+    final palette = AppPalette.of(context);
     final pause = this.pause;
     final waiting =
         pause != null &&
@@ -63,14 +66,14 @@ class LectureStatusBadge extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
         'Processing',
-        scheme.primary,
+        palette.spark,
       ),
       LectureStatus.ready => (
         const Icon(Icons.check_circle, size: 16),
         lecture.estimatedMinutes == null
             ? 'Ready'
             : 'Ready · ~${lecture.estimatedMinutes} min',
-        scheme.primary,
+        palette.done,
       ),
       LectureStatus.failed => (
         const Icon(Icons.error, size: 16),

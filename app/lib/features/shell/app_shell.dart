@@ -160,6 +160,7 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
+    // The active tab: an amber tint and icon; its label keeps the accent.
     final color = selected ? p.accent : p.subtle;
     final item = Semantics(
       button: true,
@@ -169,7 +170,7 @@ class _NavItem extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
         child: Material(
-          color: selected ? p.accentSoft : Colors.transparent,
+          color: selected ? p.sparkSoft : Colors.transparent,
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -185,7 +186,7 @@ class _NavItem extends StatelessWidget {
                 children: [
                   Icon(
                     selected ? destination.selectedIcon : destination.icon,
-                    color: color,
+                    color: selected ? p.spark : color,
                     size: 22,
                   ),
                   if (showLabel) ...[

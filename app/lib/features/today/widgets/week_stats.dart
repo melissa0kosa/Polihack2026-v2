@@ -35,6 +35,7 @@ class WeekStats extends ConsumerWidget {
       ),
       _Stat(
         icon: Icons.local_fire_department_outlined,
+        spark: true,
         label: 'Streak',
         value: s.streak == 1 ? '1 day' : '${s.streak} days',
       ),
@@ -96,9 +97,17 @@ weekFigures(ProgressStats stats) {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.icon, required this.label, required this.value});
+  const _Stat({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.spark = false,
+  });
 
   final IconData icon;
+
+  /// Amber icon chip: only the streak, so one figure stands out.
+  final bool spark;
   final String label;
   final String value;
 
@@ -123,10 +132,10 @@ class _Stat extends StatelessWidget {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: p.accentSoft,
+                color: spark ? p.sparkSoft : p.accentSoft,
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, size: 20, color: p.accent),
+              child: Icon(icon, size: 20, color: spark ? p.spark : p.accent),
             ),
             const SizedBox(width: 12),
             Expanded(
