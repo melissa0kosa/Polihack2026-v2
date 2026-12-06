@@ -63,6 +63,7 @@ ideas that answer almost everything:
 - [ ] Each step of section 2 clicked once on the final build; anything that misbehaves is cut from the script.
 - [ ] The chat question for 2:00 asked once and its answer checked (sources and Builds on appear).
   Databases has a full concept graph (54 links), so these three questions show Builds-on chips.
+  Measured on Render (#23): "What is BCNF?" answers in ~9 s with the chip **3NF** (use this one); 4NF and minimal cover under 10 s. **Keep OOP off stage for chat**: its answers take 11–24 s and some chips repeat the same concept.
 - [ ] **Rehearsal 1** with a timer; **rehearsal 2** recorded as the backup video (Snipping Tool, Win+Shift+R; trim in Clipchamp). Video saved on the laptop **and** a USB stick or OneDrive.
 
 **30 minutes before**
