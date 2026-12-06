@@ -6,7 +6,7 @@ import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
 
 /// "Profile" at the bottom of the sidebar: who is signed in, and a way to
-/// the account settings. Shows the name (or "Profile"), the email and an
+/// a menu of the account pages. Shows the name (or "Profile"), the email and an
 /// initial when signed in; a person icon and "Not signed in" otherwise.
 class ProfileButton extends ConsumerWidget {
   const ProfileButton({super.key, required this.extended});
@@ -14,12 +14,30 @@ class ProfileButton extends ConsumerWidget {
   /// The labelled sidebar; the narrow rail shows only the avatar.
   final bool extended;
 
-  static const path = '/settings';
+  /// The menu that opens from the button (#299).
+  static const items = [
+    (label: 'Settings', icon: Icons.settings_outlined, path: '/settings'),
+    (
+      label: 'Account',
+      icon: Icons.manage_accounts_outlined,
+      path: '/settings?section=profile',
+    ),
+    (
+      label: 'Preferences',
+      icon: Icons.tune,
+      path: '/settings?section=preferences',
+    ),
+    (
+      label: 'Subscriptions',
+      icon: Icons.workspace_premium_outlined,
+      path: '/settings/subscriptions',
+    ),
+    (label: 'Usage', icon: Icons.insights_outlined, path: '/settings/usage'),
+  ];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final user = ref.watch(accountUserProvider).value;
     final name = switch (user?.name?.trim()) {
       final n? when n.isNotEmpty => n,
@@ -53,61 +71,90 @@ class ProfileButton extends ConsumerWidget {
               ),
             ),
     );
-    void open() => context.go(path);
-
-    if (!extended) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: IconButton(
-          tooltip: name == null ? 'Profile · $detail' : '$name · $detail',
-          onPressed: open,
-          icon: avatar,
+    return Padding(
+      padding: extended
+          ? const EdgeInsets.fromLTRB(16, 8, 8, 16)
+          : const EdgeInsets.only(bottom: 16),
+      child: MenuAnchor(
+        alignmentOffset: const Offset(0, 4),
+        menuChildren: [
+          for (final item in items)
+            MenuItemButton(
+              leadingIcon: Icon(item.icon),
+              onPressed: () => context.go(item.path),
+              child: Text(item.label),
+            ),
+        ],
+        builder: (context, controller, _) => _button(
+          context,
+          open: () =>
+              controller.isOpen ? controller.close() : controller.open(),
+          avatar: avatar,
+          name: name,
+          title: title,
+          detail: detail,
         ),
+      ),
+    );
+  }
+
+  Widget _button(
+    BuildContext context, {
+    required VoidCallback open,
+    required Widget avatar,
+    required String? name,
+    required String title,
+    required String detail,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    if (!extended) {
+      return IconButton(
+        tooltip: name == null ? 'Profile · $detail' : '$name · $detail',
+        onPressed: open,
+        icon: avatar,
       );
     }
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
-      child: SizedBox(
-        width: 232,
-        child: Semantics(
-          button: true,
-          label: name == null ? 'Profile, $detail' : 'Profile, $name, $detail',
-          excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: open,
-              borderRadius: BorderRadius.circular(12),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                child: Row(
-                  children: [
-                    avatar,
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall,
+    return SizedBox(
+      width: 232,
+      child: Semantics(
+        button: true,
+        label: name == null ? 'Profile, $detail' : 'Profile, $name, $detail',
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: open,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Row(
+                children: [
+                  avatar,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
+                        ),
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
-                          Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

@@ -81,7 +81,7 @@ void main() {
     expect(find.bySemanticsLabel(Brand.name), findsOneWidget);
   });
 
-  testWidgets('signed out: Profile at the bottom opens Settings', (
+  testWidgets('signed out: Profile at the bottom opens the menu', (
     tester,
   ) async {
     await pumpApp(tester, size: large);
@@ -100,9 +100,42 @@ void main() {
     expect(profile.top, greaterThan(settings.bottom));
     expect(profile.bottom, greaterThan(large.height - 40));
 
-    await tester.tap(find.text('Profile'));
+    await tester.tap(find.byType(ProfileButton));
+    await tester.pumpAndSettle();
+    // A menu of the account pages (#299).
+    for (final item in ProfileButton.items) {
+      expect(find.widgetWithText(MenuItemButton, item.label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Settings'));
     await tester.pumpAndSettle();
     expect(appBarTitle('Settings'), findsOneWidget);
+    expect(find.byType(MenuItemButton), findsNothing);
+  });
+
+  testWidgets('each menu item opens its page', (tester) async {
+    for (final (label, title) in [
+      ('Account', 'Settings'),
+      ('Preferences', 'Settings'),
+      ('Subscriptions', 'Subscriptions'),
+      ('Usage', 'Usage'),
+    ]) {
+      await pumpApp(tester, size: large);
+      await tester.tap(find.byType(ProfileButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, label));
+      await tester.pumpAndSettle();
+      expect(appBarTitle(title), findsOneWidget, reason: label);
+    }
+  });
+
+  testWidgets('clicking the button again closes the menu', (tester) async {
+    await pumpApp(tester, size: large);
+    await tester.tap(find.byType(ProfileButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuItemButton), findsNWidgets(5));
+    await tester.tap(find.byType(ProfileButton), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuItemButton), findsNothing);
   });
 
   testWidgets('signed in: initial and email', (tester) async {
@@ -146,7 +179,7 @@ void main() {
     expect(find.text('A'), findsOneWidget);
   });
 
-  testWidgets('narrow rail: avatar with a tooltip, opens Settings', (
+  testWidgets('narrow rail: avatar with a tooltip opens the menu', (
     tester,
   ) async {
     await pumpApp(
@@ -159,6 +192,8 @@ void main() {
 
     await tester.tap(find.byTooltip('Profile · ana.pop@student.ro'));
     await tester.pumpAndSettle();
-    expect(appBarTitle('Settings'), findsOneWidget);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Usage'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Usage'), findsOneWidget);
   });
 }
