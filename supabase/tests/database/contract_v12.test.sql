@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(31);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'alice@example.com'),
@@ -74,17 +74,22 @@ select throws_ok(
   '42501', null, 'users cannot delete directly');
 
 -- ---------------------------------------------------------------------------
--- One Sparq account per Moodle account
+-- A Moodle account shared by several Sparq accounts (v13, #400)
 -- ---------------------------------------------------------------------------
 select pg_temp.login_as('22222222-2222-4222-8222-222222222222');
 
 select is((select count(*)::int from public.moodle_accounts), 0, 'Bob does not see Alice''s link');
-select throws_ok(
+select lives_ok(
   $$ select public.link_moodle_account('https://moodle.utcn.ro', 'UTCN Moodle', 42, 'alice.b', null) $$,
-  '23505', 'moodle_account_taken', 'Bob cannot link Alice''s Moodle account');
-select throws_ok(
-  $$ select public.link_moodle_account('https://Moodle.UTCN.ro', null, 42, 'whatever', null) $$,
-  '23505', 'moodle_account_taken', 'not even with the host in another case');
+  'Bob can link the Moodle account Alice has too (v13)');
+select lives_ok(
+  $$ select public.link_moodle_account('https://Moodle.UTCN.ro', null, 42, 'alice.b', null) $$,
+  'linking it again with the host in another case refreshes Bob''s row');
+select pg_temp.logout();
+select is((select count(*)::int from public.moodle_accounts
+           where deleted_at is null and moodle_user_id = 42 and lower(site_url) = 'https://moodle.utcn.ro'),
+  2, 'Alice and Bob each have a live link to the same Moodle account');
+select pg_temp.login_as('22222222-2222-4222-8222-222222222222');
 select lives_ok(
   $$ select public.link_moodle_account('https://moodle.utcn.ro', 'UTCN Moodle', 77, 'bob.c', 'Bob C') $$,
   'Bob links his own account on the same site');
@@ -95,8 +100,8 @@ select results_eq(
   $$ select site_url, moodle_user_id from public.moodle_accounts where deleted_at is null $$,
   $$ values ('https://moodle.other.edu'::text, 42) $$,
   'switching accounts leaves one live row: the new one');
-select is((select count(*)::int from public.moodle_accounts where deleted_at is not null), 1,
-  'the old link is soft-deleted, so other devices pull the change');
+select is((select count(*)::int from public.moodle_accounts where deleted_at is not null), 2,
+  'the old links are soft-deleted, so other devices pull the change');
 
 -- ---------------------------------------------------------------------------
 -- Invalid input and no session
