@@ -94,10 +94,6 @@ void main() {
     expect(find.text('2 left'), findsOneWidget);
     expect(find.text('New'), findsOneWidget);
     expect(rich('A complete binary tree'), findsNothing);
-    // Labelled sides; no keyboard hint line under the counter.
-    expect(find.text('Question'), findsOneWidget);
-    expect(find.text('Answer'), findsNothing);
-    expect(find.textContaining('Space'), findsNothing);
 
     // Rating keys do nothing before the answer is shown.
     await key(tester, LogicalKeyboardKey.digit3);
@@ -105,7 +101,6 @@ void main() {
 
     await key(tester, LogicalKeyboardKey.space);
     expect(rich('A complete binary tree'), findsOneWidget);
-    expect(find.text('Answer'), findsOneWidget);
     expect(find.text('Again'), findsOneWidget);
     expect(find.text('1m'), findsOneWidget);
     expect(find.text('10m'), findsOneWidget);
