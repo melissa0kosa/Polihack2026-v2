@@ -256,7 +256,7 @@ class _Productivity extends StatelessWidget {
                     children: [
                       // The scale: the top line's value.
                       SizedBox(
-                        width: 40,
+                        width: 48,
                         child: Align(
                           alignment: Alignment.topLeft,
                           child: Text(formatMinutes(top), style: axisStyle),
@@ -288,7 +288,7 @@ class _Productivity extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const SizedBox(width: 40),
+                    const SizedBox(width: 48),
                     for (final (i, d) in days.indexed)
                       Expanded(
                         child: Text(
