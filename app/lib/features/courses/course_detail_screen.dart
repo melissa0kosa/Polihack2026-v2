@@ -179,20 +179,20 @@ class CourseDetailScreen extends ConsumerWidget {
               case AsyncData(value: final due) when due > 0)
             action(
               'Review cards',
-              Badge.count(count: due, child: const Icon(Icons.style)),
+              Badge.count(count: due, child: const Icon(Icons.layers_outlined)),
               '$coursePath/review',
             ),
           if (anyReady)
             action(
               'Course quiz',
-              const Icon(Icons.quiz_outlined),
+              const Icon(Icons.checklist_rounded),
               '$coursePath/quiz',
             ),
           // Always offered: the chat says when there is nothing to ask yet.
           if (chatEnabled)
             action(
               'Ask about this course',
-              const Icon(Icons.forum_outlined),
+              const Icon(Icons.chat_bubble_outline_rounded),
               '$coursePath/chat',
             ),
           const SizedBox(width: 4),

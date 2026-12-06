@@ -65,7 +65,7 @@ class _ResyncButtonState extends ConsumerState<ResyncButton> {
             dimension: 16,
             child: CircularProgressIndicator(strokeWidth: 2),
           )
-        : const Icon(Icons.sync);
+        : const Icon(Icons.cloud_sync_outlined);
     if (widget.compact) {
       return IconButton(
         tooltip: _running ? 'Checking…' : 'Resync: $what',
