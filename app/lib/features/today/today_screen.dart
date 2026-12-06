@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../courses/widgets/state_views.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
+import 'widgets/progress_charts.dart';
 import 'widgets/section_card.dart';
 import 'widgets/update_banner.dart';
 
@@ -74,6 +75,10 @@ class TodayScreen extends ConsumerWidget {
                 const SizedBox(height: 20),
                 const UpdateBanner(),
                 _UpNext(session: session),
+                const SizedBox(height: 28),
+                Text('Your progress', style: theme.textTheme.labelMedium),
+                const SizedBox(height: 10),
+                const ProgressCharts(),
                 const SizedBox(height: 28),
                 Text('Tools', style: theme.textTheme.labelMedium),
                 const SizedBox(height: 10),
