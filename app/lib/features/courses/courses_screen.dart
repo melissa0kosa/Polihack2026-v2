@@ -131,18 +131,33 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
           ],
         ),
       ),
-      body: Column(
-        children: [
-          if (!wide && finder != null)
-            MaxWidth(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: finder,
+      // The search and sources bar never take more than part of the height:
+      // on a short window or with large text they scroll, and the list keeps
+      // its room (#372).
+      body: LayoutBuilder(
+        builder: (context, box) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.4),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!wide && finder != null)
+                      MaxWidth(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                          child: finder,
+                        ),
+                      ),
+                    const MaxWidth(child: SyncSourcesBar()),
+                  ],
+                ),
               ),
             ),
-          const MaxWidth(child: SyncSourcesBar()),
-          Expanded(child: _body(context, courses)),
-        ],
+            Expanded(child: _body(context, courses)),
+          ],
+        ),
       ),
     );
   }
