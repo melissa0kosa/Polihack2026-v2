@@ -16,8 +16,12 @@ final userPrefsProvider = NotifierProvider<UserPrefsNotifier, UserPrefs>(
 
 /// Typeface for the whole app.
 enum ReadingFont {
+  /// Inter: a modern screen font, the default. (Named `standard` so
+  /// settings saved before it existed get it too.)
+  standard('Inter', 'Inter'),
+
   /// The platform font (Segoe UI on Windows).
-  standard('Standard', null),
+  system('System', null),
 
   /// Designed for legibility: clearly different letter shapes (I l 1, O 0).
   atkinson('Atkinson Hyperlegible', 'Atkinson Hyperlegible'),
