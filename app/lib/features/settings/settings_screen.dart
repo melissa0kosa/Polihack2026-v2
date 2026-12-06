@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
-import '../courses/widgets/state_views.dart';
+import '../shell/page_width.dart';
 import 'account_screen.dart';
 import 'preferences_screen.dart';
 import 'subscriptions_screen.dart';
@@ -26,14 +26,15 @@ class SettingsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
-      body: MaxWidth(
-        width: 760,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        children: [
+          PageFrame(
+            kind: PageKind.form,
+            // Wide windows: the page links and the theme beside the reading
+            // settings (#366).
+            child: FormColumns(
+              left: [
                 const _Pages(),
                 SettingsGroup(
                   title: 'Appearance',
@@ -66,6 +67,8 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ],
                 ),
+              ],
+              right: [
                 SettingsGroup(
                   title: 'Reading',
                   subtitle:
@@ -173,8 +176,8 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

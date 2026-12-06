@@ -63,3 +63,52 @@ class PageFrame extends StatelessWidget {
     );
   }
 }
+
+/// A settings-style page's groups: one readable column on normal windows, two
+/// side by side when the page has room for both (#366). Put it inside a
+/// [PageFrame] of kind [PageKind.form].
+class FormColumns extends StatelessWidget {
+  const FormColumns({super.key, required this.left, required this.right});
+
+  /// The first column; on narrow windows it comes first.
+  final List<Widget> left;
+
+  /// The second column; on narrow windows it follows [left].
+  final List<Widget> right;
+
+  /// The content width from which the groups go side by side: a window of
+  /// about 1090 px, so smaller windows keep the single column.
+  static const twoColumnsFrom = 1040.0;
+
+  /// The space between the two columns.
+  static const gap = 24.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) {
+      Widget column(List<Widget> children) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      );
+      if (c.maxWidth >= twoColumnsFrom) {
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: column(left)),
+            const SizedBox(width: gap),
+            Expanded(child: column(right)),
+          ],
+        );
+      }
+      return Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: PageKind.reading.maxContentWidth,
+          ),
+          child: column([...left, ...right]),
+        ),
+      );
+    },
+  );
+}

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../account/widgets/account_section.dart';
-import '../courses/widgets/state_views.dart';
+import '../shell/page_width.dart';
 import 'widgets/settings_group.dart';
 import 'widgets/sync_section.dart';
 import 'widgets/upload_files_switch.dart';
@@ -15,18 +15,24 @@ class AccountScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Account')),
-    body: MaxWidth(
-      width: 760,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: const [
-          SettingsGroup(title: 'Profile', children: [AccountSection()]),
-          SettingsGroup(
-            title: 'Sync',
-            children: [SyncStatus(), UploadFilesSwitch()],
+    body: ListView(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      children: const [
+        PageFrame(
+          kind: PageKind.form,
+          child: FormColumns(
+            left: [
+              SettingsGroup(title: 'Profile', children: [AccountSection()]),
+            ],
+            right: [
+              SettingsGroup(
+                title: 'Sync',
+                children: [SyncStatus(), UploadFilesSwitch()],
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
