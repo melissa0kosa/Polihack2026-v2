@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 10**
+**Contract version: 11**
+
+Changes in version 11 (issue #312): the knowledge graph in chat. The chat response gets an optional `builds_on` list: the key concepts the cited sources build on, from the course's concept links (§2.16, §3.3). Optional: an app that doesn't know it ignores it.
 
 Changes in version 10 (issue #179): break dates and several close exams. `study_preferences.break_dates` (§2.15). Overlapping plans are generated together with one shared daily budget, with triage when the work doesn't fit, and `study_plans.pinned_lecture_ids` for "Plan it anyway" (§2.11). New reason codes `break_date`, `exam_clash`, `dropped`, `ai_course_weight` (§2.11). Plan advice gets `course_id` and `other_exams` in and `course_weights` out (§3.3).
 
@@ -696,10 +698,14 @@ Response:
     { "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92", "slide": null, "start_sec": 74.0, "end_sec": 112.5, "quote": "we give every resource a number, and processes must always request resources in increasing order" }
   ],
   "grounded": true,
-  "model": "gemini-3.7-flash"
+  "model": "gemini-3.7-flash",
+  "builds_on": [
+    { "lecture_id": "0015abfe-2fec-532b-b597-6af72d7fcc92", "concept_id": "k2", "term": "Resource allocation graph", "link": "prerequisite" }
+  ]
 }
 ```
 
+- `builds_on` (v11, optional, 0–3 items, may be absent): key concepts the answer's cited sources **build on**, found by following the course's concept links (§2.16) from the concepts whose citations point into the cited sources. `link` is how: `prerequisite` (must be understood first), `part_of` (the cited concept is a part of it) or `same_as` (the same concept, taught in an earlier lecture). `lecture_id` + `concept_id` name a key concept of that lecture's note (`key_concepts[].id`, §2.5); `term` is its term, for display. Concepts already among the cited sources are left out. The worker also gives the model those concepts' source passages, so the answer can explain the foundation; any part of the answer that uses them cites them as usual. Empty when `grounded` is `false`, or when the lectures have no concept links (processed before v8, or building the links failed). The app shows each as a chip that opens that lecture's notes, and skips items for lectures it does not have.
 - `answer`: Markdown. A marker `[n]` refers to `citations[n-1]`. The worker only returns markers that have a citation; the app shows any other `[n]` (or one inside a code span) as plain text.
 - `citations`: §2.4 objects, each with `slide` or `start_sec`/`end_sec` set and a `quote` of at most 200 characters, checked against the lecture text. A citation to a lecture the app does not have locally is shown as plain text.
 - `grounded`: `false` when the lectures do not cover the question. The answer then says so instead of guessing, and `citations` is empty.
