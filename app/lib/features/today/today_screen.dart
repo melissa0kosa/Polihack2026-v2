@@ -4,11 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
+import '../shell/info_tag.dart';
 import '../shell/page_width.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
 import 'data/upcoming_exams.dart';
-import '../shell/info_tag.dart';
 import 'widgets/exam_countdown.dart';
 import 'widgets/progress_charts.dart';
 import 'widgets/update_banner.dart';

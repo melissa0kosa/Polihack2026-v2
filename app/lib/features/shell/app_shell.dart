@@ -160,7 +160,7 @@ class _NavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
-    // The active tab: an amber tint and icon; its label stays ink.
+    // The active tab: an amber tint and icon; its label keeps the accent.
     final color = selected ? p.accent : p.subtle;
     final item = Semantics(
       button: true,
