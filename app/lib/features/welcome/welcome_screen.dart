@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account/data/account_providers.dart';
 import '../account/widgets/account_form.dart';
+import '../shell/study_pattern.dart';
 import 'brand.dart';
 import 'data/auth_gate.dart';
 import 'widgets/bulb_card.dart';
@@ -87,6 +88,17 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               right: 0,
               height: MediaQuery.sizeOf(context).height * 0.42,
               child: ColoredBox(color: scheme.primaryContainer),
+            ),
+            // A quiet pattern on the band, fading out before the card.
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: MediaQuery.sizeOf(context).height * 0.42,
+              child: const PatternLayer(
+                pattern: StudyPattern.plus,
+                from: Alignment.topLeft,
+              ),
             ),
             // The room is a little dim; with the bulb off, much more so.
             Positioned.fill(

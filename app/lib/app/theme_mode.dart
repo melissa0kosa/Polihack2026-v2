@@ -70,6 +70,7 @@ class UserPrefs {
     this.wideLetterSpacing = false,
     this.reduceMotion = false,
     this.sessionMinutes = 45,
+    this.backgroundPatterns = true,
   });
 
   factory UserPrefs.fromJson(Map<String, Object?> json) {
@@ -87,6 +88,8 @@ class UserPrefs {
       ),
       wideLetterSpacing: json['wide_letter_spacing'] == true,
       reduceMotion: json['reduce_motion'] == true,
+      // Absent in settings saved before it existed: on, the default.
+      backgroundPatterns: json['background_patterns'] != false,
       sessionMinutes: minutes is int && sessionLengths.contains(minutes)
           ? minutes
           : d.sessionMinutes,
@@ -109,6 +112,16 @@ class UserPrefs {
   /// Default length of a session in the Today schedule.
   final int sessionMinutes;
 
+  /// Quiet patterns and glows on large empty surfaces.
+  final bool backgroundPatterns;
+
+  /// Whether to draw them: the setting, but never with the largest text
+  /// or OpenDyslexic, where a busy background hurts legibility.
+  bool get showPatterns =>
+      backgroundPatterns &&
+      textSize != TextSize.extraLarge &&
+      font != ReadingFont.openDyslexic;
+
   UserPrefs copyWith({
     ReadingFont? font,
     TextSize? textSize,
@@ -116,6 +129,7 @@ class UserPrefs {
     bool? wideLetterSpacing,
     bool? reduceMotion,
     int? sessionMinutes,
+    bool? backgroundPatterns,
   }) => UserPrefs(
     font: font ?? this.font,
     textSize: textSize ?? this.textSize,
@@ -123,6 +137,7 @@ class UserPrefs {
     wideLetterSpacing: wideLetterSpacing ?? this.wideLetterSpacing,
     reduceMotion: reduceMotion ?? this.reduceMotion,
     sessionMinutes: sessionMinutes ?? this.sessionMinutes,
+    backgroundPatterns: backgroundPatterns ?? this.backgroundPatterns,
   );
 
   Map<String, Object?> toJson() => {
@@ -132,6 +147,7 @@ class UserPrefs {
     'wide_letter_spacing': wideLetterSpacing,
     'reduce_motion': reduceMotion,
     'session_minutes': sessionMinutes,
+    'background_patterns': backgroundPatterns,
   };
 
   @override
@@ -142,7 +158,8 @@ class UserPrefs {
       other.lineSpacing == lineSpacing &&
       other.wideLetterSpacing == wideLetterSpacing &&
       other.reduceMotion == reduceMotion &&
-      other.sessionMinutes == sessionMinutes;
+      other.sessionMinutes == sessionMinutes &&
+      other.backgroundPatterns == backgroundPatterns;
 
   @override
   int get hashCode => Object.hash(
@@ -152,6 +169,7 @@ class UserPrefs {
     wideLetterSpacing,
     reduceMotion,
     sessionMinutes,
+    backgroundPatterns,
   );
 }
 
