@@ -223,6 +223,26 @@ void main() {
     });
   });
 
+  testWidgets('/settings/account opens the Account page', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings/account');
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Account'), findsOneWidget);
+    expect(find.text('Sync'), findsOneWidget);
+  });
+
+  testWidgets('/settings/preferences opens the Preferences page', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      size: large,
+      initialLocation: '/settings/preferences',
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Preferences'), findsOneWidget);
+    expect(find.text('Reminders and sessions'), findsOneWidget);
+  });
+
   testWidgets('profile menu: /settings/usage opens Usage (#299)', (
     tester,
   ) async {

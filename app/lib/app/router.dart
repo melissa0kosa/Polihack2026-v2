@@ -8,6 +8,8 @@ import '../features/flashcards/flashcard_review_screen.dart';
 import '../features/notes/lecture_notes_screen.dart';
 import '../features/onboarding/start_learning_screen.dart';
 import '../features/quiz/quiz_screen.dart';
+import '../features/settings/account_screen.dart';
+import '../features/settings/preferences_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/subscriptions_screen.dart';
 import '../features/settings/usage_screen.dart';
@@ -159,6 +161,14 @@ GoRouter createRouter({
                   // The profile menu's pages (#299).
                   routes: [
                     if (destination.path == '/settings') ...[
+                      GoRoute(
+                        path: 'account',
+                        builder: (context, state) => const AccountScreen(),
+                      ),
+                      GoRoute(
+                        path: 'preferences',
+                        builder: (context, state) => const PreferencesScreen(),
+                      ),
                       GoRoute(
                         path: 'usage',
                         builder: (context, state) => const UsageScreen(),
