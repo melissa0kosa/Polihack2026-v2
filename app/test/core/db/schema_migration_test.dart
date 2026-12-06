@@ -88,7 +88,7 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 6);
+      expect(version.data.values.single, 7);
     },
   );
 
@@ -159,7 +159,7 @@ void main() {
       expect(prefs.aiAdvice, isFalse);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 6);
+      expect(version.data.values.single, 7);
     },
   );
 
@@ -210,7 +210,7 @@ void main() {
       expect(row.storagePath, isNull);
       expect(row.storedAt, isNull);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 6);
+      expect(version.data.values.single, 7);
     },
   );
 
@@ -247,7 +247,7 @@ void main() {
     expect(await db.select(db.courseSources).get(), isEmpty);
     expect((await db.select(db.lectures).get()), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 6);
+    expect(version.data.values.single, 7);
   });
 
   test('v5 -> v6 adds break dates and pinned lectures (#264)', () async {
@@ -295,7 +295,53 @@ void main() {
     expect(prefs.breakDates, '[]');
     expect(prefs.sessionMinutes, 30, reason: 'existing rows are kept');
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 6);
+    expect(version.data.values.single, 7);
+  });
+
+  test('v6 -> v7 adds concept links (#315)', () async {
+    final fresh = AppDatabase(NativeDatabase(file));
+    await fresh
+        .into(fresh.courses)
+        .insert(
+          CoursesCompanion.insert(
+            id: 'c1',
+            name: 'Algorithms',
+            source: 'folder',
+          ),
+        );
+    await fresh.close();
+
+    var downgraded = false;
+    final db = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          if (downgraded) return;
+          downgraded = true;
+          raw.execute('DROP TABLE concept_links');
+          raw.execute('PRAGMA user_version = 6');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    await db
+        .into(db.conceptLinks)
+        .insert(
+          ConceptLinksCompanion.insert(
+            id: 'x1',
+            courseId: 'c1',
+            fromLectureId: 'l2',
+            fromConceptId: 'k1',
+            toLectureId: 'l1',
+            toConceptId: 'k2',
+            type: 'same_as',
+          ),
+        );
+    expect((await db.select(db.conceptLinks).getSingle()).type, 'same_as');
+    expect((await db.select(db.courses).getSingle()).name, 'Algorithms');
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, 7);
   });
 }
 

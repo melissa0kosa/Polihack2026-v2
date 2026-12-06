@@ -70,6 +70,7 @@ void main() {
         'study_plans',
         'study_tasks',
         'study_preferences',
+        'concept_links',
       });
     });
 

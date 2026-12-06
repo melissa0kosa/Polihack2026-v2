@@ -24,6 +24,7 @@ part 'database.g.dart';
     StudyPlans,
     StudyTasks,
     StudyPreferences,
+    ConceptLinks,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -42,7 +43,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -99,6 +100,10 @@ class AppDatabase extends _$AppDatabase {
         if (from >= 3) {
           await m.addColumn(studyPreferences, studyPreferences.breakDates);
         }
+      }
+      if (from < 7) {
+        // Concept links, the knowledge graph (#315, contracts §2.16).
+        await m.createTable(conceptLinks);
       }
     },
   );

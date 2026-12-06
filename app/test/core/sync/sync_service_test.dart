@@ -668,6 +668,38 @@ void main() {
       expect(remote.upserts['notes'], isNull, reason: 'notes are pull-only');
     });
 
+    test('concept links arrive, pull-only, and a server without them is skipped (#315)', () async {
+      remote.missingTables = {'concept_links'};
+      var result = await sync.syncOnce();
+      expect(
+        result.failed,
+        0,
+        reason: 'an optional table missing on the server is skipped',
+      );
+
+      remote.missingTables = {};
+      remote.put('concept_links', {
+        'id': 'x1',
+        'course_id': 'c1',
+        'from_lecture_id': 'l2',
+        'from_concept_id': 'k1',
+        'to_lecture_id': 'l1',
+        'to_concept_id': 'k2',
+        'type': 'prerequisite',
+        'evidence': {'lecture_id': 'l2', 'slide': 3, 'quote': 'first'},
+        'updated_at': '2026-12-06T01:00:00+00:00',
+      });
+      result = await sync.syncOnce();
+      final link = await db.select(db.conceptLinks).getSingle();
+      expect(link.type, 'prerequisite');
+      expect(jsonDecode(link.evidence!), containsPair('slide', 3));
+      expect(
+        remote.upserts['concept_links'],
+        isNull,
+        reason: 'links are pull-only',
+      );
+    });
+
     test('soft deletes from the server arrive', () async {
       remote.put('flashcards', {
         'id': 'f1',

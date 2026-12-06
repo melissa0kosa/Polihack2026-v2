@@ -121,6 +121,29 @@ class Lectures extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
+/// §2.16 (#315). Links between key concepts of a course: the knowledge graph. Written by the
+/// worker; read-only in the app.
+@DataClassName('ConceptLinkRow')
+class ConceptLinks extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get courseId => text()();
+  TextColumn get fromLectureId => text()();
+
+  /// `key_concepts[].id` in that lecture's note.
+  TextColumn get fromConceptId => text()();
+  TextColumn get toLectureId => text()();
+  TextColumn get toConceptId => text()();
+
+  /// `prerequisite`, `part_of`, `related` or `same_as`.
+  TextColumn get type => text()();
+
+  /// Citation as JSON text, or null.
+  TextColumn get evidence => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// §2.5. Written by the worker; read-only in the app.
 @DataClassName('NoteRow')
 class Notes extends Table with SyncColumns {
