@@ -6,14 +6,17 @@ import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
 import '../account/widgets/sign_out.dart';
 
-/// "Profile" at the bottom of the sidebar: who is signed in, and a way to
-/// a menu of the account pages. Shows the name (or "Profile"), the email and an
-/// initial when signed in; a person icon and "Not signed in" otherwise.
+/// "Profile" in the navigation panel: who is signed in, and a way to a menu of
+/// the account pages. Shows the name (or "Profile"), the email and an initial
+/// when signed in; a person icon and "Not signed in" otherwise.
 class ProfileButton extends ConsumerWidget {
-  const ProfileButton({super.key, required this.extended});
+  const ProfileButton({super.key, required this.extended, this.padding});
 
-  /// The labelled sidebar; the narrow rail shows only the avatar.
+  /// The labelled button with name and email; otherwise only the avatar.
   final bool extended;
+
+  /// Space around the button; null for the default.
+  final EdgeInsetsGeometry? padding;
 
   /// The button's width in the labelled sidebar, and the menu's.
   static const buttonWidth = 232.0;
@@ -96,9 +99,11 @@ class ProfileButton extends ConsumerWidget {
             ),
     );
     return Padding(
-      padding: extended
-          ? const EdgeInsets.fromLTRB(16, 8, 8, 16)
-          : const EdgeInsets.only(bottom: 16),
+      padding:
+          padding ??
+          (extended
+              ? const EdgeInsets.fromLTRB(16, 8, 8, 16)
+              : const EdgeInsets.only(bottom: 16)),
       child: MenuAnchor(
         alignmentOffset: const Offset(0, 6),
         style: MenuStyle(

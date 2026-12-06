@@ -455,6 +455,8 @@ void main() {
     // Back returns to the list.
     await tester.tap(find.byType(BackButton));
     await settle(tester);
+    // Let the page transition back finish.
+    await tester.pump(const Duration(seconds: 1));
     expect(find.byType(ChatScreen).hitTestable(), findsNothing);
     expect(find.text('Operating Systems').hitTestable(), findsOneWidget);
   }, skip: !chatEnabled);

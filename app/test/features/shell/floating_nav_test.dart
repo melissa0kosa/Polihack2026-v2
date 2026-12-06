@@ -5,10 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
+import 'package:study_app/app/routes.dart';
+import 'package:study_app/app/theme.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
 import 'package:study_app/features/account/data/account_providers.dart';
 import 'package:study_app/features/account/data/account_service.dart';
+import 'package:study_app/features/shell/app_shell.dart';
 import 'package:study_app/features/shell/profile_button.dart';
 import 'package:study_app/features/welcome/brand.dart';
 
@@ -80,81 +83,210 @@ Future<void> pumpMenu(WidgetTester tester, FakeAccounts accounts) async {
 Finder appBarTitle(String text) =>
     find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
+/// A destination in the panel, by its label (text or, icons only, tooltip).
+Finder navItem(String label) => find.descendant(
+  of: find.byType(FloatingNavPanel),
+  matching: find.bySemanticsLabel(label),
+);
+
 void main() {
   const large = Size(1400, 900);
   const medium = Size(900, 700);
+  const small = Size(380, 760);
 
-  testWidgets('wide sidebar: Sparq mark and Fredoka wordmark (#297)', (
+  testWidgets('floating panel at the bottom: no sidebar, no fixed bar (#362)', (
+    tester,
+  ) async {
+    for (final size in [large, medium, small]) {
+      await pumpApp(tester, size: size);
+      expect(find.byType(NavigationRail), findsNothing, reason: '$size');
+      expect(find.byType(NavigationBar), findsNothing, reason: '$size');
+      final panel = tester.getRect(find.byType(FloatingNavPanel));
+      // Centred, with space below and at the sides: it floats.
+      expect(panel.center.dx, closeTo(size.width / 2, 1), reason: '$size');
+      expect(panel.bottom, lessThan(size.height - 8), reason: '$size');
+      expect(panel.left, greaterThan(8), reason: '$size');
+      expect(panel.right, lessThan(size.width - 8), reason: '$size');
+      expect(tester.takeException(), isNull, reason: '$size');
+    }
+  });
+
+  testWidgets('the page ends above the panel, so nothing hides behind it', (
     tester,
   ) async {
     await pumpApp(tester, size: large);
-    final rail = find.byType(NavigationRail);
+    final panel = tester.getRect(find.byType(FloatingNavPanel));
+    final page = tester.getRect(find.byType(StatefulNavigationShell));
+    expect(page.bottom, lessThanOrEqualTo(panel.top));
+  });
+
+  testWidgets('every section, highlighted when open', (tester) async {
+    for (final size in [large, small]) {
+      await pumpApp(tester, size: size);
+      for (final (i, label) in ['Today', 'Courses', 'Study plan'].indexed) {
+        await tester.tap(navItem(label));
+        await tester.pumpAndSettle();
+        expect(appBarTitle(label), findsOneWidget, reason: '$label $size');
+        expect(
+          tester
+              .widget<FloatingNavPanel>(find.byType(FloatingNavPanel))
+              .selectedIndex,
+          i,
+        );
+      }
+      // Settings is in the profile menu, not the panel.
+      expect(navItem('Settings'), findsNothing);
+    }
+  });
+
+  testWidgets('wide: labels and the Fredoka wordmark (#297)', (tester) async {
+    await pumpApp(tester, size: large);
+    final panel = find.byType(FloatingNavPanel);
     expect(
-      find.descendant(of: rail, matching: find.byType(BrandLogo)),
+      find.descendant(of: panel, matching: find.text('Courses')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.byType(BrandLogo)),
       findsOneWidget,
     );
     final name = tester.widget<Text>(
-      find.descendant(of: rail, matching: find.text(Brand.name)),
+      find.descendant(of: panel, matching: find.text(Brand.name)),
     );
     expect(name.style?.fontFamily, Brand.font);
-    expect(name.style?.fontWeight, FontWeight.w500);
     // Read once, as the name only.
     expect(find.bySemanticsLabel(Brand.name), findsOneWidget);
     expect(find.bySemanticsLabel('${Brand.name} logo'), findsNothing);
   });
 
-  testWidgets('narrow rail: only the mark', (tester) async {
+  testWidgets('medium: labels, only the mark', (tester) async {
     await pumpApp(tester, size: medium);
-    final rail = find.byType(NavigationRail);
+    final panel = find.byType(FloatingNavPanel);
     expect(
-      find.descendant(of: rail, matching: find.byType(BrandLogo)),
+      find.descendant(of: panel, matching: find.text('Courses')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: rail, matching: find.text(Brand.name)),
+      find.descendant(of: panel, matching: find.byType(BrandLogo)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: panel, matching: find.text(Brand.name)),
       findsNothing,
     );
-    expect(find.bySemanticsLabel(Brand.name), findsOneWidget);
   });
 
-  testWidgets('signed out: Profile at the bottom opens the menu', (
+  testWidgets('narrowest window with large text: the panel shrinks to fit', (
     tester,
   ) async {
-    await pumpApp(tester, size: large);
-    expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('Not signed in'), findsOneWidget);
-    expect(find.byIcon(Icons.person_outline), findsOneWidget);
-
-    // Below every destination, at the bottom of the sidebar.
-    final profile = tester.getRect(find.byType(ProfileButton));
-    final plan = tester.getRect(
-      find.descendant(
-        of: find.byType(NavigationRail),
-        matching: find.text('Study plan'),
+    tester.view.physicalSize = const Size(300, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    String? tapped;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountUserProvider.overrideWith((ref) => Stream.value(null)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(Brightness.light),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: FloatingNavPanel(
+                  destinations: appDestinations.take(3).toList(),
+                  selectedIndex: 0,
+                  onSelected: (i) => tapped = appDestinations[i].label,
+                  showLabels: true,
+                  showBrand: true,
+                  showWordmark: true,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
-    expect(profile.top, greaterThan(plan.bottom));
-    expect(profile.bottom, greaterThan(large.height - 40));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final panel = tester.getRect(find.byType(FloatingNavPanel));
+    expect(panel.left, greaterThanOrEqualTo(0));
+    expect(panel.right, lessThanOrEqualTo(300));
+    await tester.tap(find.text('Study plan'));
+    expect(tapped, 'Study plan');
+  });
 
+  testWidgets('small: icons with tooltips, no brand', (tester) async {
+    await pumpApp(tester, size: small);
+    final panel = find.byType(FloatingNavPanel);
+    expect(
+      find.descendant(of: panel, matching: find.text('Courses')),
+      findsNothing,
+    );
+    expect(find.byTooltip('Courses'), findsOneWidget);
+    expect(
+      find.descendant(of: panel, matching: find.byType(BrandLogo)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('dark mode: the panel works the same', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await pumpApp(tester, size: medium);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
+    await tester.tap(navItem('Study plan'));
+    await tester.pumpAndSettle();
+    expect(appBarTitle('Study plan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('profile in the panel: the menu opens upwards, on screen', (
+    tester,
+  ) async {
+    for (final size in [large, small]) {
+      await pumpApp(tester, size: size);
+      final button = tester.getRect(find.byType(ProfileButton));
+      final panel = tester.getRect(find.byType(FloatingNavPanel));
+      expect(button.right, greaterThan(panel.center.dx), reason: '$size');
+      await tester.tap(find.byType(ProfileButton));
+      await tester.pumpAndSettle();
+      for (final item in ProfileButton.items) {
+        final r = tester.getRect(
+          find.widgetWithText(MenuItemButton, item.label),
+        );
+        expect(r.bottom, lessThanOrEqualTo(panel.top), reason: '$size');
+        expect(r.top, greaterThanOrEqualTo(0), reason: '$size');
+        expect(r.left, greaterThanOrEqualTo(0), reason: '$size');
+        expect(r.right, lessThanOrEqualTo(size.width), reason: '$size');
+      }
+    }
+  });
+
+  testWidgets('signed out: the menu says so, Settings opens', (tester) async {
+    await pumpApp(tester, size: large);
+    expect(find.byIcon(Icons.person_outline), findsOneWidget);
     await tester.tap(find.byType(ProfileButton));
     await tester.pumpAndSettle();
-    // A menu of the account pages (#299).
-    for (final item in ProfileButton.items) {
-      expect(find.widgetWithText(MenuItemButton, item.label), findsOneWidget);
-    }
+    expect(find.text('Not signed in'), findsOneWidget);
+    // Signed out: no Log out.
+    expect(find.byType(MenuItemButton), findsNWidgets(4));
+    expect(find.text('Log out'), findsNothing);
     await tester.tap(find.widgetWithText(MenuItemButton, 'Settings'));
     await tester.pumpAndSettle();
     expect(appBarTitle('Settings'), findsOneWidget);
     expect(find.byType(MenuItemButton), findsNothing);
-  });
-
-  testWidgets('the menu stays inside the labelled sidebar', (tester) async {
-    await pumpApp(tester, size: large);
-    await tester.tap(find.byType(ProfileButton));
-    await tester.pumpAndSettle();
-    final sidebar = tester.getRect(find.byType(NavigationRail));
-    final logOut = find.widgetWithText(MenuItemButton, 'Settings');
-    expect(tester.getRect(logOut).right, lessThanOrEqualTo(sidebar.right));
+    // A page from the menu: no section highlighted.
+    expect(
+      tester
+          .widget<FloatingNavPanel>(find.byType(FloatingNavPanel))
+          .selectedIndex,
+      isNull,
+    );
   });
 
   testWidgets('each menu item opens its page', (tester) async {
@@ -176,29 +308,28 @@ void main() {
     await pumpApp(tester, size: large);
     await tester.tap(find.byType(ProfileButton));
     await tester.pumpAndSettle();
-    // Signed out: no Log out.
     expect(find.byType(MenuItemButton), findsNWidgets(4));
-    expect(find.text('Log out'), findsNothing);
     await tester.tap(find.byType(ProfileButton), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(MenuItemButton), findsNothing);
   });
 
-  testWidgets('signed in: initial and email', (tester) async {
+  testWidgets('signed in: initial, tooltip, and the menu says who', (
+    tester,
+  ) async {
     await pumpApp(
       tester,
       size: large,
       user: const AccountUser(email: 'ana.pop@student.ro'),
     );
     expect(find.text('A'), findsOneWidget);
+    expect(find.byTooltip('Profile · ana.pop@student.ro'), findsOneWidget);
+    await tester.tap(find.byType(ProfileButton));
+    await tester.pumpAndSettle();
     expect(find.text('ana.pop@student.ro'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Profile, ana.pop@student.ro'),
-      findsOneWidget,
-    );
   });
 
-  testWidgets('with a name: name, email and its initial (#299)', (
+  testWidgets('with a name: its initial, name and email (#299)', (
     tester,
   ) async {
     await pumpApp(
@@ -207,12 +338,10 @@ void main() {
       user: const AccountUser(email: 'ana.pop@student.ro', name: 'Maria Pop'),
     );
     expect(find.text('M'), findsOneWidget);
+    expect(find.byTooltip('Maria Pop · ana.pop@student.ro'), findsOneWidget);
+    await tester.tap(find.byType(ProfileButton));
+    await tester.pumpAndSettle();
     expect(find.text('Maria Pop'), findsOneWidget);
-    expect(find.text('ana.pop@student.ro'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('Profile, Maria Pop, ana.pop@student.ro'),
-      findsOneWidget,
-    );
   });
 
   testWidgets('a blank name counts as none', (tester) async {
@@ -221,26 +350,8 @@ void main() {
       size: large,
       user: const AccountUser(email: 'ana.pop@student.ro', name: '  '),
     );
-    expect(find.text('Profile'), findsOneWidget);
     expect(find.text('A'), findsOneWidget);
-  });
-
-  testWidgets('narrow rail: avatar with a tooltip opens the menu', (
-    tester,
-  ) async {
-    await pumpApp(
-      tester,
-      size: medium,
-      user: const AccountUser(email: 'ana.pop@student.ro'),
-    );
-    expect(find.text('ana.pop@student.ro'), findsNothing);
     expect(find.byTooltip('Profile · ana.pop@student.ro'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Profile · ana.pop@student.ro'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(MenuItemButton, 'Preferences'));
-    await tester.pumpAndSettle();
-    expect(appBarTitle('Preferences'), findsOneWidget);
   });
 
   testWidgets('menu: grouped by what each page is for, Log out last', (
