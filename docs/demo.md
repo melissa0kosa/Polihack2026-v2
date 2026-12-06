@@ -9,7 +9,7 @@ page.** Anything else is a "next step" (section 5), never a live click.
 | Feature | Where in the app |
 |---|---|
 | Courses found automatically (Teams folder, Moodle) | **Courses**, "Start learning a subject" |
-| Notes with a citation on every point; click → the real slide | Course → lecture → **Notes** |
+| Notes with a citation on every point; click → the slide number and the exact quote | Course → lecture → **Notes** |
 | Course rules (grading, attendance, deadlines, contacts) left out of notes, cards and quizzes (#202) | Visible by *absence*: point it out on a lecture whose first slides are rules |
 | Flashcards per lecture **and per course**, scheduled with FSRS | Course → **Review cards** |
 | Quiz per lecture **and per course**, wrong answer → slide to re-read | Course → **Course quiz** |
@@ -36,7 +36,7 @@ Keep one new lecture PDF on the desktop, not yet in the course folder.
 | 0:15 | Drag the new PDF into the course's Teams folder (Explorer next to Sparq) | "The professor just uploaded a new lecture. I don't do anything with it, watch the end of the demo." |
 | 0:20 | **Courses → Start learning a subject**, type the course name → **Add** → goal (exam / revise / catch up), date, hours per day | "All I do is say what I want to learn and by when. That's the only question it asks." |
 | 0:40 | **Today** | "This is my day: today's lecture, the cards due, a quick quiz, and how many days to the exam." |
-| 0:55 | Course → a lecture → **Notes**; click a citation | "Every point cites its slide, and our code checks the quote is really there. Click, and here's the slide." Then: "Notice what's missing: the grading rules on slide 2. Admin stuff never ends up in your notes or quizzes." |
+| 0:55 | Course → a lecture → **Notes**; click a citation | "Every point cites its slide, and our code checks the quote is really there. Click, and here's the exact sentence from the slide." Then: "Notice what's missing: the grading rules on slide 2. Admin stuff never ends up in your notes or quizzes." |
 | 1:25 | **Review cards** (course) | Flip two cards, grade them. "Flashcards for the whole course, scheduled with FSRS, the algorithm Anki uses: you see a card just before you'd forget it." |
 | 1:45 | **Course quiz** | One right, one wrong. "A wrong answer tells you which slide to re-read." |
 | 2:00 | **Ask** on **Databases**: *"What is BCNF?"* (backups: *"What is 4NF?"*, *"What is a minimal cover?"*) | "Stuck? Ask your lectures. The answer only uses your slides, with sources, and 'Builds on' shows what you need from earlier lectures." Click one Builds-on chip. |
