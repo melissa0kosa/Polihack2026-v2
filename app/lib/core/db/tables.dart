@@ -347,3 +347,19 @@ class StudyPreferences extends Table with SyncColumns {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// §2.18 (contract v12): the Moodle account linked to this Sparq account. Identity only, never
+/// the token or password. Written on the server by `link_moodle_account`; pulled only.
+@DataClassName('MoodleAccountRow')
+class MoodleAccounts extends Table with SyncColumns {
+  TextColumn get id => text()();
+  TextColumn get siteUrl => text()();
+  TextColumn get siteName => text().nullable()();
+  IntColumn get moodleUserId => integer()();
+  TextColumn get username => text()();
+  TextColumn get fullName => text().nullable()();
+  DateTimeColumn get linkedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

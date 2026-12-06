@@ -8,9 +8,11 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/moodle/moodle_account.dart';
+import 'package:study_app/core/moodle/moodle_client.dart';
 import 'package:study_app/core/moodle/moodle_sync.dart';
 import 'package:study_app/features/sources/data/moodle_auth.dart';
 
+import 'fake_linker.dart';
 import 'fake_moodle.dart';
 
 void main() {
@@ -62,6 +64,36 @@ void main() {
             ..where((l) => l.deletedAt.isNull())
             ..orderBy([(l) => OrderingTerm(expression: l.orderIndex)]))
           .get();
+
+  test('a Moodle account linked to another Sparq account is not synced (#338)', () async {
+    final linker = FakeLinker();
+    final store = InMemoryMoodleTokenStore();
+    // Connected before v12, so the token is on this device but not linked yet.
+    final before = MoodleAccountService(store: store);
+    await before.signInWithToken(siteUrl: moodle.url, token: moodle.token);
+    await before.dispose();
+    final taken = MoodleAccountService(store: store, linker: linker);
+    addTearDown(taken.dispose);
+    linker.failWith = const MoodleException(MoodleErrorCode.accountTaken);
+    final paused = MoodleSyncService(
+      db,
+      taken,
+      downloadDirectory: () async => dir,
+      random: Random(5),
+    );
+    moodle.requests.clear();
+
+    final r = await paused.syncOnce();
+    expect(r.error, MoodleErrorCode.accountTaken);
+    expect(r.courses, 0);
+    expect(await lectures(), isEmpty);
+    expect(
+      moodle.requests,
+      hasLength(1),
+      reason: 'only the site info check: no course list, no downloads',
+    );
+    expect(moodle.downloads, isEmpty);
+  });
 
   test('signed out: nothing happens', () async {
     final r = await sync.syncOnce();

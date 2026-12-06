@@ -26,6 +26,9 @@ class FakeMoodle {
   String token = 'tok-1234567890abcdef1234';
   String? loginErrorCode;
 
+  /// Whether site info includes `username`, as real Moodle sites do.
+  bool siteInfoHasUsername = true;
+
   /// Courses for core_enrol_get_users_courses.
   List<Map<String, Object?>> courses = [
     {'id': 2, 'shortname': 'ALG', 'fullname': 'Algorithms &amp; Data'},
@@ -109,6 +112,7 @@ class FakeMoodle {
               'fullname': 'Sam Student',
               'userid': 4,
               'siteurl': url,
+              if (siteInfoHasUsername) 'username': username,
             });
           case 'core_enrol_get_users_courses':
             json(form['userid'] == '4' ? courses : <Object>[]);

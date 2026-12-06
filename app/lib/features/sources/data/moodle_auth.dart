@@ -31,6 +31,9 @@ enum MoodleErrorCode {
 
   /// No connection.
   network,
+
+  /// This Moodle account is already linked to another Sparq account (contracts §2.18).
+  accountTaken,
   unknown,
 }
 

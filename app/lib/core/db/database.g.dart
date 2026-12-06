@@ -12146,6 +12146,733 @@ class ConceptLinksCompanion extends UpdateCompanion<ConceptLinkRow> {
   }
 }
 
+class $MoodleAccountsTable extends MoodleAccounts
+    with TableInfo<$MoodleAccountsTable, MoodleAccountRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MoodleAccountsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverUpdatedAtMeta = const VerificationMeta(
+    'serverUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> serverUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'server_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _siteUrlMeta = const VerificationMeta(
+    'siteUrl',
+  );
+  @override
+  late final GeneratedColumn<String> siteUrl = GeneratedColumn<String>(
+    'site_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _siteNameMeta = const VerificationMeta(
+    'siteName',
+  );
+  @override
+  late final GeneratedColumn<String> siteName = GeneratedColumn<String>(
+    'site_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _moodleUserIdMeta = const VerificationMeta(
+    'moodleUserId',
+  );
+  @override
+  late final GeneratedColumn<int> moodleUserId = GeneratedColumn<int>(
+    'moodle_user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _usernameMeta = const VerificationMeta(
+    'username',
+  );
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+    'username',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fullNameMeta = const VerificationMeta(
+    'fullName',
+  );
+  @override
+  late final GeneratedColumn<String> fullName = GeneratedColumn<String>(
+    'full_name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _linkedAtMeta = const VerificationMeta(
+    'linkedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> linkedAt = GeneratedColumn<DateTime>(
+    'linked_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    siteUrl,
+    siteName,
+    moodleUserId,
+    username,
+    fullName,
+    linkedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'moodle_accounts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MoodleAccountRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('server_updated_at')) {
+      context.handle(
+        _serverUpdatedAtMeta,
+        serverUpdatedAt.isAcceptableOrUnknown(
+          data['server_updated_at']!,
+          _serverUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('site_url')) {
+      context.handle(
+        _siteUrlMeta,
+        siteUrl.isAcceptableOrUnknown(data['site_url']!, _siteUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_siteUrlMeta);
+    }
+    if (data.containsKey('site_name')) {
+      context.handle(
+        _siteNameMeta,
+        siteName.isAcceptableOrUnknown(data['site_name']!, _siteNameMeta),
+      );
+    }
+    if (data.containsKey('moodle_user_id')) {
+      context.handle(
+        _moodleUserIdMeta,
+        moodleUserId.isAcceptableOrUnknown(
+          data['moodle_user_id']!,
+          _moodleUserIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_moodleUserIdMeta);
+    }
+    if (data.containsKey('username')) {
+      context.handle(
+        _usernameMeta,
+        username.isAcceptableOrUnknown(data['username']!, _usernameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_usernameMeta);
+    }
+    if (data.containsKey('full_name')) {
+      context.handle(
+        _fullNameMeta,
+        fullName.isAcceptableOrUnknown(data['full_name']!, _fullNameMeta),
+      );
+    }
+    if (data.containsKey('linked_at')) {
+      context.handle(
+        _linkedAtMeta,
+        linkedAt.isAcceptableOrUnknown(data['linked_at']!, _linkedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_linkedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  MoodleAccountRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MoodleAccountRow(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      serverUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}server_updated_at'],
+      ),
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      siteUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_url'],
+      )!,
+      siteName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}site_name'],
+      ),
+      moodleUserId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}moodle_user_id'],
+      )!,
+      username: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}username'],
+      )!,
+      fullName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}full_name'],
+      ),
+      linkedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}linked_at'],
+      )!,
+    );
+  }
+
+  @override
+  $MoodleAccountsTable createAlias(String alias) {
+    return $MoodleAccountsTable(attachedDatabase, alias);
+  }
+}
+
+class MoodleAccountRow extends DataClass
+    implements Insertable<MoodleAccountRow> {
+  final DateTime createdAt;
+
+  /// Last write on any device. Conflict rule: the newest `updated_at` wins.
+  final DateTime updatedAt;
+
+  /// Soft delete. Rows are never hard-deleted.
+  final DateTime? deletedAt;
+
+  /// Set by Supabase. Null until the row has been pulled from the server.
+  final DateTime? serverUpdatedAt;
+
+  /// Local only: true when the row changed here and has not been pushed yet.
+  final bool dirty;
+  final String id;
+  final String siteUrl;
+  final String? siteName;
+  final int moodleUserId;
+  final String username;
+  final String? fullName;
+  final DateTime linkedAt;
+  const MoodleAccountRow({
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    this.serverUpdatedAt,
+    required this.dirty,
+    required this.id,
+    required this.siteUrl,
+    this.siteName,
+    required this.moodleUserId,
+    required this.username,
+    this.fullName,
+    required this.linkedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || serverUpdatedAt != null) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt);
+    }
+    map['dirty'] = Variable<bool>(dirty);
+    map['id'] = Variable<String>(id);
+    map['site_url'] = Variable<String>(siteUrl);
+    if (!nullToAbsent || siteName != null) {
+      map['site_name'] = Variable<String>(siteName);
+    }
+    map['moodle_user_id'] = Variable<int>(moodleUserId);
+    map['username'] = Variable<String>(username);
+    if (!nullToAbsent || fullName != null) {
+      map['full_name'] = Variable<String>(fullName);
+    }
+    map['linked_at'] = Variable<DateTime>(linkedAt);
+    return map;
+  }
+
+  MoodleAccountsCompanion toCompanion(bool nullToAbsent) {
+    return MoodleAccountsCompanion(
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverUpdatedAt: serverUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverUpdatedAt),
+      dirty: Value(dirty),
+      id: Value(id),
+      siteUrl: Value(siteUrl),
+      siteName: siteName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(siteName),
+      moodleUserId: Value(moodleUserId),
+      username: Value(username),
+      fullName: fullName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fullName),
+      linkedAt: Value(linkedAt),
+    );
+  }
+
+  factory MoodleAccountRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MoodleAccountRow(
+      createdAt: serializer.fromJson<DateTime>(json['created_at']),
+      updatedAt: serializer.fromJson<DateTime>(json['updated_at']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deleted_at']),
+      serverUpdatedAt: serializer.fromJson<DateTime?>(
+        json['server_updated_at'],
+      ),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+      id: serializer.fromJson<String>(json['id']),
+      siteUrl: serializer.fromJson<String>(json['site_url']),
+      siteName: serializer.fromJson<String?>(json['site_name']),
+      moodleUserId: serializer.fromJson<int>(json['moodle_user_id']),
+      username: serializer.fromJson<String>(json['username']),
+      fullName: serializer.fromJson<String?>(json['full_name']),
+      linkedAt: serializer.fromJson<DateTime>(json['linked_at']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'created_at': serializer.toJson<DateTime>(createdAt),
+      'updated_at': serializer.toJson<DateTime>(updatedAt),
+      'deleted_at': serializer.toJson<DateTime?>(deletedAt),
+      'server_updated_at': serializer.toJson<DateTime?>(serverUpdatedAt),
+      'dirty': serializer.toJson<bool>(dirty),
+      'id': serializer.toJson<String>(id),
+      'site_url': serializer.toJson<String>(siteUrl),
+      'site_name': serializer.toJson<String?>(siteName),
+      'moodle_user_id': serializer.toJson<int>(moodleUserId),
+      'username': serializer.toJson<String>(username),
+      'full_name': serializer.toJson<String?>(fullName),
+      'linked_at': serializer.toJson<DateTime>(linkedAt),
+    };
+  }
+
+  MoodleAccountRow copyWith({
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<DateTime?> serverUpdatedAt = const Value.absent(),
+    bool? dirty,
+    String? id,
+    String? siteUrl,
+    Value<String?> siteName = const Value.absent(),
+    int? moodleUserId,
+    String? username,
+    Value<String?> fullName = const Value.absent(),
+    DateTime? linkedAt,
+  }) => MoodleAccountRow(
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverUpdatedAt: serverUpdatedAt.present
+        ? serverUpdatedAt.value
+        : this.serverUpdatedAt,
+    dirty: dirty ?? this.dirty,
+    id: id ?? this.id,
+    siteUrl: siteUrl ?? this.siteUrl,
+    siteName: siteName.present ? siteName.value : this.siteName,
+    moodleUserId: moodleUserId ?? this.moodleUserId,
+    username: username ?? this.username,
+    fullName: fullName.present ? fullName.value : this.fullName,
+    linkedAt: linkedAt ?? this.linkedAt,
+  );
+  MoodleAccountRow copyWithCompanion(MoodleAccountsCompanion data) {
+    return MoodleAccountRow(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverUpdatedAt: data.serverUpdatedAt.present
+          ? data.serverUpdatedAt.value
+          : this.serverUpdatedAt,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      id: data.id.present ? data.id.value : this.id,
+      siteUrl: data.siteUrl.present ? data.siteUrl.value : this.siteUrl,
+      siteName: data.siteName.present ? data.siteName.value : this.siteName,
+      moodleUserId: data.moodleUserId.present
+          ? data.moodleUserId.value
+          : this.moodleUserId,
+      username: data.username.present ? data.username.value : this.username,
+      fullName: data.fullName.present ? data.fullName.value : this.fullName,
+      linkedAt: data.linkedAt.present ? data.linkedAt.value : this.linkedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MoodleAccountRow(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('siteUrl: $siteUrl, ')
+          ..write('siteName: $siteName, ')
+          ..write('moodleUserId: $moodleUserId, ')
+          ..write('username: $username, ')
+          ..write('fullName: $fullName, ')
+          ..write('linkedAt: $linkedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    siteUrl,
+    siteName,
+    moodleUserId,
+    username,
+    fullName,
+    linkedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MoodleAccountRow &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.serverUpdatedAt == this.serverUpdatedAt &&
+          other.dirty == this.dirty &&
+          other.id == this.id &&
+          other.siteUrl == this.siteUrl &&
+          other.siteName == this.siteName &&
+          other.moodleUserId == this.moodleUserId &&
+          other.username == this.username &&
+          other.fullName == this.fullName &&
+          other.linkedAt == this.linkedAt);
+}
+
+class MoodleAccountsCompanion extends UpdateCompanion<MoodleAccountRow> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<DateTime?> serverUpdatedAt;
+  final Value<bool> dirty;
+  final Value<String> id;
+  final Value<String> siteUrl;
+  final Value<String?> siteName;
+  final Value<int> moodleUserId;
+  final Value<String> username;
+  final Value<String?> fullName;
+  final Value<DateTime> linkedAt;
+  final Value<int> rowid;
+  const MoodleAccountsCompanion({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.id = const Value.absent(),
+    this.siteUrl = const Value.absent(),
+    this.siteName = const Value.absent(),
+    this.moodleUserId = const Value.absent(),
+    this.username = const Value.absent(),
+    this.fullName = const Value.absent(),
+    this.linkedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MoodleAccountsCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    required String id,
+    required String siteUrl,
+    this.siteName = const Value.absent(),
+    required int moodleUserId,
+    required String username,
+    this.fullName = const Value.absent(),
+    required DateTime linkedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       siteUrl = Value(siteUrl),
+       moodleUserId = Value(moodleUserId),
+       username = Value(username),
+       linkedAt = Value(linkedAt);
+  static Insertable<MoodleAccountRow> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<DateTime>? serverUpdatedAt,
+    Expression<bool>? dirty,
+    Expression<String>? id,
+    Expression<String>? siteUrl,
+    Expression<String>? siteName,
+    Expression<int>? moodleUserId,
+    Expression<String>? username,
+    Expression<String>? fullName,
+    Expression<DateTime>? linkedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
+      if (dirty != null) 'dirty': dirty,
+      if (id != null) 'id': id,
+      if (siteUrl != null) 'site_url': siteUrl,
+      if (siteName != null) 'site_name': siteName,
+      if (moodleUserId != null) 'moodle_user_id': moodleUserId,
+      if (username != null) 'username': username,
+      if (fullName != null) 'full_name': fullName,
+      if (linkedAt != null) 'linked_at': linkedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MoodleAccountsCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<DateTime?>? serverUpdatedAt,
+    Value<bool>? dirty,
+    Value<String>? id,
+    Value<String>? siteUrl,
+    Value<String?>? siteName,
+    Value<int>? moodleUserId,
+    Value<String>? username,
+    Value<String?>? fullName,
+    Value<DateTime>? linkedAt,
+    Value<int>? rowid,
+  }) {
+    return MoodleAccountsCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      dirty: dirty ?? this.dirty,
+      id: id ?? this.id,
+      siteUrl: siteUrl ?? this.siteUrl,
+      siteName: siteName ?? this.siteName,
+      moodleUserId: moodleUserId ?? this.moodleUserId,
+      username: username ?? this.username,
+      fullName: fullName ?? this.fullName,
+      linkedAt: linkedAt ?? this.linkedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (serverUpdatedAt.present) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (siteUrl.present) {
+      map['site_url'] = Variable<String>(siteUrl.value);
+    }
+    if (siteName.present) {
+      map['site_name'] = Variable<String>(siteName.value);
+    }
+    if (moodleUserId.present) {
+      map['moodle_user_id'] = Variable<int>(moodleUserId.value);
+    }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (fullName.present) {
+      map['full_name'] = Variable<String>(fullName.value);
+    }
+    if (linkedAt.present) {
+      map['linked_at'] = Variable<DateTime>(linkedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MoodleAccountsCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('siteUrl: $siteUrl, ')
+          ..write('siteName: $siteName, ')
+          ..write('moodleUserId: $moodleUserId, ')
+          ..write('username: $username, ')
+          ..write('fullName: $fullName, ')
+          ..write('linkedAt: $linkedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -12165,6 +12892,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $ConceptLinksTable conceptLinks = $ConceptLinksTable(this);
+  late final $MoodleAccountsTable moodleAccounts = $MoodleAccountsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -12184,6 +12912,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     studyTasks,
     studyPreferences,
     conceptLinks,
+    moodleAccounts,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -17810,6 +18539,358 @@ typedef $$ConceptLinksTableProcessedTableManager =
       ConceptLinkRow,
       PrefetchHooks Function()
     >;
+typedef $$MoodleAccountsTableCreateCompanionBuilder =
+    MoodleAccountsCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      required String id,
+      required String siteUrl,
+      Value<String?> siteName,
+      required int moodleUserId,
+      required String username,
+      Value<String?> fullName,
+      required DateTime linkedAt,
+      Value<int> rowid,
+    });
+typedef $$MoodleAccountsTableUpdateCompanionBuilder =
+    MoodleAccountsCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      Value<String> id,
+      Value<String> siteUrl,
+      Value<String?> siteName,
+      Value<int> moodleUserId,
+      Value<String> username,
+      Value<String?> fullName,
+      Value<DateTime> linkedAt,
+      Value<int> rowid,
+    });
+
+class $$MoodleAccountsTableFilterComposer
+    extends Composer<_$AppDatabase, $MoodleAccountsTable> {
+  $$MoodleAccountsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get siteUrl => $composableBuilder(
+    column: $table.siteUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get siteName => $composableBuilder(
+    column: $table.siteName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get moodleUserId => $composableBuilder(
+    column: $table.moodleUserId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get username => $composableBuilder(
+    column: $table.username,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fullName => $composableBuilder(
+    column: $table.fullName,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get linkedAt => $composableBuilder(
+    column: $table.linkedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$MoodleAccountsTableOrderingComposer
+    extends Composer<_$AppDatabase, $MoodleAccountsTable> {
+  $$MoodleAccountsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get siteUrl => $composableBuilder(
+    column: $table.siteUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get siteName => $composableBuilder(
+    column: $table.siteName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get moodleUserId => $composableBuilder(
+    column: $table.moodleUserId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get username => $composableBuilder(
+    column: $table.username,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fullName => $composableBuilder(
+    column: $table.fullName,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get linkedAt => $composableBuilder(
+    column: $table.linkedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$MoodleAccountsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MoodleAccountsTable> {
+  $$MoodleAccountsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get siteUrl =>
+      $composableBuilder(column: $table.siteUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get siteName =>
+      $composableBuilder(column: $table.siteName, builder: (column) => column);
+
+  GeneratedColumn<int> get moodleUserId => $composableBuilder(
+    column: $table.moodleUserId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<String> get fullName =>
+      $composableBuilder(column: $table.fullName, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get linkedAt =>
+      $composableBuilder(column: $table.linkedAt, builder: (column) => column);
+}
+
+class $$MoodleAccountsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MoodleAccountsTable,
+          MoodleAccountRow,
+          $$MoodleAccountsTableFilterComposer,
+          $$MoodleAccountsTableOrderingComposer,
+          $$MoodleAccountsTableAnnotationComposer,
+          $$MoodleAccountsTableCreateCompanionBuilder,
+          $$MoodleAccountsTableUpdateCompanionBuilder,
+          (
+            MoodleAccountRow,
+            BaseReferences<
+              _$AppDatabase,
+              $MoodleAccountsTable,
+              MoodleAccountRow
+            >,
+          ),
+          MoodleAccountRow,
+          PrefetchHooks Function()
+        > {
+  $$MoodleAccountsTableTableManager(
+    _$AppDatabase db,
+    $MoodleAccountsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MoodleAccountsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MoodleAccountsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MoodleAccountsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> siteUrl = const Value.absent(),
+                Value<String?> siteName = const Value.absent(),
+                Value<int> moodleUserId = const Value.absent(),
+                Value<String> username = const Value.absent(),
+                Value<String?> fullName = const Value.absent(),
+                Value<DateTime> linkedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => MoodleAccountsCompanion(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                siteUrl: siteUrl,
+                siteName: siteName,
+                moodleUserId: moodleUserId,
+                username: username,
+                fullName: fullName,
+                linkedAt: linkedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                required String id,
+                required String siteUrl,
+                Value<String?> siteName = const Value.absent(),
+                required int moodleUserId,
+                required String username,
+                Value<String?> fullName = const Value.absent(),
+                required DateTime linkedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => MoodleAccountsCompanion.insert(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                siteUrl: siteUrl,
+                siteName: siteName,
+                moodleUserId: moodleUserId,
+                username: username,
+                fullName: fullName,
+                linkedAt: linkedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MoodleAccountsTable, MoodleAccountRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $MoodleAccountsTable,
+                    MoodleAccountRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MoodleAccountsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MoodleAccountsTable,
+      MoodleAccountRow,
+      $$MoodleAccountsTableFilterComposer,
+      $$MoodleAccountsTableOrderingComposer,
+      $$MoodleAccountsTableAnnotationComposer,
+      $$MoodleAccountsTableCreateCompanionBuilder,
+      $$MoodleAccountsTableUpdateCompanionBuilder,
+      (
+        MoodleAccountRow,
+        BaseReferences<_$AppDatabase, $MoodleAccountsTable, MoodleAccountRow>,
+      ),
+      MoodleAccountRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17842,4 +18923,6 @@ class $AppDatabaseManager {
       $$StudyPreferencesTableTableManager(_db, _db.studyPreferences);
   $$ConceptLinksTableTableManager get conceptLinks =>
       $$ConceptLinksTableTableManager(_db, _db.conceptLinks);
+  $$MoodleAccountsTableTableManager get moodleAccounts =>
+      $$MoodleAccountsTableTableManager(_db, _db.moodleAccounts);
 }

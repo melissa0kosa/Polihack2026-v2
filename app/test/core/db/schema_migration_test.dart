@@ -88,7 +88,7 @@ void main() {
       expect(catchUp.examDate, isNull);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 7);
+      expect(version.data.values.single, 8);
     },
   );
 
@@ -159,7 +159,7 @@ void main() {
       expect(prefs.aiAdvice, isFalse);
 
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 7);
+      expect(version.data.values.single, 8);
     },
   );
 
@@ -210,7 +210,7 @@ void main() {
       expect(row.storagePath, isNull);
       expect(row.storedAt, isNull);
       final version = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(version.data.values.single, 7);
+      expect(version.data.values.single, 8);
     },
   );
 
@@ -247,7 +247,7 @@ void main() {
     expect(await db.select(db.courseSources).get(), isEmpty);
     expect((await db.select(db.lectures).get()), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 7);
+    expect(version.data.values.single, 8);
   });
 
   test('v5 -> v6 adds break dates and pinned lectures (#264)', () async {
@@ -295,7 +295,7 @@ void main() {
     expect(prefs.breakDates, '[]');
     expect(prefs.sessionMinutes, 30, reason: 'existing rows are kept');
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 7);
+    expect(version.data.values.single, 8);
   });
 
   test('v6 -> v7 adds concept links (#315)', () async {
@@ -341,7 +341,52 @@ void main() {
     expect((await db.select(db.conceptLinks).getSingle()).type, 'same_as');
     expect((await db.select(db.courses).getSingle()).name, 'Algorithms');
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data.values.single, 7);
+    expect(version.data.values.single, 8);
+  });
+
+  test('v7 -> v8 adds the linked Moodle account table (#338)', () async {
+    final fresh = AppDatabase(NativeDatabase(file));
+    await fresh
+        .into(fresh.courses)
+        .insert(
+          CoursesCompanion.insert(id: 'c1', name: 'Algebra', source: 'manual'),
+        );
+    await fresh.close();
+
+    var downgraded = false;
+    final db = AppDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) {
+          if (downgraded) return;
+          downgraded = true;
+          raw.execute('DROP TABLE moodle_accounts');
+          raw.execute('PRAGMA user_version = 7');
+        },
+      ),
+    );
+    addTearDown(db.close);
+
+    expect(await db.select(db.moodleAccounts).get(), isEmpty);
+    await db
+        .into(db.moodleAccounts)
+        .insert(
+          MoodleAccountsCompanion.insert(
+            id: 'm1',
+            siteUrl: 'https://moodle.example.edu',
+            moodleUserId: 42,
+            username: 'alice',
+            linkedAt: DateTime.utc(2026, 12, 6),
+          ),
+        );
+    expect((await db.select(db.moodleAccounts).getSingle()).moodleUserId, 42);
+    expect(
+      (await db.select(db.courses).getSingle()).name,
+      'Algebra',
+      reason: 'existing rows are kept',
+    );
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.single, 8);
   });
 }
 

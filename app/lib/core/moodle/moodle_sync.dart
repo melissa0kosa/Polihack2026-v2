@@ -110,6 +110,7 @@ class MoodleSyncService {
   }) => _exclusive(() async {
     final account = await _accounts.account();
     if (account == null) return const MoodleSyncResult();
+    if (!await _accounts.ensureLinked()) return _taken;
     final moodleCourseId = await _moodleCourseOf(courseId, account.siteUrl);
     if (moodleCourseId == null) return const MoodleSyncResult();
     final counts = _Counts()..courses = 1;
@@ -134,9 +135,13 @@ class MoodleSyncService {
     }
   });
 
+  /// Another Sparq account has this Moodle account (contracts §2.18): nothing is synced.
+  static const _taken = MoodleSyncResult(error: MoodleErrorCode.accountTaken);
+
   Future<MoodleSyncResult> _sync() async {
     final account = await _accounts.account();
     if (account == null) return const MoodleSyncResult();
+    if (!await _accounts.ensureLinked()) return _taken;
     final client = _client(account.siteUrl);
     final counts = _Counts();
     try {

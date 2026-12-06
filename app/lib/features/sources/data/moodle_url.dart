@@ -53,5 +53,7 @@ String moodleErrorMessage(MoodleErrorCode code) => switch (code) {
         'the Moodle mobile app.',
   MoodleErrorCode.network =>
     'No connection. Check your internet and try again.',
+  MoodleErrorCode.accountTaken =>
+    'This Moodle account is already linked to another Sparq account.',
   MoodleErrorCode.unknown => 'Could not sign in. Try again.',
 };
