@@ -198,6 +198,15 @@ final List<SyncTable> syncTables = [
     jsonColumns: const {'content'},
   ),
   SyncTable(
+    name: 'concept_links',
+    table: (db) => db.conceptLinks,
+    fromJson: ConceptLinkRow.fromJson,
+    pushable: false,
+    jsonColumns: const {'evidence'},
+    // A server without the #315 migration: skip it instead of stopping sync.
+    optional: true,
+  ),
+  SyncTable(
     name: 'flashcards',
     table: (db) => db.flashcards,
     fromJson: FlashcardRow.fromJson,

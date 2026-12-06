@@ -11354,6 +11354,798 @@ class StudyPreferencesCompanion extends UpdateCompanion<StudyPreferencesRow> {
   }
 }
 
+class $ConceptLinksTable extends ConceptLinks
+    with TableInfo<$ConceptLinksTable, ConceptLinkRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ConceptLinksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> deletedAt = GeneratedColumn<DateTime>(
+    'deleted_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _serverUpdatedAtMeta = const VerificationMeta(
+    'serverUpdatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> serverUpdatedAt =
+      GeneratedColumn<DateTime>(
+        'server_updated_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _courseIdMeta = const VerificationMeta(
+    'courseId',
+  );
+  @override
+  late final GeneratedColumn<String> courseId = GeneratedColumn<String>(
+    'course_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromLectureIdMeta = const VerificationMeta(
+    'fromLectureId',
+  );
+  @override
+  late final GeneratedColumn<String> fromLectureId = GeneratedColumn<String>(
+    'from_lecture_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fromConceptIdMeta = const VerificationMeta(
+    'fromConceptId',
+  );
+  @override
+  late final GeneratedColumn<String> fromConceptId = GeneratedColumn<String>(
+    'from_concept_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toLectureIdMeta = const VerificationMeta(
+    'toLectureId',
+  );
+  @override
+  late final GeneratedColumn<String> toLectureId = GeneratedColumn<String>(
+    'to_lecture_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _toConceptIdMeta = const VerificationMeta(
+    'toConceptId',
+  );
+  @override
+  late final GeneratedColumn<String> toConceptId = GeneratedColumn<String>(
+    'to_concept_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _evidenceMeta = const VerificationMeta(
+    'evidence',
+  );
+  @override
+  late final GeneratedColumn<String> evidence = GeneratedColumn<String>(
+    'evidence',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    courseId,
+    fromLectureId,
+    fromConceptId,
+    toLectureId,
+    toConceptId,
+    type,
+    evidence,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'concept_links';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ConceptLinkRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    }
+    if (data.containsKey('server_updated_at')) {
+      context.handle(
+        _serverUpdatedAtMeta,
+        serverUpdatedAt.isAcceptableOrUnknown(
+          data['server_updated_at']!,
+          _serverUpdatedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('course_id')) {
+      context.handle(
+        _courseIdMeta,
+        courseId.isAcceptableOrUnknown(data['course_id']!, _courseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_courseIdMeta);
+    }
+    if (data.containsKey('from_lecture_id')) {
+      context.handle(
+        _fromLectureIdMeta,
+        fromLectureId.isAcceptableOrUnknown(
+          data['from_lecture_id']!,
+          _fromLectureIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromLectureIdMeta);
+    }
+    if (data.containsKey('from_concept_id')) {
+      context.handle(
+        _fromConceptIdMeta,
+        fromConceptId.isAcceptableOrUnknown(
+          data['from_concept_id']!,
+          _fromConceptIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_fromConceptIdMeta);
+    }
+    if (data.containsKey('to_lecture_id')) {
+      context.handle(
+        _toLectureIdMeta,
+        toLectureId.isAcceptableOrUnknown(
+          data['to_lecture_id']!,
+          _toLectureIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toLectureIdMeta);
+    }
+    if (data.containsKey('to_concept_id')) {
+      context.handle(
+        _toConceptIdMeta,
+        toConceptId.isAcceptableOrUnknown(
+          data['to_concept_id']!,
+          _toConceptIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_toConceptIdMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(
+        _typeMeta,
+        type.isAcceptableOrUnknown(data['type']!, _typeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('evidence')) {
+      context.handle(
+        _evidenceMeta,
+        evidence.isAcceptableOrUnknown(data['evidence']!, _evidenceMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ConceptLinkRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ConceptLinkRow(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}deleted_at'],
+      ),
+      serverUpdatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}server_updated_at'],
+      ),
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      courseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}course_id'],
+      )!,
+      fromLectureId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_lecture_id'],
+      )!,
+      fromConceptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}from_concept_id'],
+      )!,
+      toLectureId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_lecture_id'],
+      )!,
+      toConceptId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}to_concept_id'],
+      )!,
+      type: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}type'],
+      )!,
+      evidence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}evidence'],
+      ),
+    );
+  }
+
+  @override
+  $ConceptLinksTable createAlias(String alias) {
+    return $ConceptLinksTable(attachedDatabase, alias);
+  }
+}
+
+class ConceptLinkRow extends DataClass implements Insertable<ConceptLinkRow> {
+  final DateTime createdAt;
+
+  /// Last write on any device. Conflict rule: the newest `updated_at` wins.
+  final DateTime updatedAt;
+
+  /// Soft delete. Rows are never hard-deleted.
+  final DateTime? deletedAt;
+
+  /// Set by Supabase. Null until the row has been pulled from the server.
+  final DateTime? serverUpdatedAt;
+
+  /// Local only: true when the row changed here and has not been pushed yet.
+  final bool dirty;
+  final String id;
+  final String courseId;
+  final String fromLectureId;
+
+  /// `key_concepts[].id` in that lecture's note.
+  final String fromConceptId;
+  final String toLectureId;
+  final String toConceptId;
+
+  /// `prerequisite`, `part_of`, `related` or `same_as`.
+  final String type;
+
+  /// Citation as JSON text, or null.
+  final String? evidence;
+  const ConceptLinkRow({
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+    this.serverUpdatedAt,
+    required this.dirty,
+    required this.id,
+    required this.courseId,
+    required this.fromLectureId,
+    required this.fromConceptId,
+    required this.toLectureId,
+    required this.toConceptId,
+    required this.type,
+    this.evidence,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt);
+    }
+    if (!nullToAbsent || serverUpdatedAt != null) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt);
+    }
+    map['dirty'] = Variable<bool>(dirty);
+    map['id'] = Variable<String>(id);
+    map['course_id'] = Variable<String>(courseId);
+    map['from_lecture_id'] = Variable<String>(fromLectureId);
+    map['from_concept_id'] = Variable<String>(fromConceptId);
+    map['to_lecture_id'] = Variable<String>(toLectureId);
+    map['to_concept_id'] = Variable<String>(toConceptId);
+    map['type'] = Variable<String>(type);
+    if (!nullToAbsent || evidence != null) {
+      map['evidence'] = Variable<String>(evidence);
+    }
+    return map;
+  }
+
+  ConceptLinksCompanion toCompanion(bool nullToAbsent) {
+    return ConceptLinksCompanion(
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+      serverUpdatedAt: serverUpdatedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverUpdatedAt),
+      dirty: Value(dirty),
+      id: Value(id),
+      courseId: Value(courseId),
+      fromLectureId: Value(fromLectureId),
+      fromConceptId: Value(fromConceptId),
+      toLectureId: Value(toLectureId),
+      toConceptId: Value(toConceptId),
+      type: Value(type),
+      evidence: evidence == null && nullToAbsent
+          ? const Value.absent()
+          : Value(evidence),
+    );
+  }
+
+  factory ConceptLinkRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ConceptLinkRow(
+      createdAt: serializer.fromJson<DateTime>(json['created_at']),
+      updatedAt: serializer.fromJson<DateTime>(json['updated_at']),
+      deletedAt: serializer.fromJson<DateTime?>(json['deleted_at']),
+      serverUpdatedAt: serializer.fromJson<DateTime?>(
+        json['server_updated_at'],
+      ),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+      id: serializer.fromJson<String>(json['id']),
+      courseId: serializer.fromJson<String>(json['course_id']),
+      fromLectureId: serializer.fromJson<String>(json['from_lecture_id']),
+      fromConceptId: serializer.fromJson<String>(json['from_concept_id']),
+      toLectureId: serializer.fromJson<String>(json['to_lecture_id']),
+      toConceptId: serializer.fromJson<String>(json['to_concept_id']),
+      type: serializer.fromJson<String>(json['type']),
+      evidence: serializer.fromJson<String?>(json['evidence']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'created_at': serializer.toJson<DateTime>(createdAt),
+      'updated_at': serializer.toJson<DateTime>(updatedAt),
+      'deleted_at': serializer.toJson<DateTime?>(deletedAt),
+      'server_updated_at': serializer.toJson<DateTime?>(serverUpdatedAt),
+      'dirty': serializer.toJson<bool>(dirty),
+      'id': serializer.toJson<String>(id),
+      'course_id': serializer.toJson<String>(courseId),
+      'from_lecture_id': serializer.toJson<String>(fromLectureId),
+      'from_concept_id': serializer.toJson<String>(fromConceptId),
+      'to_lecture_id': serializer.toJson<String>(toLectureId),
+      'to_concept_id': serializer.toJson<String>(toConceptId),
+      'type': serializer.toJson<String>(type),
+      'evidence': serializer.toJson<String?>(evidence),
+    };
+  }
+
+  ConceptLinkRow copyWith({
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> deletedAt = const Value.absent(),
+    Value<DateTime?> serverUpdatedAt = const Value.absent(),
+    bool? dirty,
+    String? id,
+    String? courseId,
+    String? fromLectureId,
+    String? fromConceptId,
+    String? toLectureId,
+    String? toConceptId,
+    String? type,
+    Value<String?> evidence = const Value.absent(),
+  }) => ConceptLinkRow(
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    serverUpdatedAt: serverUpdatedAt.present
+        ? serverUpdatedAt.value
+        : this.serverUpdatedAt,
+    dirty: dirty ?? this.dirty,
+    id: id ?? this.id,
+    courseId: courseId ?? this.courseId,
+    fromLectureId: fromLectureId ?? this.fromLectureId,
+    fromConceptId: fromConceptId ?? this.fromConceptId,
+    toLectureId: toLectureId ?? this.toLectureId,
+    toConceptId: toConceptId ?? this.toConceptId,
+    type: type ?? this.type,
+    evidence: evidence.present ? evidence.value : this.evidence,
+  );
+  ConceptLinkRow copyWithCompanion(ConceptLinksCompanion data) {
+    return ConceptLinkRow(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      serverUpdatedAt: data.serverUpdatedAt.present
+          ? data.serverUpdatedAt.value
+          : this.serverUpdatedAt,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      id: data.id.present ? data.id.value : this.id,
+      courseId: data.courseId.present ? data.courseId.value : this.courseId,
+      fromLectureId: data.fromLectureId.present
+          ? data.fromLectureId.value
+          : this.fromLectureId,
+      fromConceptId: data.fromConceptId.present
+          ? data.fromConceptId.value
+          : this.fromConceptId,
+      toLectureId: data.toLectureId.present
+          ? data.toLectureId.value
+          : this.toLectureId,
+      toConceptId: data.toConceptId.present
+          ? data.toConceptId.value
+          : this.toConceptId,
+      type: data.type.present ? data.type.value : this.type,
+      evidence: data.evidence.present ? data.evidence.value : this.evidence,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConceptLinkRow(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('courseId: $courseId, ')
+          ..write('fromLectureId: $fromLectureId, ')
+          ..write('fromConceptId: $fromConceptId, ')
+          ..write('toLectureId: $toLectureId, ')
+          ..write('toConceptId: $toConceptId, ')
+          ..write('type: $type, ')
+          ..write('evidence: $evidence')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    updatedAt,
+    deletedAt,
+    serverUpdatedAt,
+    dirty,
+    id,
+    courseId,
+    fromLectureId,
+    fromConceptId,
+    toLectureId,
+    toConceptId,
+    type,
+    evidence,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ConceptLinkRow &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt &&
+          other.serverUpdatedAt == this.serverUpdatedAt &&
+          other.dirty == this.dirty &&
+          other.id == this.id &&
+          other.courseId == this.courseId &&
+          other.fromLectureId == this.fromLectureId &&
+          other.fromConceptId == this.fromConceptId &&
+          other.toLectureId == this.toLectureId &&
+          other.toConceptId == this.toConceptId &&
+          other.type == this.type &&
+          other.evidence == this.evidence);
+}
+
+class ConceptLinksCompanion extends UpdateCompanion<ConceptLinkRow> {
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> deletedAt;
+  final Value<DateTime?> serverUpdatedAt;
+  final Value<bool> dirty;
+  final Value<String> id;
+  final Value<String> courseId;
+  final Value<String> fromLectureId;
+  final Value<String> fromConceptId;
+  final Value<String> toLectureId;
+  final Value<String> toConceptId;
+  final Value<String> type;
+  final Value<String?> evidence;
+  final Value<int> rowid;
+  const ConceptLinksCompanion({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.id = const Value.absent(),
+    this.courseId = const Value.absent(),
+    this.fromLectureId = const Value.absent(),
+    this.fromConceptId = const Value.absent(),
+    this.toLectureId = const Value.absent(),
+    this.toConceptId = const Value.absent(),
+    this.type = const Value.absent(),
+    this.evidence = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ConceptLinksCompanion.insert({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.serverUpdatedAt = const Value.absent(),
+    this.dirty = const Value.absent(),
+    required String id,
+    required String courseId,
+    required String fromLectureId,
+    required String fromConceptId,
+    required String toLectureId,
+    required String toConceptId,
+    required String type,
+    this.evidence = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       courseId = Value(courseId),
+       fromLectureId = Value(fromLectureId),
+       fromConceptId = Value(fromConceptId),
+       toLectureId = Value(toLectureId),
+       toConceptId = Value(toConceptId),
+       type = Value(type);
+  static Insertable<ConceptLinkRow> custom({
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? deletedAt,
+    Expression<DateTime>? serverUpdatedAt,
+    Expression<bool>? dirty,
+    Expression<String>? id,
+    Expression<String>? courseId,
+    Expression<String>? fromLectureId,
+    Expression<String>? fromConceptId,
+    Expression<String>? toLectureId,
+    Expression<String>? toConceptId,
+    Expression<String>? type,
+    Expression<String>? evidence,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (serverUpdatedAt != null) 'server_updated_at': serverUpdatedAt,
+      if (dirty != null) 'dirty': dirty,
+      if (id != null) 'id': id,
+      if (courseId != null) 'course_id': courseId,
+      if (fromLectureId != null) 'from_lecture_id': fromLectureId,
+      if (fromConceptId != null) 'from_concept_id': fromConceptId,
+      if (toLectureId != null) 'to_lecture_id': toLectureId,
+      if (toConceptId != null) 'to_concept_id': toConceptId,
+      if (type != null) 'type': type,
+      if (evidence != null) 'evidence': evidence,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ConceptLinksCompanion copyWith({
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? deletedAt,
+    Value<DateTime?>? serverUpdatedAt,
+    Value<bool>? dirty,
+    Value<String>? id,
+    Value<String>? courseId,
+    Value<String>? fromLectureId,
+    Value<String>? fromConceptId,
+    Value<String>? toLectureId,
+    Value<String>? toConceptId,
+    Value<String>? type,
+    Value<String?>? evidence,
+    Value<int>? rowid,
+  }) {
+    return ConceptLinksCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      serverUpdatedAt: serverUpdatedAt ?? this.serverUpdatedAt,
+      dirty: dirty ?? this.dirty,
+      id: id ?? this.id,
+      courseId: courseId ?? this.courseId,
+      fromLectureId: fromLectureId ?? this.fromLectureId,
+      fromConceptId: fromConceptId ?? this.fromConceptId,
+      toLectureId: toLectureId ?? this.toLectureId,
+      toConceptId: toConceptId ?? this.toConceptId,
+      type: type ?? this.type,
+      evidence: evidence ?? this.evidence,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<DateTime>(deletedAt.value);
+    }
+    if (serverUpdatedAt.present) {
+      map['server_updated_at'] = Variable<DateTime>(serverUpdatedAt.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (courseId.present) {
+      map['course_id'] = Variable<String>(courseId.value);
+    }
+    if (fromLectureId.present) {
+      map['from_lecture_id'] = Variable<String>(fromLectureId.value);
+    }
+    if (fromConceptId.present) {
+      map['from_concept_id'] = Variable<String>(fromConceptId.value);
+    }
+    if (toLectureId.present) {
+      map['to_lecture_id'] = Variable<String>(toLectureId.value);
+    }
+    if (toConceptId.present) {
+      map['to_concept_id'] = Variable<String>(toConceptId.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (evidence.present) {
+      map['evidence'] = Variable<String>(evidence.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConceptLinksCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('serverUpdatedAt: $serverUpdatedAt, ')
+          ..write('dirty: $dirty, ')
+          ..write('id: $id, ')
+          ..write('courseId: $courseId, ')
+          ..write('fromLectureId: $fromLectureId, ')
+          ..write('fromConceptId: $fromConceptId, ')
+          ..write('toLectureId: $toLectureId, ')
+          ..write('toConceptId: $toConceptId, ')
+          ..write('type: $type, ')
+          ..write('evidence: $evidence, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -11372,6 +12164,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $StudyPreferencesTable studyPreferences = $StudyPreferencesTable(
     this,
   );
+  late final $ConceptLinksTable conceptLinks = $ConceptLinksTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -11390,6 +12183,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     studyPlans,
     studyTasks,
     studyPreferences,
+    conceptLinks,
   ];
   @override
   DriftDatabaseOptions get options =>
@@ -16645,6 +17439,377 @@ typedef $$StudyPreferencesTableProcessedTableManager =
       StudyPreferencesRow,
       PrefetchHooks Function()
     >;
+typedef $$ConceptLinksTableCreateCompanionBuilder =
+    ConceptLinksCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      required String id,
+      required String courseId,
+      required String fromLectureId,
+      required String fromConceptId,
+      required String toLectureId,
+      required String toConceptId,
+      required String type,
+      Value<String?> evidence,
+      Value<int> rowid,
+    });
+typedef $$ConceptLinksTableUpdateCompanionBuilder =
+    ConceptLinksCompanion Function({
+      Value<DateTime> createdAt,
+      Value<DateTime> updatedAt,
+      Value<DateTime?> deletedAt,
+      Value<DateTime?> serverUpdatedAt,
+      Value<bool> dirty,
+      Value<String> id,
+      Value<String> courseId,
+      Value<String> fromLectureId,
+      Value<String> fromConceptId,
+      Value<String> toLectureId,
+      Value<String> toConceptId,
+      Value<String> type,
+      Value<String?> evidence,
+      Value<int> rowid,
+    });
+
+class $$ConceptLinksTableFilterComposer
+    extends Composer<_$AppDatabase, $ConceptLinksTable> {
+  $$ConceptLinksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get courseId => $composableBuilder(
+    column: $table.courseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromLectureId => $composableBuilder(
+    column: $table.fromLectureId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get fromConceptId => $composableBuilder(
+    column: $table.fromConceptId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toLectureId => $composableBuilder(
+    column: $table.toLectureId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get toConceptId => $composableBuilder(
+    column: $table.toConceptId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get evidence => $composableBuilder(
+    column: $table.evidence,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ConceptLinksTableOrderingComposer
+    extends Composer<_$AppDatabase, $ConceptLinksTable> {
+  $$ConceptLinksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get courseId => $composableBuilder(
+    column: $table.courseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromLectureId => $composableBuilder(
+    column: $table.fromLectureId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get fromConceptId => $composableBuilder(
+    column: $table.fromConceptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toLectureId => $composableBuilder(
+    column: $table.toLectureId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toConceptId => $composableBuilder(
+    column: $table.toConceptId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get evidence => $composableBuilder(
+    column: $table.evidence,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ConceptLinksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ConceptLinksTable> {
+  $$ConceptLinksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get serverUpdatedAt => $composableBuilder(
+    column: $table.serverUpdatedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get courseId =>
+      $composableBuilder(column: $table.courseId, builder: (column) => column);
+
+  GeneratedColumn<String> get fromLectureId => $composableBuilder(
+    column: $table.fromLectureId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get fromConceptId => $composableBuilder(
+    column: $table.fromConceptId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toLectureId => $composableBuilder(
+    column: $table.toLectureId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get toConceptId => $composableBuilder(
+    column: $table.toConceptId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get evidence =>
+      $composableBuilder(column: $table.evidence, builder: (column) => column);
+}
+
+class $$ConceptLinksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ConceptLinksTable,
+          ConceptLinkRow,
+          $$ConceptLinksTableFilterComposer,
+          $$ConceptLinksTableOrderingComposer,
+          $$ConceptLinksTableAnnotationComposer,
+          $$ConceptLinksTableCreateCompanionBuilder,
+          $$ConceptLinksTableUpdateCompanionBuilder,
+          (
+            ConceptLinkRow,
+            BaseReferences<_$AppDatabase, $ConceptLinksTable, ConceptLinkRow>,
+          ),
+          ConceptLinkRow,
+          PrefetchHooks Function()
+        > {
+  $$ConceptLinksTableTableManager(_$AppDatabase db, $ConceptLinksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ConceptLinksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ConceptLinksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ConceptLinksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String> courseId = const Value.absent(),
+                Value<String> fromLectureId = const Value.absent(),
+                Value<String> fromConceptId = const Value.absent(),
+                Value<String> toLectureId = const Value.absent(),
+                Value<String> toConceptId = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<String?> evidence = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConceptLinksCompanion(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                courseId: courseId,
+                fromLectureId: fromLectureId,
+                fromConceptId: fromConceptId,
+                toLectureId: toLectureId,
+                toConceptId: toConceptId,
+                type: type,
+                evidence: evidence,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> deletedAt = const Value.absent(),
+                Value<DateTime?> serverUpdatedAt = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                required String id,
+                required String courseId,
+                required String fromLectureId,
+                required String fromConceptId,
+                required String toLectureId,
+                required String toConceptId,
+                required String type,
+                Value<String?> evidence = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConceptLinksCompanion.insert(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                deletedAt: deletedAt,
+                serverUpdatedAt: serverUpdatedAt,
+                dirty: dirty,
+                id: id,
+                courseId: courseId,
+                fromLectureId: fromLectureId,
+                fromConceptId: fromConceptId,
+                toLectureId: toLectureId,
+                toConceptId: toConceptId,
+                type: type,
+                evidence: evidence,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ConceptLinksTable, ConceptLinkRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $ConceptLinksTable,
+                    ConceptLinkRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ConceptLinksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ConceptLinksTable,
+      ConceptLinkRow,
+      $$ConceptLinksTableFilterComposer,
+      $$ConceptLinksTableOrderingComposer,
+      $$ConceptLinksTableAnnotationComposer,
+      $$ConceptLinksTableCreateCompanionBuilder,
+      $$ConceptLinksTableUpdateCompanionBuilder,
+      (
+        ConceptLinkRow,
+        BaseReferences<_$AppDatabase, $ConceptLinksTable, ConceptLinkRow>,
+      ),
+      ConceptLinkRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -16675,4 +17840,6 @@ class $AppDatabaseManager {
       $$StudyTasksTableTableManager(_db, _db.studyTasks);
   $$StudyPreferencesTableTableManager get studyPreferences =>
       $$StudyPreferencesTableTableManager(_db, _db.studyPreferences);
+  $$ConceptLinksTableTableManager get conceptLinks =>
+      $$ConceptLinksTableTableManager(_db, _db.conceptLinks);
 }
