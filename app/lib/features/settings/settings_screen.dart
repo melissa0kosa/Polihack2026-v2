@@ -5,11 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
 import '../account/widgets/account_section.dart';
-import '../courses/data/lecture_files.dart';
 import '../courses/widgets/state_views.dart';
 import 'widgets/reminder_section.dart';
+import 'widgets/settings_group.dart';
 import 'widgets/study_preferences_section.dart';
 import 'widgets/sync_section.dart';
+import 'widgets/upload_files_switch.dart';
 
 /// Settings. `?section=profile` or `?section=preferences` scrolls to that
 /// group (the sidebar profile menu, #299).
@@ -78,15 +79,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _Group(
+                SettingsGroup(
                   key: _sections['profile'],
                   title: 'Profile',
                   children: const [AccountSection()],
                 ),
-                _Group(
+                SettingsGroup(
                   title: 'Appearance',
                   children: [
-                    _Row(
+                    SettingsRow(
                       label: 'Theme',
                       control: SegmentedButton<ThemeMode>(
                         segments: const [
@@ -114,7 +115,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
-                _Group(
+                SettingsGroup(
                   title: 'Reading',
                   subtitle:
                       'Spacing often helps more than a special font. Check the '
@@ -149,7 +150,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    _Row(
+                    SettingsRow(
                       label: 'Text size',
                       control: SegmentedButton<TextSize>(
                         showSelectedIcon: false,
@@ -162,7 +163,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             update((p) => p.copyWith(textSize: s.single)),
                       ),
                     ),
-                    _Row(
+                    SettingsRow(
                       label: 'Line spacing',
                       control: SegmentedButton<LineSpacing>(
                         showSelectedIcon: false,
@@ -193,7 +194,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
-                _Group(
+                SettingsGroup(
                   key: _sections['preferences'],
                   title: 'Study plan',
                   children: [
@@ -201,7 +202,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     const Divider(height: 24),
                     const ReminderSection(),
                     const Divider(height: 24),
-                    _Row(
+                    SettingsRow(
                       label: 'Quick session on Today',
                       control: SegmentedButton<int>(
                         showSelectedIcon: false,
@@ -226,111 +227,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ],
                 ),
-                _Group(
+                SettingsGroup(
                   title: 'Sync',
-                  children: [const SyncStatus(), const _UploadFilesSwitch()],
+                  children: [const SyncStatus(), const UploadFilesSwitch()],
                 ),
               ],
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// "Upload lecture files to the cloud", for this device only (#188, #263).
-class _UploadFilesSwitch extends ConsumerWidget {
-  const _UploadFilesSwitch();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(fileUploadEnabledProvider).value;
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Upload lecture files to the cloud'),
-      subtitle: Text(
-        enabled == false
-            ? 'Off on this device: its lecture files open only here.'
-            : 'PDFs and slides up to 50 MB, so they open on your other '
-                  'devices. Only for this device.',
-      ),
-      value: enabled ?? true,
-      onChanged: enabled == null
-          ? null
-          : (v) async {
-              try {
-                await ref.read(fileUploadSettingsProvider).save(enabled: v);
-              } catch (_) {
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Could not save. Try again.')),
-                );
-              }
-            },
-    );
-  }
-}
-
-/// A titled card of settings.
-class _Group extends StatelessWidget {
-  const _Group({
-    super.key,
-    required this.title,
-    required this.children,
-    this.subtitle,
-  });
-
-  final String title;
-  final String? subtitle;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: theme.textTheme.titleLarge),
-              if (subtitle != null) ...[
-                const SizedBox(height: 4),
-                Text(subtitle!, style: theme.textTheme.bodySmall),
-              ],
-              const SizedBox(height: 16),
-              ...children,
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A label with its control; the control wraps below on narrow windows.
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.control});
-
-  final String label;
-  final Widget control;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 16,
-        runSpacing: 8,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.titleSmall),
-          control,
-        ],
       ),
     );
   }
