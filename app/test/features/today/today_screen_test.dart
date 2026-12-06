@@ -208,6 +208,15 @@ void main() {
     expect(find.text('Question'), findsOneWidget);
   });
 
+  testWidgets('wide window: the page grows with it (#366)', (tester) async {
+    const full = Size(1920, 1080);
+    await openToday(tester, size: full);
+    expect(tester.takeException(), isNull);
+    // Uses most of the window, not the old 1280 px column (#366).
+    final left = tester.getTopLeft(find.textContaining('Next up')).dx;
+    expect(left, lessThan((full.width - 1280) / 2));
+  });
+
   testWidgets('menu fits a narrow window', (tester) async {
     await openToday(tester, size: const Size(380, 900));
     expect(tester.takeException(), isNull);

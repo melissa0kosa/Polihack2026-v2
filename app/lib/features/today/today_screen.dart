@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
-import '../courses/widgets/state_views.dart';
+import '../shell/page_width.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
 import 'data/upcoming_exams.dart';
@@ -96,10 +96,11 @@ class TodayScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Today')),
       body: SingleChildScrollView(
-        child: MaxWidth(
-          width: 1280,
+        // Grows with the window (#366).
+        child: PageFrame(
+          kind: PageKind.wide,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.only(top: 8, bottom: 32),
             // A dashboard in two columns: what to do (next step, today's
             // tasks, tools) on the left; how it's going and what's ahead
             // (ring, figures, exams, the week) on the right. Narrow windows
