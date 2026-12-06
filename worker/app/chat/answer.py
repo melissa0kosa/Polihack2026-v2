@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator
 from app import llm
 from app.chat.chunks import Chunk
 from app.chat.embed import Embedder
+from app.chat.foundations import MAX_EXTRA_SOURCES, BuildsOn, CourseGraph, source_chunks
 from app.chat.index import RRF_K, LectureIndex, search
 from app.llm import GenerationError, LLMRequest, Task, Text
 from app.models import Citation
@@ -64,6 +65,7 @@ class ChatResponse(BaseModel):
     citations: list[Citation]
     grounded: bool
     model: str
+    builds_on: list[BuildsOn] = []  # v11 (#313): concepts the cited sources build on
 
 
 # --- model outputs -----------------------------------------------------------------------
@@ -96,9 +98,18 @@ class DraftAnswer(BaseModel):
 
 
 def answer_question(
-    chat: ChatRequest, indexes: list[LectureIndex], embedder: Embedder | None
+    chat: ChatRequest,
+    indexes: list[LectureIndex],
+    embedder: Embedder | None,
+    graph: CourseGraph | None = None,
+    background: list[LectureIndex] | None = None,
 ) -> ChatResponse:
-    """Raises GenerationError when the answer model is unavailable after retries."""
+    """Raises GenerationError when the answer model is unavailable after retries.
+
+    `graph` (#313): the course's key concepts and links. Passages teaching what the context
+    builds on are added as background sources (searched in `indexes` and `background`, the
+    course's other lectures), and the answer lists those concepts in `builds_on`.
+    """
     question = chat.messages[-1].content
     standalone, queries = question, [question]
     if len(chat.messages) > 1:
@@ -116,9 +127,35 @@ def answer_question(
             answer=_not_covered(chat.output_language), citations=[], grounded=False, model=""
         )
 
-    sources = dict(enumerate(context, start=1))
-    result = llm.generate(_answer_request(chat, standalone, sources), gate=_answer_gate(sources))
-    return _finish(result.output, sources, result.model, chat.output_language)
+    extra = _foundation_sources(graph, context, [*indexes, *(background or [])])
+    sources = dict(enumerate([*context, *extra], start=1))
+    background_from = len(context) + 1 if extra else 0
+    request = _answer_request(chat, standalone, sources, background_from)
+    result = llm.generate(request, gate=_answer_gate(sources))
+    response = _finish(result.output, sources, result.model, chat.output_language)
+    if graph is not None and not graph.empty and response.grounded:
+        # From the cited context only: a cited background passage is the foundation itself.
+        valid = _valid_citations(result.output, sources)
+        cited = [sources[n] for n in valid if n <= len(context)]
+        response.builds_on = [f.item for f in graph.foundations(graph.taught_in(cited))]
+    return response
+
+
+def _foundation_sources(
+    graph: CourseGraph | None, context: list[Chunk], indexes: list[LectureIndex]
+) -> list[Chunk]:
+    """Passages teaching what the context builds on and not already in it (#313)."""
+    if graph is None or graph.empty:
+        return []
+    pool = [c for index in indexes for c in index.chunks]
+    seen = {c.id for c in context}
+    extra: list[Chunk] = []
+    for foundation in graph.foundations(graph.taught_in(context)):
+        for chunk in source_chunks(foundation, pool)[:1]:
+            if chunk.id not in seen and len(extra) < MAX_EXTRA_SOURCES:
+                extra.append(chunk)
+                seen.add(chunk.id)
+    return extra
 
 
 def _rewrite(messages: list[ChatMessage]) -> tuple[str, list[str]]:
@@ -187,7 +224,9 @@ def _rerank(question: str, candidates: list[Chunk]) -> list[Chunk]:
     return [candidates[n - 1] for n in chosen] or candidates[:CONTEXT_CHUNKS]
 
 
-def _answer_request(chat: ChatRequest, standalone: str, sources: dict[int, Chunk]) -> LLMRequest:
+def _answer_request(
+    chat: ChatRequest, standalone: str, sources: dict[int, Chunk], background_from: int = 0
+) -> LLMRequest:
     listing = "\n\n".join(
         f'<source n="{n}">\n{c.label}\n{c.text}\n</source>' for n, c in sources.items()
     )
@@ -205,6 +244,12 @@ def _answer_request(chat: ChatRequest, standalone: str, sources: dict[int, Chunk
         "citations. Never answer from general knowledge.\n"
         "- Be concise and clear, like a good tutor: short paragraphs or bullet points.\n"
     )
+    if 0 < background_from <= len(sources):
+        task += (
+            f"- Sources {background_from}-{len(sources)} are background: concepts the topic "
+            "builds on, often from an earlier lecture. If the question depends on them, add one "
+            "short sentence on that foundation and cite it; otherwise ignore them.\n"
+        )
     content = [Text(f"Lecture sources:\n{listing}")]
     if history:
         content.append(Text(f"Earlier conversation (for context only):\n{history}"))

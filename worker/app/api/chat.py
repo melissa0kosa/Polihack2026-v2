@@ -12,6 +12,7 @@ from app.api.errors import ApiError
 from app.auth import current_user
 from app.chat.answer import ChatRequest, ChatResponse, answer_question
 from app.chat.embed import get_embedder
+from app.chat.foundations import CourseGraph
 from app.llm import GenerationError, QuotaExceeded
 from app.store import JobStatus, get_store
 
@@ -40,7 +41,14 @@ def chat(course_id: UUID, body: ChatRequest, user_id: CurrentUser) -> ChatRespon
             409, "not_ready", "These lectures are not indexed for chat yet; re-process them."
         )
 
-    future = _pool.submit(answer_question, body, indexes, get_embedder())
+    asked = {r.id for r in lectures}
+
+    def answer() -> ChatResponse:
+        # Inside the deadline: loading the course graph may fetch files after a restart.
+        graph, background = _course_graph(store, user_id, course_id, asked)
+        return answer_question(body, indexes, get_embedder(), graph, background)
+
+    future = _pool.submit(answer)
     try:
         return future.result(timeout=DEADLINE_SEC)
     except FutureTimeout as exc:
@@ -54,3 +62,27 @@ def chat(course_id: UUID, body: ChatRequest, user_id: CurrentUser) -> ChatRespon
     except GenerationError as exc:
         log.warning("Chat for course %s failed: %s", course_id, exc.message)
         raise ApiError(502, "generation_failed", "The model is unavailable; try again.") from exc
+
+
+def _course_graph(store, user_id: UUID, course_id: UUID, asked: set[UUID]):
+    """The course's key concepts and concept links (#313), and the chat indexes of its other
+    ready lectures, where the passages of foundation concepts may be. Never fails chat: on
+    any error the answer is written without the graph."""
+    try:
+        notes, links, background = [], [], []
+        for record in store.course_lectures(user_id, course_id):
+            if record.status != JobStatus.READY:
+                continue
+            note = store.get_note(user_id, record.id)
+            graph = store.get_graph(user_id, record.id)
+            if note is not None:
+                notes.append(note)
+            if graph is not None:
+                links.extend(graph.links)
+            if record.id not in asked and (index := store.get_index(user_id, record.id)):
+                background.append(index)
+        graph = CourseGraph.build(notes, links)
+        return (graph, background) if not graph.empty else (None, [])
+    except Exception:  # noqa: BLE001  (the graph is an extra; chat must still answer)
+        log.exception("Concept graph for course %s could not be loaded", course_id)
+        return None, []
