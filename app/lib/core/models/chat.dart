@@ -43,6 +43,57 @@ class ChatTurn {
   }
 }
 
+/// A key concept an answer's sources build on (contracts §3.3 v11,
+/// `builds_on`): learn it first, or the same idea in an earlier lecture.
+class BuildsOn {
+  const BuildsOn({
+    required this.lectureId,
+    required this.conceptId,
+    required this.term,
+    required this.link,
+  });
+
+  final String lectureId;
+
+  /// `key_concepts[].id` in that lecture's note.
+  final String conceptId;
+  final String term;
+
+  /// `prerequisite`, `part_of` or `same_as`; other values are kept as is.
+  final String link;
+
+  /// Null for an item without a lecture, concept or term.
+  static BuildsOn? fromJson(Object? raw) {
+    if (raw is! Map<String, Object?>) return null;
+    final lectureId = raw['lecture_id'];
+    final conceptId = raw['concept_id'];
+    final term = raw['term'];
+    if (lectureId is! String || conceptId is! String || term is! String) {
+      return null;
+    }
+    if (term.trim().isEmpty) return null;
+    return BuildsOn(
+      lectureId: lectureId,
+      conceptId: conceptId,
+      term: term,
+      link: raw['link'] as String? ?? 'related',
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'lecture_id': lectureId,
+    'concept_id': conceptId,
+    'term': term,
+    'link': link,
+  };
+}
+
+/// `builds_on`: absent, null or invalid items are skipped.
+List<BuildsOn> parseBuildsOn(Object? raw) => [
+  if (raw is List)
+    for (final item in raw) ?BuildsOn.fromJson(item),
+];
+
 /// The worker's answer.
 class ChatReply {
   const ChatReply({
@@ -50,6 +101,7 @@ class ChatReply {
     this.citations = const [],
     this.grounded = true,
     this.model,
+    this.buildsOn = const [],
   });
 
   factory ChatReply.fromJson(Map<String, Object?> json) => ChatReply(
@@ -57,6 +109,7 @@ class ChatReply {
     citations: parseCitations(json['citations']),
     grounded: json['grounded'] as bool? ?? true,
     model: json['model'] as String?,
+    buildsOn: parseBuildsOn(json['builds_on']),
   );
 
   /// Markdown; `[n]` refers to `citations[n-1]`.
@@ -66,10 +119,13 @@ class ChatReply {
   /// False when the lectures do not cover the question.
   final bool grounded;
   final String? model;
+
+  /// Concepts the cited sources build on (v11); empty from older workers.
+  final List<BuildsOn> buildsOn;
 }
 
 /// A stored chat message (local only, not synced). Assistant messages carry
-/// the reply's citations and `grounded`.
+/// the reply's citations, `grounded` and `builds_on`.
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -80,6 +136,7 @@ class ChatMessage {
     this.lectureId,
     this.citations = const [],
     this.grounded = true,
+    this.buildsOn = const [],
   });
 
   factory ChatMessage.fromJson(Map<String, Object?> json) => ChatMessage(
@@ -90,6 +147,7 @@ class ChatMessage {
     content: json['content'] as String? ?? '',
     citations: parseCitations(json['citations']),
     grounded: json['grounded'] as bool? ?? true,
+    buildsOn: parseBuildsOn(json['builds_on']),
     createdAt: DateTime.parse(json['created_at']! as String),
   );
 
@@ -102,6 +160,7 @@ class ChatMessage {
   final String content;
   final List<Citation> citations;
   final bool grounded;
+  final List<BuildsOn> buildsOn;
   final DateTime createdAt;
 
   ChatTurn get turn => ChatTurn(role, content);
@@ -114,6 +173,8 @@ class ChatMessage {
     'content': content,
     'citations': [for (final c in citations) c.toJson()],
     'grounded': grounded,
+    if (buildsOn.isNotEmpty)
+      'builds_on': [for (final b in buildsOn) b.toJson()],
     'created_at': createdAt.toUtc().toIso8601String(),
   };
 }
