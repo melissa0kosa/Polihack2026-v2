@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 12**
+**Contract version: 13**
+
+Changes in version 13 (issue #400): a Moodle account can be linked to **several Sparq accounts** (e.g. team members sharing one Moodle login). The rule "one Sparq account per Moodle account" and the error `moodle_account_taken` are removed (§2.18). Still at most one live Moodle account per Sparq user. Apps need no change: they never receive `moodle_account_taken` any more.
 
 Changes in version 12 (issue #338): the user's linked Moodle account is stored in Supabase. New table `moodle_accounts` with the Moodle identity only, never the password or the token (§2.18). At most one live row per user, and a Moodle account is linked to at most one Sparq account. Written only through the functions `link_moodle_account` and `unlink_moodle_account`, with the new error `moodle_account_taken`; clients read it (pull only).
 
@@ -426,13 +428,13 @@ The Moodle account a Sparq user has linked (issue #338), so every device and the
 Plus `user_id` and the sync columns (§1).
 
 - **One per user.** At most one live row per `user_id` (unique index on live rows): the app supports one Moodle connection at a time. Linking another Moodle account replaces the user's row (the old one is soft-deleted).
-- **One Sparq account per Moodle account.** A live `(lower(site_url), moodle_user_id)` is unique **across all users**. Linking a Moodle account that another Sparq account already has fails with `moodle_account_taken`.
+- **Shared Moodle accounts are allowed** (v13). Several Sparq accounts may each have a live row for the same `(site_url, moodle_user_id)`. (v12 refused this with `moodle_account_taken`; that error no longer exists.)
 - **Written only through two functions** (security definer, in one transaction, checking `auth.uid()`), never by a normal sync push, because a cross-user check can't be an upsert and a rejected push would retry forever. RLS: users can only `select` their own rows; there are no insert, update or delete policies.
-  - `link_moodle_account(site_url text, site_name text, moodle_user_id int, username text, full_name text) returns moodle_accounts`: normalises nothing (the app sends the normalised URL) but compares the host case-insensitively. When the user already has this same account live, it updates `site_name`, `username`, `full_name` and `linked_at` and keeps the `id`. Otherwise it soft-deletes the user's live row, if any, and inserts a new one. Errors (Postgres exceptions with these messages): `moodle_account_taken` (live for another user), `invalid_request` (empty `site_url` or `username`, `moodle_user_id` < 1), `unauthorized` (no signed-in user).
+  - `link_moodle_account(site_url text, site_name text, moodle_user_id int, username text, full_name text) returns moodle_accounts`: normalises nothing (the app sends the normalised URL) but compares the host case-insensitively. When the user already has this same account live, it updates `site_name`, `username`, `full_name` and `linked_at` and keeps the `id`. Otherwise it soft-deletes the user's live row, if any, and inserts a new one. Errors (Postgres exceptions with these messages): `invalid_request` (empty `site_url` or `username`, `moodle_user_id` < 1), `unauthorized` (no signed-in user).
   - `unlink_moodle_account() returns void`: soft-deletes the user's live row; does nothing when there is none.
 - **When the app calls them.**
-  - **Moodle sign-in** (Sources, onboarding): after Moodle accepts the username and password and the site info is read, and **before** the token is stored. `moodle_account_taken` makes the sign-in fail with that error, so the token is not stored and nothing syncs; the screen shows "This Moodle account is already linked to another Sparq account." Without a Sparq session (local-only app) or when Supabase can't be reached, the sign-in still succeeds and the link is made later (next point).
-  - **Pending links:** at start-up and after each sync round, when this device has a Moodle token but the user has no live row for that account, the app links it. This also covers devices connected before v12. If that returns `moodle_account_taken`, the Moodle connection stays on the device, Moodle sync pauses, and the Sources screen shows the error with a "Disconnect" action.
+  - **Moodle sign-in** (Sources, onboarding): after Moodle accepts the username and password and the site info is read, and **before** the token is stored. Without a Sparq session (local-only app) or when Supabase can't be reached, the sign-in still succeeds and the link is made later (next point).
+  - **Pending links:** at start-up and after each sync round, when this device has a Moodle token but the user has no live row for that account, the app links it. This also covers devices connected before v12, and devices that v12 paused with `moodle_account_taken`: they link at their next start.
   - **Disconnecting Moodle** on a device calls `unlink_moodle_account()` (when signed in) after deleting the token. Other devices keep their own token until they disconnect too; their next start re-links the account (previous point).
   - **Deleting the Sparq account** deletes the rows (foreign key to `auth.users` with `on delete cascade`).
 - **Sync.** The table is pulled like every other table (pull only, like `notes`), so each device knows the linked account, e.g. to pre-fill the site address and username on the Moodle sign-in form.
