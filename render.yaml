@@ -40,3 +40,6 @@ services:
       # 512 MB of memory: one lecture at a time.
       - key: JOB_WORKERS
         value: "1"
+      # Write the knowledge graph to Supabase: the concept_links table exists (#315).
+      - key: SYNC_CONCEPT_LINKS
+        value: "true"
