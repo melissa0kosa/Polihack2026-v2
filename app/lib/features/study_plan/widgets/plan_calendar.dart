@@ -1,3 +1,5 @@
+import '../../../app/theme.dart';
+
 import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
@@ -60,12 +62,8 @@ class PlanCalendar extends StatelessWidget {
     final gridStart = first.addDays(1 - first.weekday);
     final weeks = (gridStart.daysUntil(last) ~/ 7) + 1;
 
-    Color? phaseColor(String phase) => switch (phase) {
-      'learn' => scheme.primaryContainer,
-      'review' => scheme.secondaryContainer,
-      'final' => scheme.tertiaryContainer,
-      _ => null,
-    };
+    final phases = PhaseColors.of(context);
+    final palette = AppPalette.of(context);
 
     Widget cell(CalendarDate date) {
       if (date.compareTo(first) < 0 || date.compareTo(last) > 0) {
@@ -77,19 +75,21 @@ class PlanCalendar extends StatelessWidget {
       final isExam = examCourses != null;
       final allDone = tasks.isNotEmpty && tasks.every((t) => t.isDone);
       // The phase with the most time that day.
-      final phases = <String, int>{};
+      final byPhase = <String, int>{};
       for (final t in tasks) {
-        phases[t.phase] = (phases[t.phase] ?? 0) + t.estimatedMinutes;
+        byPhase[t.phase] = (byPhase[t.phase] ?? 0) + t.estimatedMinutes;
       }
-      final phase = phases.entries.isEmpty
+      final phase = byPhase.entries.isEmpty
           ? null
-          : phases.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+          : byPhase.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+      final strip = isExam || phase == null ? null : phases.forPhase(phase);
+      // Exam days: solid ink, so they stand out by lightness, not hue.
       final background = isExam
-          ? scheme.errorContainer
-          : phase == null
+          ? palette.ink
+          : strip == null
           ? null
-          : phaseColor(phase);
-      final foreground = isExam ? scheme.onErrorContainer : null;
+          : Color.alphaBlend(strip.withValues(alpha: 0.18), palette.raised);
+      final foreground = isExam ? palette.raised : null;
       final isSelected = date == selected;
       final names = examCourses?.where((n) => n.isNotEmpty).join(', ');
       return Tooltip(
@@ -102,18 +102,24 @@ class PlanCalendar extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: () => onSelect(date),
           child: Container(
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: background,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
                 color: isSelected
-                    ? scheme.primary
+                    ? (isExam ? scheme.outline : scheme.primary)
                     : date == today
                     ? scheme.outline
                     : Colors.transparent,
                 width: isSelected ? 2 : 1,
               ),
             ),
+            foregroundDecoration: strip == null
+                ? null
+                : BoxDecoration(
+                    border: Border(bottom: BorderSide(color: strip, width: 4)),
+                  ),
             padding: const EdgeInsets.all(4),
             // Narrow windows: shrink the text instead of overflowing.
             child: FittedBox(
@@ -139,7 +145,7 @@ class PlanCalendar extends StatelessWidget {
                       style: TextStyle(fontSize: 11, color: foreground),
                     )
                   else if (allDone)
-                    const Icon(Icons.check, size: 14)
+                    Icon(Icons.check, size: 14, color: palette.ink)
                   else if (minutes > 0)
                     Text(
                       minutes >= 60
@@ -194,10 +200,10 @@ class PlanCalendar extends StatelessWidget {
           spacing: 12,
           runSpacing: 4,
           children: [
-            _Legend(color: scheme.primaryContainer, label: 'Learn'),
-            _Legend(color: scheme.secondaryContainer, label: 'Review'),
-            _Legend(color: scheme.tertiaryContainer, label: 'Final'),
-            _Legend(color: scheme.errorContainer, label: 'Exam'),
+            _Legend(color: phases.learn, label: 'Learn'),
+            _Legend(color: phases.review, label: 'Review'),
+            _Legend(color: phases.finalPhase, label: 'Final'),
+            _Legend(color: palette.ink, label: 'Exam'),
           ],
         ),
       ],
@@ -227,4 +233,41 @@ class _Legend extends StatelessWidget {
       Text(label, style: Theme.of(context).textTheme.labelSmall),
     ],
   );
+}
+
+/// The study phases' colours: blue, orange and aqua, a set that stays apart
+/// in colour-blind vision too (checked against the card surface in light and
+/// dark). Exam days are not a hue: they are solid ink.
+class PhaseColors {
+  const PhaseColors({
+    required this.learn,
+    required this.review,
+    required this.finalPhase,
+  });
+
+  static const light = PhaseColors(
+    learn: Color(0xFF257DE0),
+    review: Color(0xFFF47230),
+    finalPhase: Color(0xFF00B894),
+  );
+  static const dark = PhaseColors(
+    learn: Color(0xFF338CED),
+    review: Color(0xFFE76624),
+    finalPhase: Color(0xFF00A888),
+  );
+
+  static PhaseColors of(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
+
+  final Color learn;
+  final Color review;
+  final Color finalPhase;
+
+  /// A phase's colour (`learn` / `review` / `final`), or null for others.
+  Color? forPhase(String phase) => switch (phase) {
+    'learn' => learn,
+    'review' => review,
+    'final' => finalPhase,
+    _ => null,
+  };
 }
