@@ -118,6 +118,9 @@ class TodayScreen extends ConsumerWidget {
                   const SizedBox(height: section),
                   _Section(
                     title: 'Study tools',
+                    subtitle: today == null
+                        ? null
+                        : 'From ${today.lectureTitle}',
                     child: _ToolGrid(
                       tools: tools,
                       suggested: nextPath,
@@ -209,9 +212,10 @@ class TodayScreen extends ConsumerWidget {
 
 /// A titled part of Today.
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+  const _Section({required this.title, required this.child, this.subtitle});
 
   final String title;
+  final String? subtitle;
   final Widget child;
 
   @override
@@ -219,6 +223,15 @@ class _Section extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(title, style: Theme.of(context).textTheme.titleMedium),
+      if (subtitle case final sub?) ...[
+        const SizedBox(height: 2),
+        Text(
+          sub,
+          style: Theme.of(context).textTheme.bodySmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
       const SizedBox(height: 12),
       child,
     ],

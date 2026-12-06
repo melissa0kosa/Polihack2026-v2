@@ -14,6 +14,8 @@ import 'package:study_app/features/quiz/data/demo_quiz.dart';
 import 'package:study_app/features/quiz/data/quiz_providers.dart';
 import 'package:study_app/features/quiz/data/quiz_repository.dart';
 import 'package:study_app/features/today/data/today_content.dart';
+import 'package:study_app/features/study_plan/data/study_plan_providers.dart';
+import 'package:study_app/core/db/study_plan_repository.dart';
 
 Lecture _lecture(
   String id,
@@ -37,6 +39,7 @@ ProviderContainer _container({
   NotesRepository? notes,
   FlashcardsRepository? cards,
   QuizRepository? quiz,
+  Map<String, StudyPlanView> plans = const {},
 }) {
   final container = ProviderContainer(
     overrides: [
@@ -52,6 +55,10 @@ ProviderContainer _container({
       quizRepositoryProvider.overrideWithValue(
         quiz ?? InMemoryQuizRepository(),
       ),
+      studyPlanProvider.overrideWith(
+        (ref, courseId) => Stream.value(plans[courseId]),
+      ),
+      planClockProvider.overrideWithValue(() => DateTime(2026, 12, 6, 9)),
     ],
   );
   addTearDown(container.dispose);
