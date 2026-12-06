@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../account/data/account_providers.dart';
 import '../courses/widgets/state_views.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
@@ -11,6 +12,8 @@ import 'widgets/section_card.dart';
 import 'widgets/exam_countdown.dart';
 import 'widgets/progress_charts.dart';
 import 'widgets/update_banner.dart';
+import 'widgets/week_stats.dart';
+import 'widgets/today_tasks.dart';
 
 /// Home: one suggested next step, then a menu with one tile per tool. Each
 /// tool opens on its own page.
@@ -93,25 +96,47 @@ class TodayScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Today')),
       body: SingleChildScrollView(
         child: MaxWidth(
-          width: 1040,
+          width: 1280,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            // Three questions, top to bottom: what now, which tool, what's
-            // ahead. Wide windows put related parts side by side.
+            // A dashboard in two columns: what to do (next step, today's
+            // tasks, tools) on the left; how it's going and what's ahead
+            // (ring, figures, exams, the week) on the right. Narrow windows
+            // stack them, doing first.
             child: LayoutBuilder(
               builder: (context, c) {
-                final wide = c.maxWidth >= 760;
+                final wide = c.maxWidth >= 900;
                 const gap = 16.0;
-                const section = 32.0;
-                final upNext = _UpNext(session: session);
-                final exams = _Section(
-                  title: 'Upcoming exams',
-                  child: const ExamCountdown.list(),
-                );
-                final week = _Section(
-                  title: 'This week',
-                  child: const WeekBars(),
-                );
+                const section = 28.0;
+                final name = _firstName(ref);
+                final doing = [
+                  _UpNext(session: session),
+                  const SizedBox(height: gap),
+                  const TodayTasks(),
+                  const SizedBox(height: section),
+                  _Section(
+                    title: 'Study tools',
+                    child: _ToolGrid(
+                      tools: tools,
+                      suggested: nextPath,
+                      columns: c.maxWidth >= 400 ? 2 : 1,
+                    ),
+                  ),
+                ];
+                final going = [
+                  const TodayRing(),
+                  const SizedBox(height: gap),
+                  WeekStats(columns: wide || c.maxWidth < 760 ? 2 : 4),
+                  if (hasExams) ...[
+                    const SizedBox(height: section),
+                    _Section(
+                      title: 'Upcoming exams',
+                      child: const ExamCountdown.list(),
+                    ),
+                  ],
+                  const SizedBox(height: section),
+                  _Section(title: 'This week', child: const WeekBars()),
+                ];
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -120,7 +145,7 @@ class TodayScreen extends ConsumerWidget {
                       spacing: 12,
                       children: [
                         Text(
-                          _greeting(),
+                          name == null ? _greeting() : '${_greeting()}, $name',
                           style: theme.textTheme.headlineMedium,
                         ),
                         Padding(
@@ -137,47 +162,30 @@ class TodayScreen extends ConsumerWidget {
                     const SizedBox(height: 20),
                     const UpdateBanner(),
                     if (wide)
-                      IntrinsicHeight(
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Expanded(flex: 3, child: upNext),
-                            const SizedBox(width: gap),
-                            const Expanded(flex: 2, child: TodayRing()),
-                          ],
-                        ),
-                      )
-                    else ...[
-                      upNext,
-                      const SizedBox(height: gap),
-                      const TodayRing(),
-                    ],
-                    const SizedBox(height: section),
-                    _Section(
-                      title: 'Study tools',
-                      child: _ToolGrid(
-                        tools: tools,
-                        suggested: nextPath,
-                        columns: c.maxWidth >= 760
-                            ? 4
-                            : c.maxWidth >= 400
-                            ? 2
-                            : 1,
-                      ),
-                    ),
-                    const SizedBox(height: section),
-                    if (wide && hasExams)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: exams),
-                          const SizedBox(width: gap),
-                          Expanded(child: week),
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: doing,
+                            ),
+                          ),
+                          const SizedBox(width: 24),
+                          Expanded(
+                            flex: 2,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: going,
+                            ),
+                          ),
                         ],
                       )
                     else ...[
-                      if (hasExams) ...[exams, const SizedBox(height: section)],
-                      week,
+                      ...doing,
+                      const SizedBox(height: section),
+                      ...going,
                     ],
                   ],
                 );
@@ -187,6 +195,13 @@ class TodayScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// The signed-in person's first name, if they gave one.
+  static String? _firstName(WidgetRef ref) {
+    final name = ref.watch(accountUserProvider).value?.name?.trim();
+    if (name == null || name.isEmpty) return null;
+    return name.split(RegExp(r'\s+')).first;
   }
 }
 
@@ -341,6 +356,16 @@ class _UpNext extends ConsumerWidget {
           const SizedBox(height: 6),
           Text(detail, style: theme.textTheme.bodyMedium),
           const SizedBox(height: 16),
+          // The whole session at a glance: each block, done or not.
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final b in session.blocks)
+                _StepChip(block: b, current: identical(b, next)),
+            ],
+          ),
+          const SizedBox(height: 16),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.end,
@@ -423,40 +448,104 @@ class _ToolTile extends StatelessWidget {
           waitDuration: const Duration(milliseconds: 600),
           child: Padding(
             padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: p.accentSoft,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(tool.icon, color: p.accent),
-                    ),
-                    const Spacer(),
-                    if (suggested) const SoftTag('Suggested'),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Text(tool.title, style: theme.textTheme.titleMedium),
-                const SizedBox(height: 4),
-                Text(
-                  tool.status,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: p.subtle,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: p.accentSoft,
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                  child: Icon(tool.icon, color: p.accent),
                 ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              tool.title,
+                              style: theme.textTheme.titleSmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (suggested) ...[
+                            const SizedBox(width: 6),
+                            const SoftTag('Suggested'),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        tool.status,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: p.subtle,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: p.muted),
               ],
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One block of the session plan: done, the current one, or still to come.
+class _StepChip extends StatelessWidget {
+  const _StepChip({required this.block, required this.current});
+
+  final StudyBlock block;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    final done = block.done;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+      decoration: BoxDecoration(
+        color: current ? p.raised : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: current ? p.accent : Color.lerp(p.border, p.accent, 0.3)!,
+          width: current ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            done ? Icons.check_circle : block.kind.icon,
+            size: 16,
+            color: done ? p.accent : p.subtle,
+          ),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              '${block.title} · ${block.minutes} min',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: done ? p.subtle : null,
+                decoration: done ? TextDecoration.lineThrough : null,
+                fontWeight: current ? FontWeight.w700 : null,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
