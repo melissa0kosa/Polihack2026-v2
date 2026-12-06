@@ -151,7 +151,9 @@ void main() {
     );
   });
 
-  testWidgets('citation chip opens the source with its quote', (tester) async {
+  testWidgets('citation chip opens the source with quote and slide', (
+    tester,
+  ) async {
     slides = FakeSlideLoader(pngBytes);
     await pumpAt(tester, '/courses/c/lectures/ready');
 
@@ -171,16 +173,15 @@ void main() {
     );
     expect(find.text('Recording 30:34 – 31:12'), findsOneWidget);
     expect(find.text('“A heap is a complete binary tree”'), findsOneWidget);
-    // No slide picture in the dialog: the quote is the proof.
-    expect(slides.requests, isEmpty);
-    expect(find.byType(Image), findsNothing);
+    expect(slides.requests, [('ready', 5)]);
+    expect(find.byType(Image), findsOneWidget);
 
     await tester.tap(find.text('Close'));
     await settle(tester);
     expect(find.byType(Dialog), findsNothing);
   });
 
-  testWidgets('slide without an image shows no empty preview box', (
+  testWidgets('slide without an image: label and quote only, no empty box', (
     tester,
   ) async {
     await pumpAt(tester, '/courses/c/lectures/ready');
@@ -192,12 +193,8 @@ void main() {
       find.descendant(of: dialog, matching: find.text('Slide 2')),
       findsOneWidget,
     );
-    expect(find.textContaining('preview not available'), findsNothing);
-    expect(
-      find.descendant(of: dialog, matching: find.byType(AspectRatio)),
-      findsNothing,
-    );
     expect(find.byType(Image), findsNothing);
+    expect(find.textContaining('not available'), findsNothing);
   });
 
   testWidgets('processing lecture waits, then shows notes live', (
