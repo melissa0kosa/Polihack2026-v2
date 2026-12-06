@@ -25,10 +25,16 @@ from pydantic import BaseModel, Field, field_validator
 from app import llm
 from app.chat.chunks import Chunk
 from app.chat.embed import Embedder
-from app.chat.foundations import MAX_EXTRA_SOURCES, BuildsOn, CourseGraph, source_chunks
+from app.chat.foundations import (
+    MAX_EXTRA_SOURCES,
+    BuildsOn,
+    CourseGraph,
+    points_into,
+    source_chunks,
+)
 from app.chat.index import RRF_K, LectureIndex, search
 from app.llm import GenerationError, LLMRequest, Task, Text
-from app.models import Citation
+from app.models import Citation, Note
 from app.textmatch import quote_in
 
 log = logging.getLogger(__name__)
@@ -36,6 +42,7 @@ log = logging.getLogger(__name__)
 SMALL_SCOPE_CHARS = 60_000  # ~15k tokens: read everything instead of searching
 CANDIDATES = 20  # search results passed to the reranker
 CONTEXT_CHUNKS = 8  # chunks the answer is written from
+MAX_WITH_HIGHLIGHTS = 30  # candidates once the notes' highlights are added (#335)
 MAX_QUOTE = 200  # contracts §2.4
 
 
@@ -103,12 +110,17 @@ def answer_question(
     embedder: Embedder | None,
     graph: CourseGraph | None = None,
     background: list[LectureIndex] | None = None,
+    notes: list[Note] | None = None,
 ) -> ChatResponse:
     """Raises GenerationError when the answer model is unavailable after retries.
 
     `graph` (#313): the course's key concepts and links. Passages teaching what the context
     builds on are added as background sources (searched in `indexes` and `background`, the
     course's other lectures), and the answer lists those concepts in `builds_on`.
+
+    `notes` (#335): the lectures' notes. When search finds fewer candidates than usual (no
+    embeddings and few matching words, e.g. "What is likely to be on the exam?"), the slides
+    their exam topics and key concepts cite are added for the reranker to choose from.
     """
     question = chat.messages[-1].content
     standalone, queries = question, [question]
@@ -120,6 +132,8 @@ def answer_question(
         context = chunks  # read everything, in lecture order
     else:
         candidates = _search_all(indexes, queries, embedder)
+        if len(candidates) < CANDIDATES and notes:
+            candidates = _with_highlights(candidates, indexes, notes)
         context = _rerank(standalone, candidates)
 
     if not context:
@@ -196,6 +210,42 @@ def _search_all(
     return [found[cid] for cid in best]
 
 
+def _with_highlights(
+    candidates: list[Chunk], indexes: list[LectureIndex], notes: list[Note]
+) -> list[Chunk]:
+    """`candidates`, then the slides the notes point to: exam topics first (labelled with the
+    topic), then key concepts, taking one from each lecture in turn (#335)."""
+    by_lecture = {note.lecture_id: note for note in notes}
+    seen = {c.id for c in candidates}
+    queues: list[list[Chunk]] = []
+    for index in indexes:
+        note = by_lecture.get(index.lecture_id)
+        if note is None:
+            continue
+        pointers = [
+            (t.citations, f"likely exam topic: {t.topic}") for t in note.content.exam_topics
+        ]
+        pointers += [(k.citations, f"key concept: {k.term}") for k in note.content.key_concepts]
+        queue: list[Chunk] = []
+        for citations, why in pointers:
+            for chunk in index.chunks:
+                if chunk.id not in seen and points_into(citations, chunk):
+                    queue.append(chunk.model_copy(update={"label": f"{chunk.label} ({why})"}))
+                    seen.add(chunk.id)
+                    break
+        if queue:
+            queues.append(queue)
+    out = list(candidates)
+    while queues and len(out) < MAX_WITH_HIGHLIGHTS:
+        for queue in list(queues):
+            if len(out) >= MAX_WITH_HIGHLIGHTS:
+                break
+            out.append(queue.pop(0))
+            if not queue:
+                queues.remove(queue)
+    return out
+
+
 def _rerank(question: str, candidates: list[Chunk]) -> list[Chunk]:
     if len(candidates) <= CONTEXT_CHUNKS:
         return candidates
@@ -239,6 +289,9 @@ def _answer_request(
         "- Cite every claim with [n] right after it, where n is the source number (e.g. [2]). "
         "For each source you cite, add a citation with that number and a short quote copied "
         "exactly from that source. Only plain numbers go inside citation brackets.\n"
+        "- Copy quotes only from a source's lecture text, never from its first line: that line "
+        "is a label saying where the text is and why it was picked, not lecture text. A topic "
+        "named in a label may be mentioned, but cite the lecture text that covers it.\n"
         "- If the sources do not answer the question, set grounded=false, say briefly that "
         "the lectures don't cover it (suggest what they do cover if related), and give no "
         "citations. Never answer from general knowledge.\n"

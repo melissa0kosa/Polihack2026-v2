@@ -81,7 +81,7 @@ class CourseGraph:
                 if (
                     key not in found
                     and key[0] == chunk.lecture_id
-                    and _points_into(citations, chunk)
+                    and points_into(citations, chunk)
                 ):
                     found.append(key)
         return found
@@ -134,11 +134,12 @@ def source_chunks(foundation: Foundation, chunks: list[Chunk]) -> list[Chunk]:
         chunk
         for chunk in chunks
         if chunk.lecture_id == foundation.item.lecture_id
-        and _points_into(foundation.citations, chunk)
+        and points_into(foundation.citations, chunk)
     ]
 
 
-def _points_into(citations: list[Citation], chunk: Chunk) -> bool:
+def points_into(citations: list[Citation], chunk: Chunk) -> bool:
+    """Whether one of `citations` points into `chunk` (same slide, or overlapping time)."""
     for citation in citations:
         if citation.lecture_id != chunk.lecture_id:
             continue
