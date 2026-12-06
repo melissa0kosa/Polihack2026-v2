@@ -65,7 +65,7 @@ class SectionCard extends StatelessWidget {
   }
 }
 
-/// A small rounded label, e.g. "Sample lecture" or "3 / 8 mastered".
+/// A small rounded label, e.g. "Latest lecture" or "3 / 8 mastered".
 class SoftTag extends StatelessWidget {
   const SoftTag(this.text, {super.key});
 
