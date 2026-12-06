@@ -231,7 +231,7 @@ void main() {
     expect(find.text('Lectures ready'), findsOneWidget);
   });
 
-  testWidgets('profile menu: /settings/subscriptions opens Subscriptions', (
+  testWidgets('profile menu: /settings/subscriptions opens Subscription', (
     tester,
   ) async {
     await pumpApp(

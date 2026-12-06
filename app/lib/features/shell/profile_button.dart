@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
+import '../account/widgets/sign_out.dart';
 
 /// "Profile" at the bottom of the sidebar: who is signed in, and a way to
 /// a menu of the account pages. Shows the name (or "Profile"), the email and an
@@ -28,11 +29,10 @@ class ProfileButton extends ConsumerWidget {
       path: '/settings?section=preferences',
     ),
     (
-      label: 'Subscriptions',
+      label: 'Manage subscription',
       icon: Icons.workspace_premium_outlined,
       path: '/settings/subscriptions',
     ),
-    (label: 'Usage', icon: Icons.insights_outlined, path: '/settings/usage'),
   ];
 
   @override
@@ -84,6 +84,15 @@ class ProfileButton extends ConsumerWidget {
               onPressed: () => context.go(item.path),
               child: Text(item.label),
             ),
+          if (user != null &&
+              ref.watch(accountServiceProvider).isAvailable) ...[
+            const Divider(height: 8),
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.logout),
+              onPressed: () => _logOut(context, ref),
+              child: const Text('Log out'),
+            ),
+          ],
         ],
         builder: (context, controller, _) => _button(
           context,
@@ -96,6 +105,16 @@ class ProfileButton extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// The same confirmed sign-out as Settings; a failure shows as a snackbar.
+  static Future<void> _logOut(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final error = await confirmSignOut(
+      context,
+      ref.read(accountServiceProvider),
+    );
+    if (error != null) messenger?.showSnackBar(SnackBar(content: Text(error)));
   }
 
   Widget _button(
