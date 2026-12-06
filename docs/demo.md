@@ -39,7 +39,7 @@ Keep one new lecture PDF on the desktop, not yet in the course folder.
 | 0:55 | Course → a lecture → **Notes**; click a citation | "Every point cites its slide, and our code checks the quote is really there. Click, and here's the slide." Then: "Notice what's missing: the grading rules on slide 2. Admin stuff never ends up in your notes or quizzes." |
 | 1:25 | **Review cards** (course) | Flip two cards, grade them. "Flashcards for the whole course, scheduled with FSRS, the algorithm Anki uses: you see a card just before you'd forget it." |
 | 1:45 | **Course quiz** | One right, one wrong. "A wrong answer tells you which slide to re-read." |
-| 2:00 | **Ask**: a question about this week's lecture | "Stuck? Ask your lectures. The answer only uses your slides, with sources, and 'Builds on' shows what you need from earlier lectures." Click one Builds-on chip. |
+| 2:00 | **Ask** on **Databases**: *"What is BCNF?"* (backups: *"What is 4NF?"*, *"What is a minimal cover?"*) | "Stuck? Ask your lectures. The answer only uses your slides, with sources, and 'Builds on' shows what you need from earlier lectures." Click one Builds-on chip. |
 | 2:25 | **Concept map** (2 seconds) → **Study plan** | "Here's how the course fits together, and here's my plan to the exam. Miss a day and it re-plans." |
 | 2:45 | Back to **Courses**: the new lecture | "And the lecture from the start: already notes, flashcards and a quiz. Nobody touched it." |
 | 2:55 | Close | "Zero friction: you go to class, Sparq does the rest." |
@@ -62,6 +62,7 @@ ideas that answer almost everything:
 - [ ] Signed in with **Stay signed in** on; demo courses fully processed (all lectures "ready"), including at least one lecture whose first slides are course rules.
 - [ ] Each step of section 2 clicked once on the final build; anything that misbehaves is cut from the script.
 - [ ] The chat question for 2:00 asked once and its answer checked (sources and Builds on appear).
+  Databases has a full concept graph (54 links), so these three questions show Builds-on chips.
 - [ ] **Rehearsal 1** with a timer; **rehearsal 2** recorded as the backup video (Snipping Tool, Win+Shift+R; trim in Clipchamp). Video saved on the laptop **and** a USB stick or OneDrive.
 
 **30 minutes before**
