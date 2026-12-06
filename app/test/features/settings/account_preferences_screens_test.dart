@@ -9,6 +9,7 @@ import 'package:study_app/features/account/data/account_providers.dart';
 import 'package:study_app/features/account/data/account_service.dart';
 import 'package:study_app/features/settings/account_screen.dart';
 import 'package:study_app/features/settings/preferences_screen.dart';
+import 'package:study_app/features/settings/settings_screen.dart';
 
 import '../account/fake_accounts.dart';
 
@@ -91,6 +92,47 @@ void main() {
     testWidgets('$name: no overflow at 320 px', (tester) async {
       await pump(tester, screen, size: const Size(320, 800));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  // Wide windows (#366): each page's groups, first column / second column.
+  for (final (name, screen, left, right) in [
+    ('Settings', const SettingsScreen(), 'Appearance', 'Reading'),
+    ('Account', const AccountScreen(), 'Profile', 'Sync'),
+    (
+      'Preferences',
+      const PreferencesScreen(),
+      'Study plan',
+      'Reminders and sessions',
+    ),
+  ]) {
+    Rect card(WidgetTester tester, String title) => tester.getRect(
+      find.ancestor(of: find.text(title), matching: find.byType(Card)).first,
+    );
+
+    testWidgets('$name: two columns side by side at 1920 px (#366)', (
+      tester,
+    ) async {
+      await pump(tester, screen, size: const Size(1920, 1080));
+      expect(tester.takeException(), isNull);
+      final l = card(tester, left);
+      final r = card(tester, right);
+      expect(r.left, greaterThan(l.right), reason: 'side by side');
+      // Together they use the form width (1100), not the old 760.
+      expect(r.right - l.left, closeTo(1100, 1));
+      expect((l.left + r.right) / 2, closeTo(960, 1), reason: 'centred');
+    });
+
+    testWidgets('$name: one 760 px column below 1100 px (#366)', (
+      tester,
+    ) async {
+      await pump(tester, screen, size: const Size(1000, 2000));
+      expect(tester.takeException(), isNull);
+      final l = card(tester, left);
+      final r = card(tester, right);
+      expect(r.top, greaterThan(l.bottom), reason: 'stacked');
+      expect(l.left, r.left);
+      expect(l.width, 760);
     });
   }
 }

@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme_mode.dart';
-import '../courses/widgets/state_views.dart';
+import '../shell/page_width.dart';
 import 'widgets/reminder_section.dart';
 import 'widgets/settings_group.dart';
 import 'widgets/study_preferences_section.dart';
@@ -20,38 +20,44 @@ class PreferencesScreen extends ConsumerWidget {
     final notifier = ref.read(userPrefsProvider.notifier);
     return Scaffold(
       appBar: AppBar(title: const Text('Preferences')),
-      body: MaxWidth(
-        width: 760,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const SettingsGroup(
-              title: 'Study plan',
-              children: [StudyPreferencesSection()],
-            ),
-            SettingsGroup(
-              title: 'Reminders and sessions',
-              children: [
-                const ReminderSection(),
-                const Divider(height: 24),
-                SettingsRow(
-                  label: 'Quick session on Today',
-                  control: SegmentedButton<int>(
-                    showSelectedIcon: false,
-                    segments: [
-                      for (final m in UserPrefs.sessionLengths)
-                        ButtonSegment(value: m, label: Text('$m min')),
-                    ],
-                    selected: {prefs.sessionMinutes},
-                    onSelectionChanged: (s) => notifier.update(
-                      (p) => p.copyWith(sessionMinutes: s.single),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        children: [
+          PageFrame(
+            kind: PageKind.form,
+            child: FormColumns(
+              left: const [
+                SettingsGroup(
+                  title: 'Study plan',
+                  children: [StudyPreferencesSection()],
+                ),
+              ],
+              right: [
+                SettingsGroup(
+                  title: 'Reminders and sessions',
+                  children: [
+                    const ReminderSection(),
+                    const Divider(height: 24),
+                    SettingsRow(
+                      label: 'Quick session on Today',
+                      control: SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: [
+                          for (final m in UserPrefs.sessionLengths)
+                            ButtonSegment(value: m, label: Text('$m min')),
+                        ],
+                        selected: {prefs.sessionMinutes},
+                        onSelectionChanged: (s) => notifier.update(
+                          (p) => p.copyWith(sessionMinutes: s.single),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

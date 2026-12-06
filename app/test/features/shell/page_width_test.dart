@@ -57,4 +57,52 @@ void main() {
     final wide = await frameAt(tester, 1920, PageKind.wide);
     expect(wide.width, greaterThan(1920 * 0.7));
   });
+
+  group('FormColumns (#366)', () {
+    Future<(Rect, Rect)> at(WidgetTester tester, double width) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: PageFrame(
+              kind: PageKind.form,
+              child: FormColumns(
+                left: [SizedBox(key: Key('a'), height: 50)],
+                right: [SizedBox(key: Key('b'), height: 50)],
+              ),
+            ),
+          ),
+        ),
+      );
+      return (
+        tester.getRect(find.byKey(const Key('a'))),
+        tester.getRect(find.byKey(const Key('b'))),
+      );
+    }
+
+    testWidgets('wide window: side by side, sharing the form width', (
+      tester,
+    ) async {
+      final (a, b) = await at(tester, 1920);
+      expect(a.top, b.top);
+      expect(b.left - a.right, FormColumns.gap);
+      expect(b.right - a.left, PageKind.form.maxContentWidth);
+    });
+
+    testWidgets('under about 1090 px: one readable column, left first', (
+      tester,
+    ) async {
+      final (a, b) = await at(tester, 1080);
+      expect(b.top, a.bottom);
+      expect(a.width, PageKind.reading.maxContentWidth);
+      expect(a.center.dx, 540);
+    });
+
+    testWidgets('phone width: the column fills the page', (tester) async {
+      final (a, _) = await at(tester, 360);
+      expect(a.width, 360 - 32);
+    });
+  });
 }
