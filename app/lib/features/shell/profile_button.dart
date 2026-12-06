@@ -24,7 +24,7 @@ class ProfileButton extends ConsumerWidget {
           label: 'Account',
           subtitle: 'Profile and sync',
           icon: Icons.manage_accounts_outlined,
-          path: '/settings?section=profile',
+          path: '/settings/account',
         ),
         (
           label: 'Manage subscription',
@@ -41,7 +41,7 @@ class ProfileButton extends ConsumerWidget {
           label: 'Preferences',
           subtitle: 'Study plan and reminders',
           icon: Icons.tune,
-          path: '/settings?section=preferences',
+          path: '/settings/preferences',
         ),
         (
           label: 'Settings',

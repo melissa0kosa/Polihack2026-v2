@@ -150,8 +150,8 @@ void main() {
 
   testWidgets('each menu item opens its page', (tester) async {
     for (final (label, title) in [
-      ('Account', 'Settings'),
-      ('Preferences', 'Settings'),
+      ('Account', 'Account'),
+      ('Preferences', 'Preferences'),
       ('Manage subscription', 'Subscription'),
     ]) {
       await pumpApp(tester, size: large);
@@ -231,7 +231,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(MenuItemButton, 'Preferences'));
     await tester.pumpAndSettle();
-    expect(appBarTitle('Settings'), findsOneWidget);
+    expect(appBarTitle('Preferences'), findsOneWidget);
   });
 
   testWidgets('menu: grouped by what each page is for, Log out last', (

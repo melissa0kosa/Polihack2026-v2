@@ -77,7 +77,7 @@ class SignInToProcessNotice extends ConsumerWidget {
             if (!localOnly) ...[
               const SizedBox(width: 12),
               FilledButton(
-                onPressed: () => context.go('/settings'),
+                onPressed: () => context.go('/settings/account'),
                 child: const Text('Sign in'),
               ),
             ],
