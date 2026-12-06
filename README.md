@@ -1,6 +1,8 @@
 # Polihack2026-v2
 
-Polihack 2026 – App Development track. Theme: *Zero friction living – smart tools for everyday problems*.
+🥉 **3rd place at Polihack 2026** – App Development track. Theme: *Zero friction living – smart tools for everyday problems*.
+
+**Sparq** is a desktop-first study app: it watches your course folder (OneDrive/Teams sync, Moodle), turns lectures (PDF, PPTX, audio) into notes with slide/timestamp citations, flashcards and quizzes, and plans your study time with spaced repetition (FSRS) up to your exams.
 
 See [CLAUDE.md](CLAUDE.md) for the rules every AI agent working on this repo must follow.
 
