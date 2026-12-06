@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/chat.dart';
@@ -28,6 +29,11 @@ class MessageBubble extends StatelessWidget {
     final isUser = message.role == ChatRole.user;
 
     bool known(Citation c) => lectureTitles.containsKey(c.lectureId);
+    // Concepts in lectures this device doesn't have are skipped (contracts v11).
+    final buildsOn = [
+      for (final b in message.buildsOn)
+        if (lectureTitles.containsKey(b.lectureId)) b,
+    ];
     void open(int i) => showCitationDialog(context, message.citations[i]);
 
     final Widget content;
@@ -78,6 +84,14 @@ class MessageBubble extends StatelessWidget {
                     onTap: () => open(i),
                   ),
               ],
+            ),
+          ],
+          if (buildsOn.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            _BuildsOnRow(
+              items: buildsOn,
+              lectureTitles: lectureTitles,
+              courseId: message.courseId,
             ),
           ],
           Align(
@@ -172,6 +186,82 @@ class _SourceChip extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       tooltip: 'Open source $number',
       onPressed: onTap,
+    );
+  }
+}
+
+/// "Builds on": the concepts the answer depends on, from the course's
+/// knowledge graph (#314). Each opens the lecture that teaches it.
+class _BuildsOnRow extends StatelessWidget {
+  const _BuildsOnRow({
+    required this.items,
+    required this.lectureTitles,
+    required this.courseId,
+  });
+
+  final List<BuildsOn> items;
+  final Map<String, String> lectureTitles;
+  final String courseId;
+
+  static String _why(String link) => switch (link) {
+    'prerequisite' => 'Learn this first',
+    'part_of' => 'Part of this bigger idea',
+    'same_as' => 'Also taught in an earlier lecture',
+    _ => 'Related',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.account_tree_outlined,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Builds on',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final b in items)
+              ActionChip(
+                avatar: Icon(
+                  b.link == 'prerequisite'
+                      ? Icons.arrow_upward
+                      : Icons.lightbulb_outline,
+                  size: 16,
+                ),
+                label: Text(
+                  '${b.term} · ${lectureTitles[b.lectureId]}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+                labelStyle: theme.textTheme.labelSmall,
+                visualDensity: VisualDensity.compact,
+                tooltip: '${_why(b.link)}: open ${lectureTitles[b.lectureId]}',
+                onPressed: () => context.go(
+                  '/courses/${Uri.encodeComponent(courseId)}'
+                  '/lectures/${Uri.encodeComponent(b.lectureId)}',
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
