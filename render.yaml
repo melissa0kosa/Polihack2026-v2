@@ -40,6 +40,10 @@ services:
       # 512 MB of memory: one lecture at a time.
       - key: JOB_WORKERS
         value: "1"
+      # Save AI credits before the demo: Moodle lectures wait, folder (Teams) lectures and
+      # chat keep working. Set to "false" to process Moodle again.
+      - key: PAUSE_MOODLE
+        value: "true"
       # Write the knowledge graph to Supabase: the concept_links table exists (#315).
       - key: SYNC_CONCEPT_LINKS
         value: "true"

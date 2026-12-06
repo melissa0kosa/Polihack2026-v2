@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     worker_bucket: str = "worker-files"
     # Lectures processed in parallel. Free-tier model quotas are per minute: keep this low.
     job_workers: int = 2
+    # Save AI credits: refuse uploads of lectures that came from Moodle with quota_exceeded,
+    # so apps keep them waiting and ask again after pause_retry_minutes. Folder (Teams)
+    # lectures, chat and finished results are not affected. Needs Supabase to see the origin.
+    pause_moodle: bool = False
+    pause_retry_minutes: int = 120
 
     # Speech-to-text: any OpenAI-compatible /audio/transcriptions endpoint.
     # Groq (free tier, default): https://api.groq.com/openai/v1 + whisper-large-v3-turbo

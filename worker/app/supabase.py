@@ -46,6 +46,26 @@ class SupabaseWriter:
 
     # --- lectures ------------------------------------------------------------------------
 
+    def lecture_origin(self, lecture_id: UUID) -> str | None:
+        """`moodle` or `folder` from the lecture's source file; None when not found."""
+        response = self.client.get(
+            f"{self.base}/lectures",
+            headers=self.headers,
+            params={"id": f"eq.{lecture_id}", "select": "source_file_id"},
+        )
+        self._check(response, "read lecture")
+        rows = response.json()
+        if not rows or not rows[0].get("source_file_id"):
+            return None
+        response = self.client.get(
+            f"{self.base}/source_files",
+            headers=self.headers,
+            params={"id": f"eq.{rows[0]['source_file_id']}", "select": "origin"},
+        )
+        self._check(response, "read source file")
+        rows = response.json()
+        return rows[0].get("origin") if rows else None
+
     def update_lecture(self, record: LectureRecord) -> None:
         """Worker-owned lecture columns. Raises LectureNotSynced if the row is missing."""
         fields = {

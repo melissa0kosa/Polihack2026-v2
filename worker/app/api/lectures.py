@@ -1,7 +1,9 @@
 """Worker HTTP API (docs/contracts.md 3.3)."""
 
 import json
+import logging
 import mimetypes
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -11,10 +13,13 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.api.errors import ApiError, not_found
 from app.auth import current_user
+from app.config import settings
 from app.extract import SUPPORTED_MIME_TYPES
 from app.jobs import get_runner, new_job
 from app.store import JobStatus, LectureRecord, get_store
+from app.supabase import get_writer
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1")
 
 CurrentUser = Annotated[UUID, Depends(current_user)]
@@ -55,6 +60,28 @@ def _mime_type(upload: UploadFile) -> str:
     return MIME_ALIASES.get(mime, mime)
 
 
+def _refuse_paused_moodle(lecture_id: UUID) -> None:
+    """While `pause_moodle` is on, Moodle lectures wait (quota_exceeded, no AI call)."""
+    if not settings.pause_moodle:
+        return
+    writer = get_writer()
+    if writer is None:
+        return
+    try:
+        origin = writer.lecture_origin(lecture_id)
+    except Exception as exc:  # never block an upload because the lookup failed
+        log.warning("Origin of lecture %s unknown, processing it: %s", lecture_id, exc)
+        return
+    if origin == "moodle":
+        retry_at = datetime.now(UTC) + timedelta(minutes=settings.pause_retry_minutes)
+        raise ApiError(
+            429,
+            "quota_exceeded",
+            "Moodle lectures are paused for now to save AI credits; try again later.",
+            retry_at,
+        )
+
+
 @router.post("/lectures", status_code=202)
 def upload_lecture(
     file: Annotated[UploadFile, File()],
@@ -65,6 +92,8 @@ def upload_lecture(
         meta = UploadMetadata.model_validate(json.loads(metadata))
     except (json.JSONDecodeError, ValidationError) as exc:
         raise ApiError(400, "invalid_request", f"Invalid metadata: {exc}") from exc
+
+    _refuse_paused_moodle(meta.lecture_id)
 
     mime = _mime_type(file)
     if mime not in SUPPORTED_MIME_TYPES:
