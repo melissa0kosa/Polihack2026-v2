@@ -16,7 +16,7 @@ import 'widgets/processing_pause_banner.dart';
 import 'widgets/state_views.dart';
 import 'widgets/sync_sources_bar.dart';
 
-/// List of the user's courses: search them, filter by semester, and drag
+/// List of the user's courses: search them, filter by school year, and drag
 /// them into your own order.
 class CoursesScreen extends ConsumerStatefulWidget {
   const CoursesScreen({super.key});
@@ -199,7 +199,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
         return MessageView(
           icon: Icons.search_off,
           title: 'No courses match',
-          message: 'Try another word or semester.',
+          message: 'Try another word or year.',
           actionLabel: 'Show all courses',
           onAction: () => setState(() {
             _search.clear();
@@ -253,7 +253,7 @@ class _CoursesScreenState extends ConsumerState<CoursesScreen> {
   }
 }
 
-/// The search box and the semester filter, side by side.
+/// The search box and the year filter, side by side.
 class _Finder extends StatelessWidget {
   const _Finder({
     required this.controller,
@@ -297,7 +297,7 @@ class _Finder extends StatelessWidget {
         ),
       ),
     );
-    // Only when the names say which semester they are in.
+    // Only when the names say which school year they are in.
     if (filters.length < 2) return search;
     return Row(
       children: [
@@ -325,7 +325,7 @@ class _Finder extends StatelessWidget {
                     controller.isOpen ? controller.close() : controller.open(),
                 icon: const Icon(Icons.filter_list, size: 18),
                 label: Text(
-                  term is AllTerms ? 'Semester' : term.label,
+                  term is AllTerms ? 'Filter' : term.label,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
