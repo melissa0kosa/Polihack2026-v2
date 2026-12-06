@@ -1,6 +1,8 @@
 # Shared contracts
 
-**Contract version: 11**
+**Contract version: 12**
+
+Changes in version 12 (issue #338): the user's linked Moodle account is stored in Supabase. New table `moodle_accounts` with the Moodle identity only, never the password or the token (§2.18). At most one live row per user, and a Moodle account is linked to at most one Sparq account. Written only through the functions `link_moodle_account` and `unlink_moodle_account`, with the new error `moodle_account_taken`; clients read it (pull only).
 
 Changes in version 11 (issue #312): the knowledge graph in chat. The chat response gets an optional `builds_on` list: the key concepts the cited sources build on, from the course's concept links (§2.16, §3.3). Optional: an app that doesn't know it ignores it.
 
@@ -38,7 +40,7 @@ Changing anything here needs an issue labelled `contract` (mentioning the owners
 | Calendar dates | `YYYY-MM-DD` in the user's local calendar, e.g. exam dates and study-task dates. |
 | Durations | Seconds as numbers (`start_sec`, `duration_sec`), minutes as integers for study time (`estimated_minutes`). |
 | Languages | BCP-47 codes: `"en"`, `"ro"`, `"ar"`, `"hi"`, … Right-to-left rendering is decided by the app from the code (`ar`, `he`, `fa`, `ur`). |
-| Ownership | Every stored row has `user_id` (Supabase auth user id). Row-level security: users only read their own rows. Users write their own rows in every table **except** `notes`, `flashcards` and `quiz_questions`, which they can only read: those are written by the worker with the Supabase service-role key (§3.3). |
+| Ownership | Every stored row has `user_id` (Supabase auth user id). Row-level security: users only read their own rows. Users write their own rows in every table **except** `notes`, `flashcards` and `quiz_questions`, which they can only read: those are written by the worker with the Supabase service-role key (§3.3). `concept_links` is written by the worker too (§2.16), and `moodle_accounts` only through its two database functions (§2.18). |
 | Sync columns | Every syncable table has `created_at`, `updated_at`, `deleted_at` (nullable; soft delete) and `server_updated_at`. Conflict rule: **last `updated_at` wins**. Never hard-delete synced rows. |
 | Sync cursor | `server_updated_at` (timestamp) is set by a Supabase trigger on every insert and update. Clients never send it. Pulls use `server_updated_at > last_pulled`, so a row edited offline and pushed later with an older `updated_at` still reaches other devices. |
 | Enums | Lowercase `snake_case` strings, exactly as listed below. Unknown values must be handled gracefully (treat as the safest default, log a warning). |
@@ -406,6 +408,34 @@ The files themselves (issue #188), so a lecture opens and can be processed on ev
 - **Opening and processing on another device:** the app downloads the object into its own data folder; the sign-out wipe removes those copies.
 - **Deleting:** when the last live `source_files` row of the user with that `sha256` is soft-deleted, the app deletes the object. Deleting the account deletes the user's whole folder.
 - **Worker:** unchanged in v1 (the app still uploads the bytes in `POST /v1/lectures`). Later, the app may send the `storage_path` instead, and the worker downloads it with the service key (its own contract change).
+
+### 2.18 MoodleAccount
+
+The Moodle account a Sparq user has linked (issue #338), so every device and the server know which Moodle account belongs to which Sparq account. **Identity only:** the password is never stored anywhere, and the Moodle **token never leaves the device**: it stays in the OS credential store (Windows Credential Manager, macOS Keychain). Another device still signs in to Moodle once to get its own token.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | uuid | Created by `link_moodle_account` |
+| `site_url` | string | Normalised the way the app does it: `https` added when missing, no query, fragment, trailing slash or `/login/index.php`, lower-case host, e.g. `"https://moodle.example.edu"` |
+| `site_name` | string? | From Moodle's site info |
+| `moodle_user_id` | int | Moodle's `userid` on that site |
+| `username` | string | The Moodle username the user signed in with |
+| `full_name` | string? | Moodle's `fullname` |
+| `linked_at` | timestamp | When it was (last) linked |
+
+Plus `user_id` and the sync columns (§1).
+
+- **One per user.** At most one live row per `user_id` (unique index on live rows): the app supports one Moodle connection at a time. Linking another Moodle account replaces the user's row (the old one is soft-deleted).
+- **One Sparq account per Moodle account.** A live `(lower(site_url), moodle_user_id)` is unique **across all users**. Linking a Moodle account that another Sparq account already has fails with `moodle_account_taken`.
+- **Written only through two functions** (security definer, in one transaction, checking `auth.uid()`), never by a normal sync push, because a cross-user check can't be an upsert and a rejected push would retry forever. RLS: users can only `select` their own rows; there are no insert, update or delete policies.
+  - `link_moodle_account(site_url text, site_name text, moodle_user_id int, username text, full_name text) returns moodle_accounts`: normalises nothing (the app sends the normalised URL) but compares the host case-insensitively. When the user already has this same account live, it updates `site_name`, `username`, `full_name` and `linked_at` and keeps the `id`. Otherwise it soft-deletes the user's live row, if any, and inserts a new one. Errors (Postgres exceptions with these messages): `moodle_account_taken` (live for another user), `invalid_request` (empty `site_url` or `username`, `moodle_user_id` < 1), `unauthorized` (no signed-in user).
+  - `unlink_moodle_account() returns void`: soft-deletes the user's live row; does nothing when there is none.
+- **When the app calls them.**
+  - **Moodle sign-in** (Sources, onboarding): after Moodle accepts the username and password and the site info is read, and **before** the token is stored. `moodle_account_taken` makes the sign-in fail with that error, so the token is not stored and nothing syncs; the screen shows "This Moodle account is already linked to another Sparq account." Without a Sparq session (local-only app) or when Supabase can't be reached, the sign-in still succeeds and the link is made later (next point).
+  - **Pending links:** at start-up and after each sync round, when this device has a Moodle token but the user has no live row for that account, the app links it. This also covers devices connected before v12. If that returns `moodle_account_taken`, the Moodle connection stays on the device, Moodle sync pauses, and the Sources screen shows the error with a "Disconnect" action.
+  - **Disconnecting Moodle** on a device calls `unlink_moodle_account()` (when signed in) after deleting the token. Other devices keep their own token until they disconnect too; their next start re-links the account (previous point).
+  - **Deleting the Sparq account** deletes the rows (foreign key to `auth.users` with `on delete cascade`).
+- **Sync.** The table is pulled like every other table (pull only, like `notes`), so each device knows the linked account, e.g. to pre-fill the site address and username on the Moodle sign-in form.
 
 ---
 
@@ -830,5 +860,6 @@ A job that fails this way has `status = failed` with this error object in `error
 | Entities §2 | `app/lib/core/models/` | `worker/app/models.py` (Pydantic) | `supabase/migrations/` |
 | Worker API §3 | `app/lib/core/worker_client/` | `worker/app/api/` | – |
 | File storage §2.17 | `app/lib/core/sync/` | – | bucket `lecture-files` + storage policies in `supabase/migrations/` |
+| Moodle account §2.18 | `app/lib/core/moodle/`, `app/lib/core/sync/` | – | table and functions in `supabase/migrations/` |
 
-Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`, `study_preferences`, `concept_links`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
+Table names in Supabase: `courses`, `source_files`, `lectures`, `notes`, `flashcards`, `card_states`, `review_logs`, `quiz_questions`, `quiz_attempts`, `study_plans`, `study_tasks`, `study_preferences`, `concept_links`, `moodle_accounts`. Local-only fields (`folder_path`, `local_path`) are not created in Supabase.
