@@ -25,7 +25,12 @@ class PatternedSurface extends StatelessWidget {
     this.color,
   });
 
-  final StudyPattern pattern;
+  /// The same card, with no pattern: for flashcards, where it distracted.
+  const PatternedSurface.plain({super.key, required this.child, this.color})
+    : pattern = null,
+      opacity = 0;
+
+  final StudyPattern? pattern;
   final Widget child;
   final double opacity;
 
@@ -43,14 +48,20 @@ class PatternedSurface extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
-        child: CustomPaint(
-          painter: _PatternPainter(
-            pattern,
-            // Pattern lines lean towards the accent for a hint of colour.
-            Color.lerp(p.border, p.accent, 0.35)!.withValues(alpha: opacity),
-          ),
-          child: child,
-        ),
+        child: pattern == null
+            ? child
+            : CustomPaint(
+                painter: _PatternPainter(
+                  pattern!,
+                  // Pattern lines lean towards the accent for a hint of colour.
+                  Color.lerp(
+                    p.border,
+                    p.accent,
+                    0.35,
+                  )!.withValues(alpha: opacity),
+                ),
+                child: child,
+              ),
       ),
     );
   }
