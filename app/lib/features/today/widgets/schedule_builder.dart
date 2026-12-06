@@ -6,6 +6,7 @@ import '../../../app/theme.dart';
 import '../../../app/theme_mode.dart';
 import '../data/today_session.dart';
 import 'section_card.dart';
+import '../../../app/theme_soft.dart';
 
 /// "How much time do you have?": pick a length, adjust blocks by 5 minutes,
 /// tick them off and watch the time left shrink.
@@ -112,7 +113,8 @@ class _BlockRow extends StatelessWidget {
       decoration: BoxDecoration(
         color: block.done ? p.accentSoft : p.background,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.border),
+        border: Border.all(color: Soft.hairline(p.border)),
+        boxShadow: Soft.shadows(context),
       ),
       padding: const EdgeInsets.fromLTRB(4, 4, 8, 4),
       child: Row(

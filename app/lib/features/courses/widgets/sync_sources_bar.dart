@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/theme.dart';
 import '../../sources/data/sources_providers.dart';
 import '../../sources/sources_screen.dart';
+import '../../../app/theme_soft.dart';
 
 /// Top of Courses: the places lectures come from, each with a clear action
 /// (Add folder / Connect / Manage). The actions open Sources, under Courses.
@@ -60,7 +61,7 @@ class SyncSourcesBar extends ConsumerWidget {
         decoration: BoxDecoration(
           color: p.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.border),
+          border: Border.all(color: Soft.hairline(p.border)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -146,7 +147,8 @@ class _SourceTile extends StatelessWidget {
       decoration: BoxDecoration(
         color: available ? p.raised : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: p.border),
+        border: Border.all(color: Soft.hairline(p.border)),
+        boxShadow: Soft.shadows(context),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,

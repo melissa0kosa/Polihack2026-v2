@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'theme_mode.dart';
+import 'theme_soft.dart';
 
 /// The six-step monochrome scale of one theme: warm cream and warm gray with
 /// a subtle blue tint. Never pure black or pure white.
@@ -193,6 +194,11 @@ abstract final class AppTheme {
     // Small, consistent corners instead of pills and bubbles everywhere.
     final radius = BorderRadius.circular(10);
     final pill = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+    // Soft depth (neumorphism, kept gentle): cards lift off the page with a
+    // highlight and a shade instead of a hard outline; fields sit pressed in.
+    final soft = Soft.colors(brightness);
+    final hairline = Soft.hairline(p.border);
+    final pressedIn = Color.lerp(p.background, p.surface, 0.55)!;
 
     return base.copyWith(
       extensions: [p],
@@ -215,9 +221,11 @@ abstract final class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
+        shape: SoftBorder(
           borderRadius: radius,
-          side: BorderSide(color: p.border),
+          side: BorderSide(color: hairline),
+          highlight: soft.highlight,
+          shade: soft.shade,
         ),
       ),
       chipTheme: ChipThemeData(
@@ -261,7 +269,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: p.ink,
-          side: BorderSide(color: p.border),
+          side: BorderSide(color: Color.lerp(p.border, p.background, 0.25)!),
           shape: pill,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         ),
@@ -312,14 +320,14 @@ abstract final class AppTheme {
       ),
       inputDecorationTheme: InputDecorationThemeData(
         filled: true,
-        fillColor: p.raised,
+        fillColor: pressedIn,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: p.border),
+          borderSide: BorderSide(color: hairline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: p.border),
+          borderSide: BorderSide(color: hairline),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),

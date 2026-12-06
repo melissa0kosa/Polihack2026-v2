@@ -14,6 +14,7 @@ import 'widgets/progress_charts.dart';
 import 'widgets/update_banner.dart';
 import 'widgets/week_stats.dart';
 import 'widgets/today_tasks.dart';
+import '../../app/theme_soft.dart';
 
 /// Home: one suggested next step, then a menu with one tile per tool. Each
 /// tool opens on its own page.
@@ -319,7 +320,10 @@ class _UpNext extends ConsumerWidget {
       decoration: BoxDecoration(
         color: p.accentSoft,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Color.lerp(p.border, p.accent, 0.4)!),
+        border: Border.all(
+          color: Soft.hairline(Color.lerp(p.border, p.accent, 0.4)!),
+        ),
+        boxShadow: Soft.shadows(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -431,14 +435,17 @@ class _ToolTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
+    final soft = Soft.colors(theme.brightness);
     return Material(
       color: p.raised,
-      shape: RoundedRectangleBorder(
+      shape: SoftBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
-          color: suggested ? p.accent : p.border,
+          color: suggested ? p.accent : Soft.hairline(p.border),
           width: suggested ? 2 : 1,
         ),
+        highlight: soft.highlight,
+        shade: soft.shade,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),

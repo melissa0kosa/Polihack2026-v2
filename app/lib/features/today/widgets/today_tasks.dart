@@ -9,6 +9,7 @@ import '../../courses/data/courses_providers.dart';
 import '../../study_plan/data/plan_format.dart';
 import '../../study_plan/data/study_plan_providers.dart';
 import '../../study_plan/widgets/task_tile.dart';
+import '../../../app/theme_soft.dart';
 
 /// Today's tasks from every course's study plan, to tick off right here.
 class TodayTasks extends ConsumerWidget {
@@ -70,7 +71,8 @@ class TodayTasks extends ConsumerWidget {
             decoration: BoxDecoration(
               color: palette.raised,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: palette.border),
+              border: Border.all(color: Soft.hairline(palette.border)),
+              boxShadow: Soft.shadows(context),
             ),
             child: Row(
               children: [
