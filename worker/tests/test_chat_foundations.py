@@ -1,7 +1,10 @@
 """The knowledge graph in chat: `builds_on` and background sources (contracts v11, #313)."""
 
+import re
 from datetime import UTC, datetime
 from uuid import uuid4
+
+import pytest
 
 from app.chat.answer import DraftAnswer, DraftCitation, answer_question
 from app.chat.foundations import CourseGraph
@@ -299,3 +302,77 @@ def sorting_index_extraction():
         ("Heap sort builds a max-heap and repeatedly removes the largest element.", ""),
         ("A stable sort keeps equal keys in their original order.", ""),
     )
+
+
+# --- notes highlights without embeddings (#335) -------------------------------------------
+
+
+def test_with_highlights_adds_noted_slides_exam_topics_first_round_robin():
+    from app.chat.answer import _with_highlights
+    from app.models import ExamTopic
+
+    heaps_note = HEAPS_NOTE.model_copy(deep=True)
+    heaps_note.content.exam_topics = [
+        ExamTopic(
+            id="e1",
+            topic="Heap property",
+            why="w",
+            citations=[Citation(lecture_id=HEAPS, slide=2)],
+        )
+    ]
+    heaps, sorting = heaps_index(), sorting_index()
+    found = [chunk_on(sorting, 2)]  # what keyword search found
+
+    out = _with_highlights(found, [heaps, sorting], [heaps_note, SORTING_NOTE])
+
+    assert out[0] is found[0]
+    assert [(c.lecture_id, c.slide) for c in out[1:]] == [
+        (HEAPS, 2),  # exam topic first
+        (SORTING, 1),  # then one from the other lecture
+        (HEAPS, 1),
+    ]
+    assert out[1].label.endswith("(likely exam topic: Heap property)")
+    assert out[2].label.endswith("(key concept: Heap sort)")
+    assert out[1].text == chunk_on(heaps, 2).text  # real lecture text, citable as usual
+
+
+def test_broad_question_without_embeddings_reads_the_noted_slides(fake_llm, monkeypatch):  # noqa: F811
+    from app.chat import answer as answer_module
+
+    monkeypatch.setattr(answer_module, "SMALL_SCOPE_CHARS", 0)  # force search
+
+    def answer(request):
+        prompt = request.content[0].text
+        assert "(key concept: Heap property)" in prompt
+        n = int(re.search(r'<source n="(\d+)">\n[^\n]*key concept: Heap property', prompt)[1])
+        return DraftAnswer(
+            grounded=True,
+            answer=f"The heap property matters [{n}].",
+            citations=[DraftCitation(source=n, quote="every parent is smaller")],
+        )
+
+    fake_llm(chat_answer=answer)
+    out = answer_question(
+        ask("What is likely to be on the exam?"),
+        [heaps_index(), sorting_index()],
+        None,
+        notes=[HEAPS_NOTE, SORTING_NOTE],
+    )
+    assert out.grounded and out.citations[0].slide == 2
+    assert out.citations[0].lecture_id == HEAPS
+
+
+def test_no_highlights_when_search_already_fills_the_candidates(fake_llm, monkeypatch):  # noqa: F811
+    from app.chat import answer as answer_module
+
+    monkeypatch.setattr(answer_module, "SMALL_SCOPE_CHARS", 0)
+    full = (heaps_index().chunks + sorting_index().chunks) * answer_module.CANDIDATES
+    monkeypatch.setattr(answer_module, "_search_all", lambda *_a: full[: answer_module.CANDIDATES])
+    monkeypatch.setattr(
+        answer_module, "_with_highlights", lambda *_a: pytest.fail("highlights not needed")
+    )
+    fake_llm(
+        chat_rerank=answer_module.Rerank(sources=[1]),
+        chat_answer=DraftAnswer(grounded=False, answer="No.", citations=[]),
+    )
+    answer_question(ask("q"), [heaps_index()], None, notes=[HEAPS_NOTE])

@@ -45,8 +45,8 @@ def chat(course_id: UUID, body: ChatRequest, user_id: CurrentUser) -> ChatRespon
 
     def answer() -> ChatResponse:
         # Inside the deadline: loading the course graph may fetch files after a restart.
-        graph, background = _course_graph(store, user_id, course_id, asked)
-        return answer_question(body, indexes, get_embedder(), graph, background)
+        graph, background, notes = _course_graph(store, user_id, course_id, asked)
+        return answer_question(body, indexes, get_embedder(), graph, background, notes)
 
     future = _pool.submit(answer)
     try:
@@ -65,11 +65,11 @@ def chat(course_id: UUID, body: ChatRequest, user_id: CurrentUser) -> ChatRespon
 
 
 def _course_graph(store, user_id: UUID, course_id: UUID, asked: set[UUID]):
-    """The course's key concepts and concept links (#313), and the chat indexes of its other
-    ready lectures, where the passages of foundation concepts may be. Never fails chat: on
-    any error the answer is written without the graph."""
+    """The course's key concepts and concept links (#313), the chat indexes of its other
+    ready lectures, where the passages of foundation concepts may be, and the notes of the
+    asked lectures (#335). Never fails chat: on any error the answer is written without them."""
     try:
-        notes, links, background = [], [], []
+        notes, links, background, asked_notes = [], [], [], []
         for record in store.course_lectures(user_id, course_id):
             if record.status != JobStatus.READY:
                 continue
@@ -77,12 +77,16 @@ def _course_graph(store, user_id: UUID, course_id: UUID, asked: set[UUID]):
             graph = store.get_graph(user_id, record.id)
             if note is not None:
                 notes.append(note)
+                if record.id in asked:
+                    asked_notes.append(note)
             if graph is not None:
                 links.extend(graph.links)
             if record.id not in asked and (index := store.get_index(user_id, record.id)):
                 background.append(index)
         graph = CourseGraph.build(notes, links)
-        return (graph, background) if not graph.empty else (None, [])
+        if graph.empty:
+            return None, [], asked_notes
+        return graph, background, asked_notes
     except Exception:  # noqa: BLE001  (the graph is an extra; chat must still answer)
         log.exception("Concept graph for course %s could not be loaded", course_id)
-        return None, []
+        return None, [], []
