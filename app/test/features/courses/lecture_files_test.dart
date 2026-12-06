@@ -265,7 +265,7 @@ void main() {
     expect(fake.launched, ['C:/files/l0.pdf']);
   });
 
-  group('Settings upload switch', () {
+  group('Account upload switch', () {
     Finder upload() => find.widgetWithText(
       SwitchListTile,
       'Upload lecture files to the cloud',
@@ -274,7 +274,7 @@ void main() {
     Future<void> showSwitch(WidgetTester tester, FakeSettings settings) async {
       await pumpAt(
         tester,
-        '/settings',
+        '/settings/account',
         extra: [fileUploadSettingsProvider.overrideWithValue(settings)],
       );
       await tester.scrollUntilVisible(

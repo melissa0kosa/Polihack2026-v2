@@ -20,7 +20,7 @@ import '../data/lecture_files.dart';
   ),
   CloudFileState.onlyOnThisDevice => (
     Icons.laptop_outlined,
-    'Only on this device: upload is off in Settings',
+    'Only on this device: upload is off in Account',
   ),
   CloudFileState.notOnThisDevice => (
     Icons.devices_other_outlined,

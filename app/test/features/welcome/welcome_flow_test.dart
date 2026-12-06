@@ -116,9 +116,9 @@ void main() {
     expect(title('Today'), findsOneWidget);
   });
 
-  testWidgets('signing out in Settings goes back to sign in', (tester) async {
+  testWidgets('signing out on Account goes back to sign in', (tester) async {
     accounts.current = const AccountUser(email: 'ana@uni.edu');
-    await pumpApp(tester, initialLocation: '/settings');
+    await pumpApp(tester, initialLocation: '/settings/account');
     await tester.pumpAndSettle();
     final signOut = find.widgetWithText(OutlinedButton, 'Sign out');
     await tester.scrollUntilVisible(

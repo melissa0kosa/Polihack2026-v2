@@ -4,63 +4,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
 import '../../app/theme_mode.dart';
-import '../account/widgets/account_section.dart';
 import '../courses/widgets/state_views.dart';
-import 'widgets/reminder_section.dart';
+import 'account_screen.dart';
+import 'preferences_screen.dart';
+import 'subscriptions_screen.dart';
 import 'widgets/settings_group.dart';
-import 'widgets/study_preferences_section.dart';
-import 'widgets/sync_section.dart';
-import 'widgets/upload_files_switch.dart';
 
-/// Settings. `?section=profile` or `?section=preferences` scrolls to that
-/// group (the sidebar profile menu, #299).
-class SettingsScreen extends ConsumerStatefulWidget {
+/// Settings: how the app looks and reads. Account, Preferences and
+/// Subscription have their own pages, linked at the top (#327).
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
   @override
-  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
-}
-
-class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  final _sections = {'profile': GlobalKey(), 'preferences': GlobalKey()};
-  String? _shown;
-
-  /// The `section` query parameter; null outside a router (tests).
-  String? _section() {
-    try {
-      return GoRouterState.of(context).uri.queryParameters['section'];
-    } on GoError {
-      return null;
-    }
-  }
-
-  void _scrollTo(String? section) {
-    if (section == _shown) return;
-    _shown = section;
-    final key = _sections[section];
-    if (key == null) return;
-    void scroll() {
-      final target = key.currentContext;
-      if (target == null || !target.mounted) return;
-      Scrollable.ensureVisible(
-        target,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-    }
-
-    // Again once the sections above have loaded and changed height.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      scroll();
-      Future<void>.delayed(const Duration(milliseconds: 400), () {
-        if (mounted && _shown == section) scroll();
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    _scrollTo(_section());
+  Widget build(BuildContext context, WidgetRef ref) {
     final mode = ref.watch(themeModeProvider);
     final prefs = ref.watch(userPrefsProvider);
     final notifier = ref.read(userPrefsProvider.notifier);
@@ -74,16 +30,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            // One column, so every group is built and a section can be
-            // scrolled to.
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SettingsGroup(
-                  key: _sections['profile'],
-                  title: 'Profile',
-                  children: const [AccountSection()],
-                ),
+                const _Pages(),
                 SettingsGroup(
                   title: 'Appearance',
                   children: [
@@ -192,29 +142,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       onChanged: (v) =>
                           update((p) => p.copyWith(reduceMotion: v)),
                     ),
-                  ],
-                ),
-                SettingsGroup(
-                  key: _sections['preferences'],
-                  title: 'Study plan',
-                  children: [
-                    const StudyPreferencesSection(),
-                    const Divider(height: 24),
-                    const ReminderSection(),
-                    const Divider(height: 24),
-                    SettingsRow(
-                      label: 'Quick session on Today',
-                      control: SegmentedButton<int>(
-                        showSelectedIcon: false,
-                        segments: [
-                          for (final m in UserPrefs.sessionLengths)
-                            ButtonSegment(value: m, label: Text('$m min')),
-                        ],
-                        selected: {prefs.sessionMinutes},
-                        onSelectionChanged: (s) =>
-                            update((p) => p.copyWith(sessionMinutes: s.single)),
-                      ),
-                    ),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
@@ -226,10 +153,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ),
                     ),
                   ],
-                ),
-                SettingsGroup(
-                  title: 'Sync',
-                  children: [const SyncStatus(), const UploadFilesSwitch()],
                 ),
               ],
             ),
@@ -295,6 +218,54 @@ class _Preview extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Links to the pages that used to be groups here.
+class _Pages extends StatelessWidget {
+  const _Pages();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    Widget link(IconData icon, String title, String subtitle, String path) =>
+        ListTile(
+          leading: Icon(icon, color: p.ink),
+          title: Text(title),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => context.go(path),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            link(
+              Icons.manage_accounts_outlined,
+              'Account',
+              'Profile and sync',
+              AccountScreen.path,
+            ),
+            const Divider(height: 1),
+            link(
+              Icons.tune,
+              'Preferences',
+              'Study plan and reminders',
+              PreferencesScreen.path,
+            ),
+            const Divider(height: 1),
+            link(
+              Icons.workspace_premium_outlined,
+              'Subscription',
+              'Your plan and usage',
+              SubscriptionsScreen.path,
+            ),
+          ],
+        ),
       ),
     );
   }

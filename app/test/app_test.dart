@@ -187,40 +187,51 @@ void main() {
     await tester.tap(segment('Light'));
     await tester.pumpAndSettle();
     expect(brightness(), Brightness.light);
+  });
 
-    await tester.scrollUntilVisible(
-      find.text('Not syncing'),
-      200,
-      scrollable: settingsList(),
-    );
+  testWidgets('Account: not syncing when signed out', (tester) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings/account');
+    await tester.pumpAndSettle();
     expect(find.text('Not syncing'), findsOneWidget);
   });
 
-  group('Settings ?section= (#299)', () {
-    Finder group(String title) =>
-        find.descendant(of: find.byType(ListView), matching: find.text(title));
-
-    testWidgets('preferences scrolls to the Study plan group', (tester) async {
-      await pumpApp(
-        tester,
-        size: large,
-        initialLocation: '/settings?section=preferences',
+  testWidgets('Settings: appearance and reading, links to the other pages', (
+    tester,
+  ) async {
+    await pumpApp(tester, size: large, initialLocation: '/settings');
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Profile'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('Study plan'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: find.byType(ListView), matching: find.text('Sync')),
+      findsNothing,
+    );
+    for (final (link, title) in [
+      ('Account', 'Account'),
+      ('Preferences', 'Preferences'),
+      ('Subscription', 'Subscription'),
+    ]) {
+      await tester.tap(
+        find.descendant(of: find.byType(ListTile), matching: find.text(link)),
       );
       await tester.pumpAndSettle();
-      final top = tester.getTopLeft(group('Study plan')).dy;
-      expect(top, inInclusiveRange(0, 300));
-    });
-
-    testWidgets('profile shows the Profile group at the top', (tester) async {
-      await pumpApp(
-        tester,
-        size: large,
-        initialLocation: '/settings?section=profile',
-      );
+      expect(find.widgetWithText(AppBar, title), findsOneWidget, reason: link);
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      final top = tester.getTopLeft(group('Profile')).dy;
-      expect(top, inInclusiveRange(0, 300));
-    });
+    }
   });
 
   testWidgets('/settings/account opens the Account page', (tester) async {
