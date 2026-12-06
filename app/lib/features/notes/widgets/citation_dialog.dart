@@ -35,13 +35,11 @@ class CitationDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(citation.label, style: theme.textTheme.titleLarge),
-              if (citation.slide != null) ...[
-                const SizedBox(height: 16),
+              if (citation.slide != null)
                 _SlidePreview(
                   lectureId: citation.lectureId,
                   slide: citation.slide!,
                 ),
-              ],
               if (start != null) ...[
                 const SizedBox(height: 16),
                 Row(
@@ -113,49 +111,44 @@ class _SlidePreviewState extends ConsumerState<_SlidePreview> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surfaceContainer,
-          border: Border.all(color: theme.colorScheme.outlineVariant),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: FutureBuilder<Uint8List?>(
-          future: _image,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final bytes = snapshot.data;
-            if (snapshot.hasError || bytes == null || bytes.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.slideshow, color: theme.colorScheme.outline),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Slide ${widget.slide}: preview not available',
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                  ],
-                ),
-              );
-            }
-            return ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Image.memory(
-                bytes,
-                fit: BoxFit.contain,
-                semanticLabel: 'Slide ${widget.slide}',
-                errorBuilder: (_, _, _) =>
-                    const Center(child: Text('Slide image could not be shown')),
-              ),
-            );
-          },
+    Widget frame(Widget child) => Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainer,
+            border: Border.all(color: theme.colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: child,
         ),
       ),
+    );
+    return FutureBuilder<Uint8List?>(
+      future: _image,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return frame(const Center(child: CircularProgressIndicator()));
+        }
+        final bytes = snapshot.data;
+        if (snapshot.hasError || bytes == null || bytes.isEmpty) {
+          // No picture (offline, signed out, or none made): show nothing rather than an
+          // empty box; the label and the quote still say where the point came from.
+          return const SizedBox.shrink();
+        }
+        return frame(
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              semanticLabel: 'Slide ${widget.slide}',
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+          ),
+        );
+      },
     );
   }
 }

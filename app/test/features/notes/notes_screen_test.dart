@@ -181,11 +181,24 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
   });
 
-  testWidgets('slide without an image shows a fallback', (tester) async {
+  testWidgets('slide without an image shows no empty preview box', (
+    tester,
+  ) async {
     await pumpAt(tester, '/courses/c/lectures/ready');
     await tester.tap(find.text('Slide 2'));
     await settle(tester);
-    expect(find.text('Slide 2: preview not available'), findsOneWidget);
+    final dialog = find.byType(Dialog);
+    expect(dialog, findsOneWidget);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Slide 2')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('preview not available'), findsNothing);
+    expect(
+      find.descendant(of: dialog, matching: find.byType(AspectRatio)),
+      findsNothing,
+    );
+    expect(find.byType(Image), findsNothing);
   });
 
   testWidgets('processing lecture waits, then shows notes live', (
