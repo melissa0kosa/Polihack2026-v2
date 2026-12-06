@@ -22,8 +22,21 @@ class TodayScreen extends ConsumerWidget {
     final session = ref.watch(todaySessionProvider);
     final nextPath = session.next?.kind.path;
 
-    final cardsTotal = TodayContent.cards.length;
-    final mastered = session.mastered.length;
+    final content = ref.watch(todayContentProvider);
+    final today = content.value;
+    final loading = content.isLoading && today == null;
+    final cardsTotal = today?.cards.length ?? 0;
+    final cardIds = {...?today?.cards.map((c) => c.id)};
+    final mastered = session.mastered.where(cardIds.contains).length;
+    final questionsTotal = today?.questions.length ?? 0;
+    String orEmpty(String status, {required bool empty, String? none}) =>
+        loading
+        ? 'Loading…'
+        : today == null
+        ? 'No lecture ready yet'
+        : empty
+        ? (none ?? status)
+        : status;
     final tools = [
       _Tool(
         path: '/today/plan',
@@ -40,23 +53,35 @@ class TodayScreen extends ConsumerWidget {
         icon: Icons.notes_outlined,
         title: 'Lecture summary',
         description: 'Key takeaways and definitions from the lecture.',
-        status: session.notesRead ? 'Read' : TodayContent.lectureTitle,
+        status: orEmpty(
+          session.notesRead ? 'Read' : today?.lectureTitle ?? '',
+          empty: today?.note == null,
+          none: 'No summary yet',
+        ),
       ),
       _Tool(
         path: '/today/flashcards',
         icon: Icons.style_outlined,
         title: 'Flashcards',
         description: 'Flip each card and mark what you already know.',
-        status: '$mastered / $cardsTotal mastered',
+        status: orEmpty(
+          '$mastered / $cardsTotal mastered',
+          empty: cardsTotal == 0,
+          none: 'No cards yet',
+        ),
       ),
       _Tool(
         path: '/today/quiz',
         icon: Icons.quiz_outlined,
         title: 'Quick quiz',
         description: 'A few questions with instant feedback.',
-        status: session.quizCorrect == null
-            ? '${TodayContent.questions.length} questions'
-            : 'Last score ${session.quizCorrect} / ${session.quizTotal}',
+        status: orEmpty(
+          session.quizCorrect == null
+              ? '$questionsTotal questions'
+              : 'Last score ${session.quizCorrect} / ${session.quizTotal}',
+          empty: questionsTotal == 0,
+          none: 'No questions yet',
+        ),
       ),
     ];
 

@@ -26,7 +26,7 @@ class SummaryNotesCard extends StatelessWidget {
       icon: Icons.notes_outlined,
       title: 'Lecture summary',
       subtitle: title,
-      trailing: const SoftTag('Sample lecture'),
+      trailing: const SoftTag('Latest lecture'),
       children: [
         if (content.summary case final summary?)
           Text(summary.text, style: theme.textTheme.bodyMedium),

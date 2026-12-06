@@ -4,10 +4,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/theme.dart';
+import 'package:study_app/core/models/lecture.dart';
+import 'package:study_app/features/flashcards/data/demo_flashcards.dart';
+import 'package:study_app/features/notes/data/demo_notes.dart';
+import 'package:study_app/features/quiz/data/demo_quiz.dart';
+import 'package:study_app/features/today/data/today_content.dart';
 import 'package:study_app/features/today/today_screen.dart';
 import 'package:study_app/features/today/today_tool_screens.dart';
 
 const _large = Size(1400, 1000);
+
+const _lecture = Lecture(
+  id: 'l1',
+  courseId: 'c1',
+  sourceFileId: 'f1',
+  title: 'Binary heaps',
+  orderIndex: 0,
+  status: LectureStatus.ready,
+  outputLanguage: 'en',
+);
+
+/// A processed lecture with 5 cards and 4 questions.
+final fullContent = TodayContent(
+  lecture: _lecture,
+  note: demoNote('l1'),
+  cards: demoCards('l1', 'c1').take(TodayContent.maxCards).toList(),
+  questions: demoQuestions(
+    lectureId: 'l1',
+    courseId: 'c1',
+  ).take(TodayContent.maxQuestions).toList(),
+);
 
 /// Today and its tool pages on their own router, as the app wires them.
 GoRouter todayRouter(String at) => GoRouter(
@@ -33,6 +59,8 @@ Future<void> openToday(
   WidgetTester tester, {
   String at = '/today',
   Size size = _large,
+  TodayContent? content,
+  bool empty = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -41,6 +69,11 @@ Future<void> openToday(
   addTearDown(router.dispose);
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [
+        todayContentProvider.overrideWith(
+          (ref) async => empty ? null : content ?? fullContent,
+        ),
+      ],
       child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
     ),
   );
@@ -179,5 +212,96 @@ void main() {
     await openToday(tester, size: const Size(380, 900));
     expect(tester.takeException(), isNull);
     expect(find.text('Start'), findsOneWidget);
+  });
+
+  testWidgets('no lecture ready: tiles and tool pages say so, no sample', (
+    tester,
+  ) async {
+    await openToday(tester, empty: true);
+
+    expect(find.text('No lecture ready yet'), findsNWidgets(3));
+    expect(find.text('Binary heaps'), findsNothing);
+
+    for (final page in ['summary', 'flashcards', 'quiz']) {
+      await openToday(tester, at: '/today/$page', empty: true);
+      expect(find.text('No lecture ready yet'), findsOneWidget, reason: page);
+      expect(find.text('Mark as read'), findsNothing, reason: page);
+    }
+  });
+
+  testWidgets('a lecture without cards or questions shows those as empty', (
+    tester,
+  ) async {
+    final noCards = TodayContent(
+      lecture: fullContent.lecture,
+      note: null,
+      cards: const [],
+      questions: const [],
+    );
+    await openToday(tester, content: noCards);
+
+    expect(find.text('No summary yet'), findsOneWidget);
+    expect(find.text('No cards yet'), findsOneWidget);
+    expect(find.text('No questions yet'), findsOneWidget);
+
+    await openToday(tester, at: '/today/flashcards', content: noCards);
+    expect(find.text('No cards yet'), findsOneWidget);
+    expect(find.textContaining('"Binary heaps" has none'), findsOneWidget);
+  });
+
+  group('pickTodayLecture', () {
+    Lecture lecture(
+      String id, {
+      LectureStatus status = LectureStatus.ready,
+      DateTime? processedAt,
+      int order = 0,
+    }) => Lecture(
+      id: id,
+      courseId: 'c1',
+      sourceFileId: 'f-$id',
+      title: id,
+      orderIndex: order,
+      status: status,
+      outputLanguage: 'en',
+      processedAt: processedAt,
+    );
+
+    test('null when nothing is ready', () {
+      expect(pickTodayLecture(const []), isNull);
+      expect(
+        pickTodayLecture([
+          lecture('a', status: LectureStatus.pending),
+          lecture('b', status: LectureStatus.failed),
+          lecture('c', status: LectureStatus.processing),
+        ]),
+        isNull,
+      );
+    });
+
+    test('the most recently processed ready lecture wins', () {
+      final picked = pickTodayLecture([
+        lecture('old', processedAt: DateTime.utc(2026, 12, 1)),
+        lecture(
+          'newest but failed',
+          status: LectureStatus.failed,
+          processedAt: DateTime.utc(2026, 12, 9),
+        ),
+        lecture('new', processedAt: DateTime.utc(2026, 12, 5)),
+        lecture('never', order: 9),
+      ]);
+      expect(picked?.id, 'new');
+    });
+
+    test('without processed_at: the later lecture, then the id', () {
+      expect(
+        pickTodayLecture([
+          lecture('a', order: 1),
+          lecture('b', order: 3),
+          lecture('c', order: 2),
+        ])?.id,
+        'b',
+      );
+      expect(pickTodayLecture([lecture('x'), lecture('y')])?.id, 'y');
+    });
   });
 }
