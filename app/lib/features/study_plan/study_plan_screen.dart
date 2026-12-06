@@ -11,7 +11,7 @@ import '../courses/widgets/state_views.dart';
 import 'data/plan_changes.dart';
 import 'data/plan_format.dart';
 import 'data/study_plan_providers.dart';
-import 'widgets/plan_calendar.dart';
+import 'widgets/month_calendar.dart';
 import 'widgets/goal_picker.dart';
 import 'widgets/plan_form.dart';
 import 'widgets/plan_notes.dart';
@@ -224,7 +224,7 @@ class _AllPlansState extends ConsumerState<_AllPlans> {
             style: TextStyle(color: theme.colorScheme.outline),
           )
         else
-          PlanCalendar(
+          CalendarWithMonth(
             plans: plans,
             courseNames: names,
             today: today,
@@ -559,7 +559,7 @@ class _CoursePlanState extends ConsumerState<_CoursePlan> {
         const SizedBox(height: 16),
         Text('Calendar', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
-        PlanCalendar(
+        CalendarWithMonth(
           plans: [plan],
           courseNames: {_courseId: widget.course.name},
           today: today,

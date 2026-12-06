@@ -19,9 +19,13 @@ class PlanCalendar extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     this.courseNames = const {},
+    this.cellKeys,
   });
 
   final List<StudyPlanView> plans;
+
+  /// Filled with a key per shown day, so a day can be scrolled into view.
+  final Map<CalendarDate, GlobalKey>? cellKeys;
 
   /// Course names by id, for the exam days' tooltips.
   final Map<String, String> courseNames;
@@ -74,14 +78,7 @@ class PlanCalendar extends StatelessWidget {
       final examCourses = exams[date];
       final isExam = examCourses != null;
       final allDone = tasks.isNotEmpty && tasks.every((t) => t.isDone);
-      // The phase with the most time that day.
-      final byPhase = <String, int>{};
-      for (final t in tasks) {
-        byPhase[t.phase] = (byPhase[t.phase] ?? 0) + t.estimatedMinutes;
-      }
-      final phase = byPhase.entries.isEmpty
-          ? null
-          : byPhase.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+      final phase = mainPhase(tasks);
       final strip = isExam || phase == null ? null : phases.forPhase(phase);
       // Exam days: solid ink, so they stand out by lightness, not hue.
       final background = isExam
@@ -93,6 +90,7 @@ class PlanCalendar extends StatelessWidget {
       final isSelected = date == selected;
       final names = examCourses?.where((n) => n.isNotEmpty).join(', ');
       return Tooltip(
+        key: cellKeys?.putIfAbsent(date, GlobalKey.new),
         message: [
           formatDate(date, thisYear: today.year),
           if (names != null && names.isNotEmpty) 'Exam: $names',
@@ -270,4 +268,15 @@ class PhaseColors {
     'final' => finalPhase,
     _ => null,
   };
+}
+
+/// The phase with the most planned time among [tasks], or null.
+String? mainPhase(List<StudyTaskView> tasks) {
+  final byPhase = <String, int>{};
+  for (final t in tasks) {
+    byPhase[t.phase] = (byPhase[t.phase] ?? 0) + t.estimatedMinutes;
+  }
+  return byPhase.entries.isEmpty
+      ? null
+      : byPhase.entries.reduce((a, b) => b.value > a.value ? b : a).key;
 }
