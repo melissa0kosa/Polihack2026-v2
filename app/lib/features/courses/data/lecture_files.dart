@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/db/repositories/drift_courses_repository.dart';
 import '../../../core/storage/lecture_file_uploader.dart';
+import '../../demo/data/demo_pack_providers.dart';
 import 'courses_providers.dart';
 
 export '../../../core/storage/lecture_file_uploader.dart'
@@ -46,10 +47,12 @@ class LectureFiles {
   }
 }
 
-/// The lecture-file actions, or null when lectures do not come from the local
-/// database (the built-in demo samples), so there are no files to show.
+/// The lecture-file actions, or null in demo mode: the built-in samples are
+/// not in the local database, and the demo pack's lectures have no files on
+/// this device or in the cloud (#296).
 final lectureFilesProvider = Provider<LectureFiles?>((ref) {
-  if (ref.watch(coursesRepositoryProvider) is! DriftCoursesRepository) {
+  if (ref.watch(demoPackProvider) != null ||
+      ref.watch(coursesRepositoryProvider) is! DriftCoursesRepository) {
     return null;
   }
   final uploader = ref.watch(lectureFileUploaderProvider);

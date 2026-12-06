@@ -9,6 +9,7 @@ import 'package:study_app/app/app.dart';
 import 'package:study_app/core/db/database.dart';
 import 'package:study_app/core/db/study_plan_repository.dart';
 import 'package:study_app/features/demo/data/demo_pack.dart';
+import 'package:study_app/features/courses/widgets/cloud_file_marker.dart';
 import 'package:study_app/features/demo/data/demo_pack_providers.dart';
 import 'package:study_app/features/study_plan/data/study_plan_providers.dart';
 
@@ -81,6 +82,35 @@ void main() {
     expect(find.text('Algorithms and Data Structures'), findsOneWidget);
     expect(find.text('Operating Systems'), findsOneWidget);
     expect(find.text('Demo data'), findsNothing);
+  });
+
+  testWidgets('no cloud marker on pack lectures: they have no files (#296)', (
+    tester,
+  ) async {
+    final la = pack.courses[1].id;
+    final curs9 = pack.lectures
+        .singleWhere((l) => l.lecture.courseId == la)
+        .lecture;
+    await pumpAt(tester, '/courses/$la');
+    expect(find.text(curs9.title), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(CloudFileMarker),
+        matching: find.byType(Icon),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('no Open file on a pack lecture (#296)', (tester) async {
+    final la = pack.courses[1].id;
+    final curs9 = pack.lectures
+        .singleWhere((l) => l.lecture.courseId == la)
+        .lecture;
+    await pumpAt(tester, '/courses/$la/lectures/${curs9.id}');
+    expect(find.text('Summary'), findsOneWidget);
+    expect(find.text('Open file'), findsNothing);
+    expect(find.byIcon(Icons.open_in_new), findsNothing);
   });
 
   testWidgets('0:15 → 2:20: Linear Algebra, exam goal, plan from the pack', (
