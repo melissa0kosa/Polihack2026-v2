@@ -147,6 +147,18 @@ class SettingsScreen extends ConsumerWidget {
                       onChanged: (v) =>
                           update((p) => p.copyWith(reduceMotion: v)),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Background patterns'),
+                      subtitle: Text(
+                        prefs.backgroundPatterns && !prefs.showPatterns
+                            ? 'Off with XL text or OpenDyslexic.'
+                            : 'Quiet patterns on empty areas.',
+                      ),
+                      value: prefs.backgroundPatterns,
+                      onChanged: (v) =>
+                          update((p) => p.copyWith(backgroundPatterns: v)),
+                    ),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(

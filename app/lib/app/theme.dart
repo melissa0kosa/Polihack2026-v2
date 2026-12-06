@@ -24,6 +24,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.subtle,
     required this.ink,
     required this.leftAlignReading,
+    this.patterns = true,
     required this.spark,
     required this.sparkSoft,
     required this.onSpark,
@@ -124,12 +125,15 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// as flashcards switch from centred to left-aligned text.
   final bool leftAlignReading;
 
+  /// Draw the quiet background patterns and glows ([UserPrefs.showPatterns]).
+  final bool patterns;
+
   static AppPalette of(BuildContext context) =>
       Theme.of(context).extension<AppPalette>() ??
       (Theme.of(context).brightness == Brightness.dark ? dark : light);
 
   @override
-  AppPalette copyWith({bool? leftAlignReading}) => AppPalette(
+  AppPalette copyWith({bool? leftAlignReading, bool? patterns}) => AppPalette(
     background: background,
     surface: surface,
     raised: raised,
@@ -146,6 +150,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     done: done,
     doneSoft: doneSoft,
     leftAlignReading: leftAlignReading ?? this.leftAlignReading,
+    patterns: patterns ?? this.patterns,
   );
 
   @override
@@ -168,6 +173,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       done: Color.lerp(done, other.done, t)!,
       doneSoft: Color.lerp(doneSoft, other.doneSoft, t)!,
       leftAlignReading: t < 0.5 ? leftAlignReading : other.leftAlignReading,
+      patterns: t < 0.5 ? patterns : other.patterns,
     );
   }
 }
@@ -192,6 +198,7 @@ abstract final class AppTheme {
       leftAlignReading:
           prefs.font == ReadingFont.atkinson ||
           prefs.font == ReadingFont.openDyslexic,
+      patterns: prefs.showPatterns,
     );
     // Muted brick: errors must still read as errors, without a bright accent.
     final error = isDark ? const Color(0xFFD9A59E) : const Color(0xFF8A4B45);

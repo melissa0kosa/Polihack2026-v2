@@ -6,6 +6,7 @@ import '../../app/theme.dart';
 import '../account/data/account_providers.dart';
 import '../shell/info_tag.dart';
 import '../shell/page_width.dart';
+import '../shell/study_pattern.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
 import 'data/upcoming_exams.dart';
@@ -330,7 +331,7 @@ class _UpNext extends ConsumerWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: p.sparkSoft,
         borderRadius: BorderRadius.circular(10),
@@ -339,76 +340,89 @@ class _UpNext extends ConsumerWidget {
         ),
         boxShadow: Soft.shadows(context),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  next == null
-                      ? 'All done'
-                      : 'Next up · step ${done + 1} of $total',
-                  style: theme.textTheme.labelSmall?.copyWith(color: p.spark),
-                ),
-              ),
-              TextButton(
-                onPressed: () => context.go('/today/plan'),
-                child: const Text('Change plan'),
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              Icon(
-                next?.kind.icon ?? Icons.check_circle_outline,
-                color: next == null ? p.done : p.spark,
-                size: 28,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(title, style: theme.textTheme.headlineSmall),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(detail, style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 16),
-          // The whole session at a glance: each block, done or not.
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final b in session.blocks)
-                _StepChip(block: b, current: identical(b, next)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.end,
-            spacing: 16,
-            runSpacing: 12,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          // The bulb's glow, very soft, from the corner away from the text.
+          const Positioned.fill(child: SparkGlow(center: Alignment(1.2, 1.4))),
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    LinearProgressIndicator(
-                      value: planned == 0 ? 0 : session.doneMinutes / planned,
-                      backgroundColor: p.raised,
+                    Expanded(
+                      child: Text(
+                        next == null
+                            ? 'All done'
+                            : 'Next up · step ${done + 1} of $total',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: p.spark,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${session.doneMinutes} of $planned min done',
-                      style: theme.textTheme.bodySmall,
+                    TextButton(
+                      onPressed: () => context.go('/today/plan'),
+                      child: const Text('Change plan'),
                     ),
                   ],
                 ),
-              ),
-              action,
-            ],
+                Row(
+                  children: [
+                    Icon(
+                      next?.kind.icon ?? Icons.check_circle_outline,
+                      color: next == null ? p.done : p.spark,
+                      size: 28,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.headlineSmall),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(detail, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 16),
+                // The whole session at a glance: each block, done or not.
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final b in session.blocks)
+                      _StepChip(block: b, current: identical(b, next)),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: 16,
+                  runSpacing: 12,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          LinearProgressIndicator(
+                            value: planned == 0
+                                ? 0
+                                : session.doneMinutes / planned,
+                            backgroundColor: p.raised,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            '${session.doneMinutes} of $planned min done',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    action,
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
