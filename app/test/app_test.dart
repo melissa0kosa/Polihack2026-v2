@@ -3,6 +3,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:study_app/features/shell/app_shell.dart' show sidebarHidden;
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
 import 'package:study_app/app/theme.dart';
@@ -76,7 +77,11 @@ void main() {
     expect(find.byType(NavigationBar), findsNothing);
     expect(appBarTitle('Today'), findsOneWidget);
 
-    for (final d in appDestinations) {
+    // Settings is in the profile menu, not the sidebar.
+    expect(navItem(NavigationRail, 'Settings'), findsNothing);
+    for (final d in appDestinations.where(
+      (d) => !sidebarHidden.contains(d.path),
+    )) {
       await tester.tap(navItem(NavigationRail, d.label));
       await tester.pumpAndSettle();
       expect(appBarTitle(d.label), findsOneWidget, reason: d.label);
@@ -149,12 +154,12 @@ void main() {
     expect(tester.takeException(), isNull);
 
     // The last destination is below the fold: scroll the sidebar to it.
-    final settings = navItem(NavigationRail, 'Settings');
-    await tester.ensureVisible(settings);
+    final plan = navItem(NavigationRail, 'Study plan');
+    await tester.ensureVisible(plan);
     await tester.pumpAndSettle();
-    await tester.tap(settings);
+    await tester.tap(plan);
     await tester.pumpAndSettle();
-    expect(appBarTitle('Settings'), findsOneWidget);
+    expect(appBarTitle('Study plan'), findsOneWidget);
   });
 
   for (final (location, title) in [

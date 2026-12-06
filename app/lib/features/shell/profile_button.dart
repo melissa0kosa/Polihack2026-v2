@@ -15,6 +15,9 @@ class ProfileButton extends ConsumerWidget {
   /// The labelled sidebar; the narrow rail shows only the avatar.
   final bool extended;
 
+  /// The button's width in the labelled sidebar, and the menu's.
+  static const buttonWidth = 232.0;
+
   /// The menu, grouped by what each page is for (#299).
   static const sections = [
     (
@@ -118,7 +121,9 @@ class ProfileButton extends ConsumerWidget {
         menuChildren: [
           _MenuReveal(
             child: SizedBox(
-              width: 280,
+              // The labelled sidebar: as wide as the button, so the menu
+              // stays inside the sidebar. The narrow rail can't hold it.
+              width: extended ? buttonWidth : 280,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -193,7 +198,7 @@ class ProfileButton extends ConsumerWidget {
       );
     }
     return SizedBox(
-      width: 232,
+      width: buttonWidth,
       child: Semantics(
         button: true,
         label: name == null ? 'Profile, $detail' : 'Profile, $name, $detail',
@@ -375,11 +380,12 @@ class _MenuItem extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: theme.textTheme.bodyLarge),
+            Text(label, style: theme.textTheme.bodyLarge, softWrap: true),
             if (subtitle != null)
               Text(
                 subtitle!,
                 style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+                softWrap: true,
               ),
           ],
         ),

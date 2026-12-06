@@ -15,6 +15,10 @@ abstract final class ShellBreakpoints {
   static const double extended = 1100;
 }
 
+/// Sections reached from the profile menu instead of the sidebar. They come
+/// last in [appDestinations], so the sidebar's indexes still match.
+const sidebarHidden = {'/settings'};
+
 /// Main window layout: navigation plus the current section.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -53,6 +57,10 @@ class AppShell extends StatelessWidget {
     }
 
     final extended = width >= ShellBreakpoints.extended;
+    final sidebar = [
+      for (final d in appDestinations)
+        if (!sidebarHidden.contains(d.path)) d,
+    ];
     return Scaffold(
       body: Row(
         children: [
@@ -64,7 +72,8 @@ class AppShell extends StatelessWidget {
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
                   child: IntrinsicHeight(
                     child: NavigationRail(
-                      selectedIndex: index,
+                      // Nothing highlighted on a page from the profile menu.
+                      selectedIndex: index < sidebar.length ? index : null,
                       onDestinationSelected: _select,
                       extended: extended,
                       labelType: extended
@@ -74,7 +83,7 @@ class AppShell extends StatelessWidget {
                       trailing: ProfileButton(extended: extended),
                       trailingAtBottom: true,
                       destinations: [
-                        for (final d in appDestinations)
+                        for (final d in sidebar)
                           NavigationRailDestination(
                             icon: Icon(d.icon),
                             selectedIcon: Icon(d.selectedIcon),
