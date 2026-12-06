@@ -349,10 +349,11 @@ abstract final class AppTheme {
           side: WidgetStatePropertyAll(BorderSide(color: p.border)),
         ),
       ),
+      // Progress and focus are amber, like the bulb's spark.
       progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: p.accent,
-        linearTrackColor: p.accentSoft,
-        circularTrackColor: p.accentSoft,
+        color: p.spark,
+        linearTrackColor: p.sparkSoft,
+        circularTrackColor: p.sparkSoft,
         linearMinHeight: 6,
         borderRadius: BorderRadius.circular(3),
       ),
@@ -387,7 +388,7 @@ abstract final class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(color: p.accent, width: 1.5),
+          borderSide: BorderSide(color: p.spark, width: 1.5),
         ),
       ),
       listTileTheme: ListTileThemeData(iconColor: p.muted, textColor: p.ink),

@@ -8,7 +8,7 @@ import '../shell/page_width.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
 import 'data/upcoming_exams.dart';
-import 'widgets/section_card.dart';
+import '../shell/info_tag.dart';
 import 'widgets/exam_countdown.dart';
 import 'widgets/progress_charts.dart';
 import 'widgets/update_banner.dart';
@@ -332,10 +332,10 @@ class _UpNext extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: p.accentSoft,
+        color: p.sparkSoft,
         borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: Soft.hairline(Color.lerp(p.border, p.accent, 0.4)!),
+          color: Soft.hairline(Color.lerp(p.border, p.spark, 0.4)!),
         ),
         boxShadow: Soft.shadows(context),
       ),
@@ -349,7 +349,7 @@ class _UpNext extends ConsumerWidget {
                   next == null
                       ? 'All done'
                       : 'Next up · step ${done + 1} of $total',
-                  style: theme.textTheme.labelSmall?.copyWith(color: p.accent),
+                  style: theme.textTheme.labelSmall?.copyWith(color: p.spark),
                 ),
               ),
               TextButton(
@@ -362,7 +362,7 @@ class _UpNext extends ConsumerWidget {
             children: [
               Icon(
                 next?.kind.icon ?? Icons.check_circle_outline,
-                color: p.accent,
+                color: next == null ? p.done : p.spark,
                 size: 28,
               ),
               const SizedBox(width: 12),
@@ -455,7 +455,7 @@ class _ToolTile extends StatelessWidget {
       shape: SoftBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
-          color: suggested ? p.accent : Soft.hairline(p.border),
+          color: suggested ? p.spark : Soft.hairline(p.border),
           width: suggested ? 2 : 1,
         ),
         highlight: soft.highlight,
@@ -497,7 +497,12 @@ class _ToolTile extends StatelessWidget {
                           ),
                           if (suggested) ...[
                             const SizedBox(width: 6),
-                            const SoftTag('Suggested'),
+                            InfoTag(
+                              'Suggested',
+                              icon: Icons.auto_awesome,
+                              iconColor: p.spark,
+                              background: p.sparkSoft,
+                            ),
                           ],
                         ],
                       ),
@@ -541,7 +546,7 @@ class _StepChip extends StatelessWidget {
         color: current ? p.raised : Colors.transparent,
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: current ? p.accent : Color.lerp(p.border, p.accent, 0.3)!,
+          color: current ? p.spark : Color.lerp(p.border, p.accent, 0.3)!,
           width: current ? 1.5 : 1,
         ),
       ),
@@ -551,7 +556,7 @@ class _StepChip extends StatelessWidget {
           Icon(
             done ? Icons.check_circle : block.kind.icon,
             size: 16,
-            color: done ? p.accent : p.subtle,
+            color: done ? p.done : p.subtle,
           ),
           const SizedBox(width: 6),
           Flexible(
