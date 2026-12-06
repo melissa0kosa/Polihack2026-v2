@@ -298,7 +298,8 @@ def test_chat_endpoint_answers_in_contract_shape(client, fake_llm):  # noqa: F81
     r = client.post(f"/v1/courses/{course}/chat", json=body, headers=bearer())
     assert r.status_code == 200, r.text
     data = r.json()
-    assert set(data) == {"answer", "citations", "grounded", "model"}
+    assert set(data) == {"answer", "citations", "grounded", "model", "builds_on"}
+    assert data["builds_on"] == []  # no concept links: no foundations
     assert data["grounded"] and data["citations"][0]["lecture_id"] == str(lecture.id)
     assert data["citations"][0]["start_sec"] == 0
 
@@ -338,9 +339,9 @@ def test_chat_endpoint_errors(client, fake_llm, monkeypatch):  # noqa: F811
     seen = {}
     real_answer = chat_api.answer_question
 
-    def spy(chat, indexes, embedder):
+    def spy(chat, indexes, embedder, *graph):
         seen["lectures"] = {i.lecture_id for i in indexes}
-        return real_answer(chat, indexes, embedder)
+        return real_answer(chat, indexes, embedder, *graph)
 
     monkeypatch.setattr(chat_api, "answer_question", spy)
     fake_llm(chat_answer=DraftAnswer(grounded=False, answer="Not covered.", citations=[]))
