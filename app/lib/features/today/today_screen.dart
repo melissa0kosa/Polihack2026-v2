@@ -6,9 +6,10 @@ import '../../app/theme.dart';
 import '../courses/widgets/state_views.dart';
 import 'data/today_content.dart';
 import 'data/today_session.dart';
+import 'data/upcoming_exams.dart';
+import 'widgets/section_card.dart';
 import 'widgets/exam_countdown.dart';
 import 'widgets/progress_charts.dart';
-import 'widgets/section_card.dart';
 import 'widgets/update_banner.dart';
 
 /// Home: one suggested next step, then a menu with one tile per tool. Each
@@ -85,56 +86,172 @@ class TodayScreen extends ConsumerWidget {
       ),
     ];
 
+    final hasExams =
+        (ref.watch(upcomingExamsProvider).value ?? const []).isNotEmpty;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Today')),
       body: SingleChildScrollView(
         child: MaxWidth(
-          width: 880,
+          width: 1040,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(_greeting(), style: theme.textTheme.headlineMedium),
-                const SizedBox(height: 4),
-                Text(_date(), style: theme.textTheme.bodySmall),
-                const SizedBox(height: 20),
-                const UpdateBanner(),
-                _UpNext(session: session),
-                const SizedBox(height: 28),
-                const ExamCountdown(),
-                Text('Your progress', style: theme.textTheme.labelMedium),
-                const SizedBox(height: 10),
-                const ProgressCharts(),
-                const SizedBox(height: 28),
-                Text('Tools', style: theme.textTheme.labelMedium),
-                const SizedBox(height: 10),
-                LayoutBuilder(
-                  builder: (context, c) {
-                    final columns = c.maxWidth >= 560 ? 2 : 1;
-                    const gap = 12.0;
-                    final width = (c.maxWidth - gap * (columns - 1)) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
+            // Three questions, top to bottom: what now, which tool, what's
+            // ahead. Wide windows put related parts side by side.
+            child: LayoutBuilder(
+              builder: (context, c) {
+                final wide = c.maxWidth >= 760;
+                const gap = 16.0;
+                const section = 32.0;
+                final upNext = _UpNext(session: session);
+                final exams = _Section(
+                  title: 'Upcoming exams',
+                  child: const ExamCountdown.list(),
+                );
+                final week = _Section(
+                  title: 'This week',
+                  child: const WeekBars(),
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: 12,
                       children: [
-                        for (final t in tools)
-                          SizedBox(
-                            width: width,
-                            child: _ToolTile(
-                              tool: t,
-                              suggested: t.path == nextPath,
+                        Text(
+                          _greeting(),
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            _date(),
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: AppPalette.of(context).muted,
                             ),
                           ),
+                        ),
                       ],
-                    );
-                  },
-                ),
-              ],
+                    ),
+                    const SizedBox(height: 20),
+                    const UpdateBanner(),
+                    if (wide)
+                      IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 3, child: upNext),
+                            const SizedBox(width: gap),
+                            const Expanded(flex: 2, child: TodayRing()),
+                          ],
+                        ),
+                      )
+                    else ...[
+                      upNext,
+                      const SizedBox(height: gap),
+                      const TodayRing(),
+                    ],
+                    const SizedBox(height: section),
+                    _Section(
+                      title: 'Study tools',
+                      child: _ToolGrid(
+                        tools: tools,
+                        suggested: nextPath,
+                        columns: c.maxWidth >= 760
+                            ? 4
+                            : c.maxWidth >= 400
+                            ? 2
+                            : 1,
+                      ),
+                    ),
+                    const SizedBox(height: section),
+                    if (wide && hasExams)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: exams),
+                          const SizedBox(width: gap),
+                          Expanded(child: week),
+                        ],
+                      )
+                    else ...[
+                      if (hasExams) ...[exams, const SizedBox(height: section)],
+                      week,
+                    ],
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A titled part of Today.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(title, style: Theme.of(context).textTheme.titleMedium),
+      const SizedBox(height: 12),
+      child,
+    ],
+  );
+}
+
+/// The four tools as equal tiles, in [columns] columns.
+class _ToolGrid extends StatelessWidget {
+  const _ToolGrid({
+    required this.tools,
+    required this.suggested,
+    required this.columns,
+  });
+
+  final List<_Tool> tools;
+  final String? suggested;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    const gap = 12.0;
+    final rows = <List<_Tool>>[
+      for (var i = 0; i < tools.length; i += columns)
+        tools.sublist(i, (i + columns).clamp(0, tools.length)),
+    ];
+    return Column(
+      children: [
+        for (final (i, row) in rows.indexed) ...[
+          if (i > 0) const SizedBox(height: gap),
+          // Same height across a row, whatever the text.
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var j = 0; j < columns; j++) ...[
+                  if (j > 0) const SizedBox(width: gap),
+                  Expanded(
+                    child: j < row.length
+                        ? _ToolTile(
+                            tool: row[j],
+                            suggested: row[j].path == suggested,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -301,53 +418,43 @@ class _ToolTile extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: () => context.go(tool.path),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: p.accentSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(tool.icon, color: p.accent),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: Tooltip(
+          message: tool.description,
+          waitDuration: const Duration(milliseconds: 600),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            tool.title,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        if (suggested) ...[
-                          const SizedBox(width: 8),
-                          const SoftTag('Suggested'),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(tool.description, style: theme.textTheme.bodySmall),
-                    const SizedBox(height: 8),
-                    Text(
-                      tool.status,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: p.subtle,
-                        fontWeight: FontWeight.w600,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: p.accentSoft,
+                        borderRadius: BorderRadius.circular(8),
                       ),
+                      child: Icon(tool.icon, color: p.accent),
                     ),
+                    const Spacer(),
+                    if (suggested) const SoftTag('Suggested'),
                   ],
                 ),
-              ),
-              Icon(Icons.chevron_right, color: p.muted),
-            ],
+                const SizedBox(height: 14),
+                Text(tool.title, style: theme.textTheme.titleMedium),
+                const SizedBox(height: 4),
+                Text(
+                  tool.status,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: p.subtle,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
           ),
         ),
       ),
