@@ -27,6 +27,9 @@ log = logging.getLogger(__name__)
 
 BATCH = 100  # texts per request (API limit)
 MAX_ATTEMPTS = 5
+# A question's embedding (chat, a student waiting) tries at most twice and never waits out a
+# used-up quota: keyword search answers at once instead (#329). Lecture processing retries.
+QUERY_ATTEMPTS = 2
 
 
 class EmbeddingError(Exception):
@@ -56,21 +59,22 @@ class GeminiEmbedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), BATCH):
             batch = texts[start : start + BATCH]
-            response = self._call(batch, config)
+            response = self._call(batch, config, query=query)
             got = [e.values for e in (response.embeddings or [])]
             if len(got) != len(batch) or any(not v for v in got):
                 raise EmbeddingError("Gemini returned the wrong number of embeddings.")
             vectors.extend(normalize(v) for v in got)
         return vectors
 
-    def _call(self, batch: list[str], config):
+    def _call(self, batch: list[str], config, *, query: bool = False):
         client = self._client or default_client()
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            last = attempt == MAX_ATTEMPTS
+        attempts = QUERY_ATTEMPTS if query else MAX_ATTEMPTS
+        for attempt in range(1, attempts + 1):
+            last = attempt == attempts
             try:
                 return client.models.embed_content(model=self.model, contents=batch, config=config)
             except errors.ClientError as exc:
-                if exc.code == 429 and not last:
+                if exc.code == 429 and not last and not query:
                     self._sleep(15 * attempt)
                     continue
                 raise EmbeddingError(

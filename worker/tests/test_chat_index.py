@@ -261,7 +261,7 @@ def test_gemini_embedder_retries_then_raises_embedding_error():
     overloaded = genai_errors.ServerError(503, {"error": {"message": "overloaded"}})
     sleeps = []
     client = FakeGenai(overloaded, httpx.ConnectError("down"), vectors_for)
-    GeminiEmbedder(client, model="m", dims=2, sleep=sleeps.append).embed(["a"], query=True)
+    GeminiEmbedder(client, model="m", dims=2, sleep=sleeps.append).embed(["a"], query=False)
     assert sleeps == [5, 15]
 
     bad = genai_errors.ClientError(400, {"error": {"message": "bad"}})
@@ -271,6 +271,29 @@ def test_gemini_embedder_retries_then_raises_embedding_error():
     short = SimpleNamespace(embeddings=[])
     with pytest.raises(EmbeddingError, match="wrong number"):
         GeminiEmbedder(FakeGenai(short), model="m", dims=2).embed(["a"], query=True)
+
+
+def test_a_question_does_not_wait_out_a_used_up_quota():
+    """#329: chat must answer within its deadline; keyword search takes over."""
+    quota = genai_errors.ClientError(429, {"error": {"message": "quota"}})
+    sleeps = []
+    client = FakeGenai(quota, vectors_for)
+    with pytest.raises(EmbeddingError, match="429"):
+        GeminiEmbedder(client, model="m", dims=2, sleep=sleeps.append).embed(["q"], query=True)
+    assert sleeps == [] and len(client.calls) == 1
+
+    # A server error is tried once more, then given up.
+    overloaded = genai_errors.ServerError(503, {"error": {"message": "overloaded"}})
+    client = FakeGenai(overloaded, overloaded, vectors_for)
+    with pytest.raises(EmbeddingError, match="503"):
+        GeminiEmbedder(client, model="m", dims=2, sleep=sleeps.append).embed(["q"], query=True)
+    assert len(client.calls) == 2
+
+    # Processing a lecture still waits for the quota.
+    waits = []
+    client = FakeGenai(quota, vectors_for)
+    out = GeminiEmbedder(client, model="m", dims=2, sleep=waits.append).embed(["d"], query=False)
+    assert out == [[0.6, 0.8]] and waits == [15]
 
 
 def test_gemini_embedder_rebuilds_a_closed_client(monkeypatch):
