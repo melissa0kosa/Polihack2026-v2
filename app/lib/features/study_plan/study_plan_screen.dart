@@ -8,6 +8,7 @@ import '../../core/models/lecture.dart';
 import '../../core/planner/planner.dart';
 import '../courses/data/courses_providers.dart';
 import '../courses/widgets/state_views.dart';
+import '../shell/page_width.dart';
 import 'data/plan_changes.dart';
 import 'data/plan_format.dart';
 import 'data/study_plan_providers.dart';
@@ -60,10 +61,11 @@ class _CoursePicker extends ConsumerWidget {
         ? courses.single
         : courses.where((c) => c.id == wanted).firstOrNull;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(vertical: 16),
       children: [
-        MaxWidth(
-          width: 860,
+        // Grows with the window, so the calendar gets the room (#366).
+        PageFrame(
+          kind: PageKind.wide,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
