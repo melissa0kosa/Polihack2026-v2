@@ -112,6 +112,20 @@ class CourseDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+            if (list.any((l) => l.status == LectureStatus.ready))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    onPressed: () => context.go(
+                      '/courses/${Uri.encodeComponent(courseId)}/concept-map',
+                    ),
+                    icon: const Icon(Icons.account_tree_outlined),
+                    label: const Text('Concept map'),
+                  ),
+                ),
+              ),
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.symmetric(vertical: 8),
