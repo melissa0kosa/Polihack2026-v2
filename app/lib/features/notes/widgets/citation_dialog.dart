@@ -1,10 +1,6 @@
-import 'dart:typed_data';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/models/citation.dart';
-import '../data/notes_providers.dart';
 
 Future<void> showCitationDialog(BuildContext context, Citation citation) =>
     showDialog<void>(
@@ -12,8 +8,8 @@ Future<void> showCitationDialog(BuildContext context, Citation citation) =>
       builder: (_) => CitationDialog(citation: citation),
     );
 
-/// Shows where a note came from: the slide image and/or the time range of
-/// the recording, plus the quoted source text.
+/// Shows where a note came from: the slide (in the title) and the quoted source text.
+/// No slide picture: the slide number and the exact quote show where it came from.
 class CitationDialog extends StatelessWidget {
   const CitationDialog({super.key, required this.citation});
 
@@ -35,11 +31,6 @@ class CitationDialog extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(citation.label, style: theme.textTheme.titleLarge),
-              if (citation.slide != null)
-                _SlidePreview(
-                  lectureId: citation.lectureId,
-                  slide: citation.slide!,
-                ),
               if (start != null) ...[
                 const SizedBox(height: 16),
                 Row(
@@ -89,66 +80,6 @@ class CitationDialog extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SlidePreview extends ConsumerStatefulWidget {
-  const _SlidePreview({required this.lectureId, required this.slide});
-
-  final String lectureId;
-  final int slide;
-
-  @override
-  ConsumerState<_SlidePreview> createState() => _SlidePreviewState();
-}
-
-class _SlidePreviewState extends ConsumerState<_SlidePreview> {
-  late final Future<Uint8List?> _image = ref
-      .read(slideImageLoaderProvider)
-      .load(widget.lectureId, widget.slide);
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    Widget frame(Widget child) => Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: AspectRatio(
-        aspectRatio: 16 / 9,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainer,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: child,
-        ),
-      ),
-    );
-    return FutureBuilder<Uint8List?>(
-      future: _image,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return frame(const Center(child: CircularProgressIndicator()));
-        }
-        final bytes = snapshot.data;
-        if (snapshot.hasError || bytes == null || bytes.isEmpty) {
-          // No picture (offline, signed out, or none made): show nothing rather than an
-          // empty box; the label and the quote still say where the point came from.
-          return const SizedBox.shrink();
-        }
-        return frame(
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: Image.memory(
-              bytes,
-              fit: BoxFit.contain,
-              semanticLabel: 'Slide ${widget.slide}',
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
-            ),
-          ),
-        );
-      },
     );
   }
 }

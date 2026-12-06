@@ -151,9 +151,7 @@ void main() {
     );
   });
 
-  testWidgets('citation chip opens the source with quote and slide', (
-    tester,
-  ) async {
+  testWidgets('citation chip opens the source with its quote', (tester) async {
     slides = FakeSlideLoader(pngBytes);
     await pumpAt(tester, '/courses/c/lectures/ready');
 
@@ -173,8 +171,9 @@ void main() {
     );
     expect(find.text('Recording 30:34 – 31:12'), findsOneWidget);
     expect(find.text('“A heap is a complete binary tree”'), findsOneWidget);
-    expect(slides.requests, [('ready', 5)]);
-    expect(find.byType(Image), findsOneWidget);
+    // No slide picture in the dialog: the quote is the proof.
+    expect(slides.requests, isEmpty);
+    expect(find.byType(Image), findsNothing);
 
     await tester.tap(find.text('Close'));
     await settle(tester);
