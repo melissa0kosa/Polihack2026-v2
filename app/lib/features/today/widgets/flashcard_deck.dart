@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme.dart';
 import '../../../core/models/flashcard.dart';
-import '../../flashcards/widgets/flourish.dart';
 import '../../shell/study_pattern.dart';
 import '../data/today_session.dart';
 import 'section_card.dart';
@@ -153,7 +152,6 @@ class _FlipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pattern = StudyPattern.forId(card.id);
     return TweenAnimationBuilder<double>(
       tween: Tween(end: flipped ? math.pi : 0),
       duration: MediaQuery.disableAnimationsOf(context)
@@ -172,7 +170,6 @@ class _FlipCard extends StatelessWidget {
             // Un-mirrors the back side.
             transform: Matrix4.identity()..rotateY(showBack ? math.pi : 0),
             child: _Face(
-              pattern: showBack ? _next(pattern) : pattern,
               label: showBack ? 'Answer' : 'Question',
               text: showBack ? card.back : card.front,
               big: !showBack,
@@ -182,20 +179,11 @@ class _FlipCard extends StatelessWidget {
       },
     );
   }
-
-  static StudyPattern _next(StudyPattern p) =>
-      StudyPattern.values[(p.index + 1) % StudyPattern.values.length];
 }
 
 class _Face extends StatelessWidget {
-  const _Face({
-    required this.pattern,
-    required this.label,
-    required this.text,
-    required this.big,
-  });
+  const _Face({required this.label, required this.text, required this.big});
 
-  final StudyPattern pattern;
   final String label;
   final String text;
   final bool big;
@@ -205,8 +193,7 @@ class _Face extends StatelessWidget {
     final theme = Theme.of(context);
     final p = AppPalette.of(context);
     final style = big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge;
-    return PatternedSurface(
-      pattern: pattern,
+    return PatternedSurface.plain(
       color: big ? p.raised : p.background,
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -215,8 +202,6 @@ class _Face extends StatelessWidget {
               ? CrossAxisAlignment.start
               : CrossAxisAlignment.center,
           children: [
-            Center(child: Flourish(color: p.muted)),
-            const SizedBox(height: 6),
             Text(label, style: theme.textTheme.labelSmall),
             Expanded(
               child: Align(
@@ -234,7 +219,6 @@ class _Face extends StatelessWidget {
                 ),
               ),
             ),
-            Center(child: Flourish(color: p.muted, upsideDown: true)),
           ],
         ),
       ),
@@ -251,8 +235,7 @@ class _DoneView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return PatternedSurface(
-      pattern: StudyPattern.arcs,
+    return PatternedSurface.plain(
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
