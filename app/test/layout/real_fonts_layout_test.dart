@@ -84,7 +84,7 @@ const sizes = {
 
 /// Known overflows, each with the issue that fixes it: the test is skipped
 /// until then. Remove the entry when the issue is fixed.
-final knownOverflows = {('/courses', 'small', 1.3): '#372'};
+final knownOverflows = <(String, String, double), String>{};
 
 void main() {
   setUpAll(loadBundledFonts);
