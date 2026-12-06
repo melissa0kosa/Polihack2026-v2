@@ -15,25 +15,46 @@ class ProfileButton extends ConsumerWidget {
   /// The labelled sidebar; the narrow rail shows only the avatar.
   final bool extended;
 
-  /// The menu that opens from the button (#299).
-  static const items = [
-    (label: 'Settings', icon: Icons.settings_outlined, path: '/settings'),
+  /// The menu, grouped by what each page is for (#299).
+  static const sections = [
     (
-      label: 'Account',
-      icon: Icons.manage_accounts_outlined,
-      path: '/settings?section=profile',
+      title: 'Your account',
+      items: [
+        (
+          label: 'Account',
+          subtitle: 'Profile and sync',
+          icon: Icons.manage_accounts_outlined,
+          path: '/settings?section=profile',
+        ),
+        (
+          label: 'Manage subscription',
+          subtitle: 'Your plan and usage',
+          icon: Icons.workspace_premium_outlined,
+          path: '/settings/subscriptions',
+        ),
+      ],
     ),
     (
-      label: 'Preferences',
-      icon: Icons.tune,
-      path: '/settings?section=preferences',
-    ),
-    (
-      label: 'Manage subscription',
-      icon: Icons.workspace_premium_outlined,
-      path: '/settings/subscriptions',
+      title: 'The app',
+      items: [
+        (
+          label: 'Preferences',
+          subtitle: 'Study plan and reminders',
+          icon: Icons.tune,
+          path: '/settings?section=preferences',
+        ),
+        (
+          label: 'Settings',
+          subtitle: 'Appearance and reading',
+          icon: Icons.settings_outlined,
+          path: '/settings',
+        ),
+      ],
     ),
   ];
+
+  /// Every page in the menu, in order.
+  static final items = [for (final s in sections) ...s.items];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -76,23 +97,60 @@ class ProfileButton extends ConsumerWidget {
           ? const EdgeInsets.fromLTRB(16, 8, 8, 16)
           : const EdgeInsets.only(bottom: 16),
       child: MenuAnchor(
-        alignmentOffset: const Offset(0, 4),
+        alignmentOffset: const Offset(0, 6),
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(palette.raised),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          elevation: const WidgetStatePropertyAll(8),
+          shadowColor: WidgetStatePropertyAll(
+            Colors.black.withValues(alpha: 0.25),
+          ),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(vertical: 8),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: palette.border),
+            ),
+          ),
+        ),
         menuChildren: [
-          for (final item in items)
-            MenuItemButton(
-              leadingIcon: Icon(item.icon),
-              onPressed: () => context.go(item.path),
-              child: Text(item.label),
+          _MenuReveal(
+            child: SizedBox(
+              width: 280,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // The rail shows only the avatar: say who is signed in.
+                  if (!extended) ...[
+                    _MenuHeader(avatar: avatar, title: title, detail: detail),
+                    const Divider(height: 9),
+                  ],
+                  for (final (i, section) in sections.indexed) ...[
+                    if (i > 0) const Divider(height: 17),
+                    _SectionLabel(section.title),
+                    for (final item in section.items)
+                      _MenuItem(
+                        icon: item.icon,
+                        label: item.label,
+                        subtitle: item.subtitle,
+                        onPressed: () => context.go(item.path),
+                      ),
+                  ],
+                  if (user != null &&
+                      ref.watch(accountServiceProvider).isAvailable) ...[
+                    const Divider(height: 17),
+                    _MenuItem(
+                      icon: Icons.logout,
+                      label: 'Log out',
+                      onPressed: () => _logOut(context, ref),
+                    ),
+                  ],
+                ],
+              ),
             ),
-          if (user != null &&
-              ref.watch(accountServiceProvider).isAvailable) ...[
-            const Divider(height: 8),
-            MenuItemButton(
-              leadingIcon: const Icon(Icons.logout),
-              onPressed: () => _logOut(context, ref),
-              child: const Text('Log out'),
-            ),
-          ],
+          ),
         ],
         builder: (context, controller, _) => _button(
           context,
@@ -177,6 +235,153 @@ class ProfileButton extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The menu fades in and rises a little from the button; instant with
+/// Reduce motion.
+class _MenuReveal extends StatelessWidget {
+  const _MenuReveal({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 8 * (1 - t)),
+          child: Transform.scale(
+            scale: 0.97 + 0.03 * t,
+            alignment: Alignment.bottomLeft,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuHeader extends StatelessWidget {
+  const _MenuHeader({
+    required this.avatar,
+    required this.title,
+    required this.detail,
+  });
+
+  final Widget avatar;
+  final String title;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Row(
+        children: [
+          avatar,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.titleSmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  detail,
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: AppPalette.of(context).muted, letterSpacing: 0.4),
+      ),
+    ),
+  );
+}
+
+/// One menu entry: an icon in a soft chip, the page's name and, below it,
+/// what you find there.
+class _MenuItem extends StatelessWidget {
+  const _MenuItem({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String label;
+  final String? subtitle;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final p = AppPalette.of(context);
+    return MenuItemButton(
+      onPressed: onPressed,
+      style: MenuItemButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        minimumSize: const Size.fromHeight(48),
+      ),
+      leadingIcon: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Icon(icon, size: 18, color: p.ink),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: theme.textTheme.bodyLarge),
+            if (subtitle != null)
+              Text(
+                subtitle!,
+                style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
+              ),
+          ],
         ),
       ),
     );

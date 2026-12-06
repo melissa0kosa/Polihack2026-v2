@@ -234,22 +234,34 @@ void main() {
     expect(appBarTitle('Settings'), findsOneWidget);
   });
 
-  testWidgets('menu order: Settings, Account, Preferences, Manage '
-      'subscription, Log out', (tester) async {
+  testWidgets('menu: grouped by what each page is for, Log out last', (
+    tester,
+  ) async {
     await pumpMenu(tester, FakeAccounts());
-    final labels = [
-      for (final b in tester.widgetList<MenuItemButton>(
-        find.byType(MenuItemButton),
-      ))
-        ((b.child! as Text).data),
-    ];
-    expect(labels, [
-      'Settings',
+    // Grouped by what each page is for, Log out last.
+    final order = [
+      'Your account',
       'Account',
-      'Preferences',
       'Manage subscription',
+      'The app',
+      'Preferences',
+      'Settings',
       'Log out',
-    ]);
+    ];
+    final tops = [
+      for (final t in order)
+        tester
+            .getTopLeft(
+              find
+                  .descendant(
+                    of: find.byType(Overlay).last,
+                    matching: find.text(t),
+                  )
+                  .last,
+            )
+            .dy,
+    ];
+    expect(tops, [...tops]..sort(), reason: 'in this order: $order');
     expect(find.text('Usage'), findsNothing);
   });
 
