@@ -9,6 +9,7 @@ import 'account_screen.dart';
 import 'preferences_screen.dart';
 import 'subscriptions_screen.dart';
 import 'widgets/settings_group.dart';
+import '../../app/theme_soft.dart';
 
 /// Settings: how the app looks and reads. Account, Preferences and
 /// Subscription have their own pages, linked at the top (#327).
@@ -202,7 +203,8 @@ class _Preview extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: p.border),
+        border: Border.all(color: Soft.hairline(p.border)),
+        boxShadow: Soft.shadows(context),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

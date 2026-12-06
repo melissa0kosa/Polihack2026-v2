@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme.dart';
+import '../../app/theme_soft.dart';
 
 /// Subtle geometric backgrounds for flashcards and quiz cards.
 enum StudyPattern {
@@ -44,7 +45,8 @@ class PatternedSurface extends StatelessWidget {
       decoration: BoxDecoration(
         color: color ?? p.raised,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: p.border),
+        border: Border.all(color: Soft.hairline(p.border)),
+        boxShadow: Soft.shadows(context),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),

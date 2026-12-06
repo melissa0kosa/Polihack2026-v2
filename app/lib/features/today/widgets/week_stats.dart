@@ -5,6 +5,7 @@ import '../../../app/theme.dart';
 import '../../../core/planner/planner.dart';
 import '../../study_plan/data/plan_format.dart';
 import '../data/progress_stats.dart';
+import '../../../app/theme_soft.dart';
 
 /// A row of small figures about the last seven days.
 class WeekStats extends ConsumerWidget {
@@ -113,7 +114,8 @@ class _Stat extends StatelessWidget {
         decoration: BoxDecoration(
           color: p.raised,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.border),
+          border: Border.all(color: Soft.hairline(p.border)),
+          boxShadow: Soft.shadows(context),
         ),
         child: Row(
           children: [
