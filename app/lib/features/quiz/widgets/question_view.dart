@@ -5,6 +5,7 @@ import '../../../core/models/quiz.dart';
 import '../../notes/widgets/citation_chips.dart';
 import '../data/quiz_session.dart';
 import '../../shell/info_tag.dart';
+import 'answer_bulb.dart';
 
 /// One question: options, then feedback with the explanation and source.
 /// Keys 1–4 or A–D pick an option, Enter goes on.
@@ -232,30 +233,44 @@ class _Feedback extends StatelessWidget {
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              answer.correct ? 'Correct!' : 'Not quite. The answer is $letter.',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: answer.correct
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.error,
+            AnswerBulb(
+              key: ValueKey('bulb-${question.id}'),
+              lit: answer.correct,
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    answer.correct
+                        ? 'Correct!'
+                        : 'Not quite. The answer is $letter.',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: answer.correct
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.error,
+                    ),
+                  ),
+                  if (question.explanation.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      question.explanation,
+                      style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
+                    ),
+                  ],
+                  if (question.citations.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text('Source', style: theme.textTheme.labelMedium),
+                    const SizedBox(height: 4),
+                    CitationChips(citations: question.citations),
+                  ],
+                ],
               ),
             ),
-            if (question.explanation.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                question.explanation,
-                style: theme.textTheme.bodyLarge?.copyWith(height: 1.5),
-              ),
-            ],
-            if (question.citations.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text('Source', style: theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              CitationChips(citations: question.citations),
-            ],
           ],
         ),
       ),

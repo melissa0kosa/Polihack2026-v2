@@ -6,6 +6,7 @@ import '../../../core/models/quiz.dart';
 import '../../shell/study_pattern.dart';
 import '../data/today_session.dart';
 import 'section_card.dart';
+import '../../quiz/widgets/answer_bulb.dart';
 
 /// A concise quiz: one question at a time, instant feedback, a score.
 class QuickQuiz extends ConsumerStatefulWidget {
@@ -127,10 +128,23 @@ class _QuickQuizState extends ConsumerState<QuickQuiz> {
               color: p.surface,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Text(
-              '${_chosen == q.correctOptionId ? 'Correct. ' : 'Not quite. '}'
-              '${_plain(q.explanation)}',
-              style: theme.textTheme.bodyMedium,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnswerBulb(
+                  key: ValueKey('bulb-$_index'),
+                  lit: _chosen == q.correctOptionId,
+                  height: 100,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    '${_chosen == q.correctOptionId ? 'Correct. ' : 'Not quite. '}'
+                    '${_plain(q.explanation)}',
+                    style: theme.textTheme.bodyMedium,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 12),
