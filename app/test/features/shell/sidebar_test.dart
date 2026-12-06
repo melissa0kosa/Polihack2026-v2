@@ -127,13 +127,13 @@ void main() {
 
     // Below every destination, at the bottom of the sidebar.
     final profile = tester.getRect(find.byType(ProfileButton));
-    final settings = tester.getRect(
+    final plan = tester.getRect(
       find.descendant(
         of: find.byType(NavigationRail),
-        matching: find.text('Settings'),
+        matching: find.text('Study plan'),
       ),
     );
-    expect(profile.top, greaterThan(settings.bottom));
+    expect(profile.top, greaterThan(plan.bottom));
     expect(profile.bottom, greaterThan(large.height - 40));
 
     await tester.tap(find.byType(ProfileButton));
@@ -146,6 +146,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(appBarTitle('Settings'), findsOneWidget);
     expect(find.byType(MenuItemButton), findsNothing);
+  });
+
+  testWidgets('the menu stays inside the labelled sidebar', (tester) async {
+    await pumpApp(tester, size: large);
+    await tester.tap(find.byType(ProfileButton));
+    await tester.pumpAndSettle();
+    final sidebar = tester.getRect(find.byType(NavigationRail));
+    final logOut = find.widgetWithText(MenuItemButton, 'Settings');
+    expect(tester.getRect(logOut).right, lessThanOrEqualTo(sidebar.right));
   });
 
   testWidgets('each menu item opens its page', (tester) async {
