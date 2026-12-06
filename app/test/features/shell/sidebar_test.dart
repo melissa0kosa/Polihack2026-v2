@@ -2,6 +2,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:study_app/app/app.dart';
 import 'package:study_app/core/db/database.dart';
@@ -10,6 +11,8 @@ import 'package:study_app/features/account/data/account_providers.dart';
 import 'package:study_app/features/account/data/account_service.dart';
 import 'package:study_app/features/shell/profile_button.dart';
 import 'package:study_app/features/welcome/brand.dart';
+
+import '../account/fake_accounts.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
@@ -38,6 +41,39 @@ Future<void> pumpApp(
       child: const StudyApp(initialLocation: '/today'),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+/// Only the profile button, signed in with [accounts], in a small router.
+Future<void> pumpMenu(WidgetTester tester, FakeAccounts accounts) async {
+  tester.view.physicalSize = const Size(900, 700);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  accounts.current = const AccountUser(email: 'ana.pop@student.ro');
+  final router = GoRouter(
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (_, _) => const Scaffold(
+          body: Align(
+            alignment: Alignment.bottomLeft,
+            child: ProfileButton(extended: true),
+          ),
+        ),
+      ),
+    ],
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        accountServiceProvider.overrideWithValue(accounts),
+        accountUserProvider.overrideWith((ref) => accounts.watchUser()),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ),
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(find.byType(ProfileButton));
   await tester.pumpAndSettle();
 }
 
@@ -116,8 +152,7 @@ void main() {
     for (final (label, title) in [
       ('Account', 'Settings'),
       ('Preferences', 'Settings'),
-      ('Subscriptions', 'Subscriptions'),
-      ('Usage', 'Usage'),
+      ('Manage subscription', 'Subscription'),
     ]) {
       await pumpApp(tester, size: large);
       await tester.tap(find.byType(ProfileButton));
@@ -132,7 +167,9 @@ void main() {
     await pumpApp(tester, size: large);
     await tester.tap(find.byType(ProfileButton));
     await tester.pumpAndSettle();
-    expect(find.byType(MenuItemButton), findsNWidgets(5));
+    // Signed out: no Log out.
+    expect(find.byType(MenuItemButton), findsNWidgets(4));
+    expect(find.text('Log out'), findsNothing);
     await tester.tap(find.byType(ProfileButton), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.byType(MenuItemButton), findsNothing);
@@ -192,8 +229,67 @@ void main() {
 
     await tester.tap(find.byTooltip('Profile · ana.pop@student.ro'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(MenuItemButton, 'Usage'));
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Preferences'));
     await tester.pumpAndSettle();
-    expect(appBarTitle('Usage'), findsOneWidget);
+    expect(appBarTitle('Settings'), findsOneWidget);
+  });
+
+  testWidgets('menu order: Settings, Account, Preferences, Manage '
+      'subscription, Log out', (tester) async {
+    await pumpMenu(tester, FakeAccounts());
+    final labels = [
+      for (final b in tester.widgetList<MenuItemButton>(
+        find.byType(MenuItemButton),
+      ))
+        ((b.child! as Text).data),
+    ];
+    expect(labels, [
+      'Settings',
+      'Account',
+      'Preferences',
+      'Manage subscription',
+      'Log out',
+    ]);
+    expect(find.text('Usage'), findsNothing);
+  });
+
+  testWidgets('Log out asks first; Cancel keeps you signed in', (tester) async {
+    final accounts = FakeAccounts();
+    await pumpMenu(tester, accounts);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Log out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign out?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(accounts.calls, isEmpty);
+  });
+
+  testWidgets('Log out with unsynced changes: Sync, then sign out', (
+    tester,
+  ) async {
+    final accounts = FakeAccounts()..unsynced = 2;
+    await pumpMenu(tester, accounts);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Log out'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('2 changes have not been synced'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Sync, then sign out'));
+    await tester.pumpAndSettle();
+    expect(accounts.calls, ['sync', 'signOut']);
+  });
+
+  testWidgets('sync fails: still signed in, and told why', (tester) async {
+    final accounts = FakeAccounts()
+      ..unsynced = 1
+      ..unsyncedAfterSync = 1;
+    await pumpMenu(tester, accounts);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Log out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sync, then sign out'));
+    await tester.pumpAndSettle();
+    expect(accounts.calls, ['sync']);
+    expect(find.textContaining('still signed in'), findsOneWidget);
   });
 }

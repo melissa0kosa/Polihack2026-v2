@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/account_providers.dart';
 import '../data/account_service.dart';
 import '../data/remember_me.dart';
+import 'sign_out.dart';
 
 /// The signed-in account in Settings (#63, #299): name and email, edit the
 /// name, "Stay signed in" and sign out. Signing in happens on the welcome
@@ -30,14 +31,6 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
       await action();
     } on AccountException catch (e) {
       if (mounted) setState(() => _error = e.message);
-    } on _StillUnsynced {
-      if (mounted) {
-        setState(
-          () => _error =
-              'Some changes could not be synced, so you are still signed '
-              'in. Check your connection and try again.',
-        );
-      }
     } catch (_) {
       if (mounted) {
         setState(
@@ -51,57 +44,20 @@ class _AccountSectionState extends ConsumerState<AccountSection> {
   }
 
   Future<void> _signOut() async {
-    final service = _service;
-    final int unsynced;
-    try {
-      unsynced = await service.unsyncedChanges();
-    } catch (_) {
-      setState(() => _error = 'Could not check for unsynced changes.');
-      return;
-    }
-    if (!mounted) return;
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: Text(
-          unsynced == 0
-              ? 'Your courses, notes and progress are removed from this '
-                    'device. They stay in your account.'
-              : '$unsynced ${unsynced == 1 ? 'change has' : 'changes have'} '
-                    'not been synced yet and would be lost. Your courses, '
-                    'notes and progress are removed from this device.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          if (unsynced > 0)
-            TextButton(
-              onPressed: () => Navigator.pop(context, 'anyway'),
-              child: const Text('Sign out anyway'),
-            ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, unsynced > 0 ? 'sync' : 'anyway'),
-            child: Text(unsynced > 0 ? 'Sync, then sign out' : 'Sign out'),
-          ),
-        ],
-      ),
+    final error = await confirmSignOut(
+      context,
+      _service,
+      onStart: () => setState(() {
+        _busy = true;
+        _error = null;
+      }),
     );
-    if (choice == null || !mounted) return;
-    await _run(() async {
-      if (choice == 'sync') {
-        try {
-          await service.syncNow();
-        } catch (_) {
-          throw const _StillUnsynced();
-        }
-        if (await service.unsyncedChanges() > 0) throw const _StillUnsynced();
-      }
-      await service.signOut();
-    });
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
   }
 
   @override
@@ -270,8 +226,4 @@ class _NameDialogState extends State<_NameDialog> {
       ),
     ],
   );
-}
-
-class _StillUnsynced implements Exception {
-  const _StillUnsynced();
 }
