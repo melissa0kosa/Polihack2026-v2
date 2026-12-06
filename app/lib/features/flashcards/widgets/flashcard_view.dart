@@ -32,10 +32,31 @@ class FlashcardView extends StatelessWidget {
     return PatternedSurface.plain(
       child: InkWell(
         onTap: flipped ? null : onFlip,
-        child: _content(theme, code, align),
+        child: flipped ? _content(theme, code, align) : _question(theme, code),
       ),
     );
   }
+
+  /// Before the flip: the question alone, centred in the card.
+  Widget _question(ThemeData theme, TextStyle code) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(24, 40, 24, 40),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: constraints.maxHeight.isFinite
+              ? (constraints.maxHeight - 80).clamp(0, double.infinity)
+              : 0,
+        ),
+        child: Center(
+          child: Text.rich(
+            inlineMarkdown(card.front, codeStyle: code),
+            style: theme.textTheme.headlineSmall,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _content(ThemeData theme, TextStyle code, TextAlign align) =>
       SingleChildScrollView(
