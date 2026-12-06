@@ -5,6 +5,14 @@ import 'theme_soft.dart';
 
 /// The six-step monochrome scale of one theme: warm cream and warm gray with
 /// a subtle blue tint. Never pure black or pure white.
+///
+/// Plus two meaning colours, used sparingly (about 10% of the screen):
+/// [spark], the amber of the bulb's spark, for "next", "suggested",
+/// progress and focus; and [done], a calm teal, for done / ready /
+/// mastered. Errors keep the theme's error colour. Both are tuned per
+/// theme and reach 4.5:1 on every surface, including their own soft tints,
+/// so they also work as text. Show them next to an icon or label, never
+/// as the only sign of a state.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
@@ -16,6 +24,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.subtle,
     required this.ink,
     required this.leftAlignReading,
+    required this.spark,
+    required this.sparkSoft,
+    required this.onSpark,
+    required this.done,
+    required this.doneSoft,
     Color? accent,
     Color? accentSoft,
     Color? onAccent,
@@ -33,6 +46,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     subtle: Color(0xFF363D45),
     ink: Color(0xFF1B222A),
     leftAlignReading: false,
+    // Deeper, less saturated amber so it doesn't glow on cream.
+    spark: Color(0xFF85570F),
+    sparkSoft: Color(0xFFE9E0D0),
+    onSpark: Color(0xFFF9F6F0),
+    done: Color(0xFF36695C),
+    doneSoft: Color(0xFFDEE2DB),
   );
 
   /// "Deep Slate & Warm Cream".
@@ -45,7 +64,30 @@ class AppPalette extends ThemeExtension<AppPalette> {
     subtle: Color(0xFFD5D0C5),
     ink: Color(0xFFEFE9DC),
     leftAlignReading: false,
+    // Lighter, slightly muted amber so it doesn't vibrate on slate.
+    spark: Color(0xFFD9B06A),
+    sparkSoft: Color(0xFF383A3A),
+    onSpark: Color(0xFF15191E),
+    done: Color(0xFF8DC1B1),
+    doneSoft: Color(0xFF303C41),
   );
+
+  /// Amber for small things that mean "next" or "suggested": icons,
+  /// progress, the active tab, focus, streaks. Never large fills.
+  final Color spark;
+
+  /// A few percent of [spark] over [raised] (14% light, 10% dark): chips
+  /// and highlighted cards.
+  final Color sparkSoft;
+
+  /// Text and icons on a solid [spark] fill.
+  final Color onSpark;
+
+  /// Calm teal for done, ready and mastered.
+  final Color done;
+
+  /// A few percent of [done] over [raised], like [sparkSoft].
+  final Color doneSoft;
 
   /// Active states: buttons, progress, selection. Equals [ink] in the
   /// neutral palette.
@@ -98,6 +140,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     accent: accent,
     accentSoft: accentSoft,
     onAccent: onAccent,
+    spark: spark,
+    sparkSoft: sparkSoft,
+    onSpark: onSpark,
+    done: done,
+    doneSoft: doneSoft,
     leftAlignReading: leftAlignReading ?? this.leftAlignReading,
   );
 
@@ -115,6 +162,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
       accent: Color.lerp(accent, other.accent, t),
       accentSoft: Color.lerp(accentSoft, other.accentSoft, t),
       onAccent: Color.lerp(onAccent, other.onAccent, t),
+      spark: Color.lerp(spark, other.spark, t)!,
+      sparkSoft: Color.lerp(sparkSoft, other.sparkSoft, t)!,
+      onSpark: Color.lerp(onSpark, other.onSpark, t)!,
+      done: Color.lerp(done, other.done, t)!,
+      doneSoft: Color.lerp(doneSoft, other.doneSoft, t)!,
       leftAlignReading: t < 0.5 ? leftAlignReading : other.leftAlignReading,
     );
   }
