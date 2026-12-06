@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -87,6 +88,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(title('Today'), findsOneWidget);
     expect(find.byType(FloatingNavPanel), findsOneWidget);
+  });
+
+  testWidgets('login page: the app fonts, the Sparq name in Fredoka (#375)', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.pumpAndSettle();
+    final logIn = find.widgetWithText(FilledButton, 'Log in');
+    expect(logIn, findsOneWidget);
+
+    String? familyOf(Finder text) =>
+        tester.renderObject<RenderParagraph>(text).text.style?.fontFamily;
+
+    final appTheme = Theme.of(tester.element(logIn));
+    expect(
+      familyOf(find.descendant(of: logIn, matching: find.text('Log in'))),
+      appTheme.textTheme.labelLarge?.fontFamily,
+    );
+    for (final text in [
+      find.descendant(of: logIn, matching: find.text('Log in')),
+      find.text('Email'),
+    ]) {
+      expect(familyOf(text.first), isNot(Brand.font));
+    }
+    expect(familyOf(find.text(Brand.name).first), Brand.font);
   });
 
   testWidgets('remembered account opens straight into the app', (tester) async {

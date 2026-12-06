@@ -15,9 +15,6 @@ class WelcomeScreen extends ConsumerStatefulWidget {
 
   static const path = '/welcome';
 
-  /// The rounded, friendly font of this screen.
-  static const font = 'Fredoka';
-
   @override
   ConsumerState<WelcomeScreen> createState() => _WelcomeScreenState();
 }
@@ -41,19 +38,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context);
-    final text = base.textTheme.apply(fontFamily: WelcomeScreen.font);
-    final theme = base.copyWith(
-      textTheme: text,
-      // Text buttons carry their own text style in the app theme.
-      textButtonTheme: TextButtonThemeData(
-        style: base.textButtonTheme.style?.copyWith(
-          textStyle: WidgetStatePropertyAll(
-            text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ),
-    );
+    // The app's own fonts, like every other screen (#375); only the Sparq
+    // name keeps the wordmark font.
+    final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final locked = ref.watch(authGateProvider) == AuthGate.unlock
         ? ref.watch(accountUserProvider).value?.email
@@ -70,6 +57,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               Brand.name,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
+                fontFamily: Brand.font,
                 color: scheme.onSurfaceVariant,
               ),
             ),
