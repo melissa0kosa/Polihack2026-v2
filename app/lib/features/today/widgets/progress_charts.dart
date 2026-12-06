@@ -142,54 +142,76 @@ class _PlanRing extends StatelessWidget {
         ? 'No plan for today'
         : '${formatMinutes(done)} of ${formatMinutes(planned)} done';
 
-    return SizedBox(
-      height: 220,
-      child: _ChartCard(
-        title: "Today's plan",
-        child: Column(
-          children: [
-            Expanded(
-              child: Tooltip(
-                message: label,
-                child: Semantics(
-                  label: planned == 0
-                      ? "Today's plan: no tasks planned"
-                      : "Today's plan: $label, $percent percent",
-                  child: ExcludeSemantics(
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: CustomPaint(
-                        painter: _RingPainter(
-                          share: share,
-                          fill: colors.fill,
-                          track: colors.track,
-                        ),
-                        child: Center(
-                          child: Text(
-                            planned == 0 ? '–' : '$percent%',
-                            style: theme.textTheme.headlineSmall,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+    final ring = Tooltip(
+      message: label,
+      child: Semantics(
+        label: planned == 0
+            ? "Today's plan: no tasks planned"
+            : "Today's plan: $label, $percent percent",
+        child: ExcludeSemantics(
+          child: SizedBox.square(
+            dimension: 112,
+            child: CustomPaint(
+              painter: _RingPainter(
+                share: share,
+                fill: colors.fill,
+                track: colors.track,
+              ),
+              child: Center(
+                child: Text(
+                  planned == 0 ? '–' : '$percent%',
+                  style: theme.textTheme.headlineSmall,
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            if (planned == 0)
-              TextButton(
-                onPressed: () => context.go('/plan'),
-                child: const Text('Make a plan'),
-              )
-            else
-              ExcludeSemantics(
-                child: Text(
-                  done == planned ? 'All done' : label,
-                  style: theme.textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
+          ),
+        ),
+      ),
+    );
+    final left = planned - done;
+    // The ring with its figures beside it, so the card has no empty half.
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            ring,
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text("Today's plan", style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 6),
+                  if (planned == 0) ...[
+                    const SizedBox(height: 2),
+                    OutlinedButton(
+                      onPressed: () => context.go('/plan'),
+                      child: const Text('Make a plan'),
+                    ),
+                  ] else
+                    ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            done == planned ? 'All done' : label,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            done == planned
+                                ? 'Nice work today.'
+                                : '${formatMinutes(left)} to go',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
