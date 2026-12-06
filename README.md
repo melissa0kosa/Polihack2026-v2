@@ -6,7 +6,7 @@ See [CLAUDE.md](CLAUDE.md) for the rules every AI agent working on this repo mus
 
 ## Download Sparq (Windows)
 
-**[Download Sparq-Setup-0.2.0.exe](https://github.com/melissa0kosa/Polihack2026-v2/releases/download/v0.2.0/Sparq-Setup-0.2.0.exe)** · [all releases](https://github.com/melissa0kosa/Polihack2026-v2/releases/latest)
+**[Download Sparq-Setup-0.2.1.exe](https://github.com/melissa0kosa/Polihack2026-v2/releases/download/v0.2.1/Sparq-Setup-0.2.1.exe)** · [all releases](https://github.com/melissa0kosa/Polihack2026-v2/releases/latest)
 
 - Windows 10/11, 64-bit. No administrator rights needed; adds a Start menu entry and a desktop icon.
 - Uses the online worker (Render), so there is nothing else to run: install, sign in, add your course folder.
