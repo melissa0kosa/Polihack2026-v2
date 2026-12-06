@@ -39,11 +39,15 @@ class MoodleSiteInfo {
     required this.userId,
     this.siteName,
     this.userFullName,
+    this.username,
   });
 
   final int userId;
   final String? siteName;
   final String? userFullName;
+
+  /// The Moodle username (contracts §2.18).
+  final String? username;
 }
 
 class MoodleCourse {
@@ -181,6 +185,7 @@ class MoodleClient {
       userId: (body['userid'] as num).toInt(),
       siteName: body['sitename'] as String?,
       userFullName: body['fullname'] as String?,
+      username: body['username'] as String?,
     );
   }
 

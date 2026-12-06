@@ -70,7 +70,8 @@ class LocalDataCleaner {
       }
     });
     try {
-      await moodle?.signOut();
+      // Signing out of Sparq keeps the Moodle account linked to it (contracts §2.18).
+      await moodle?.signOut(unlink: false);
     } catch (e) {
       debugPrint('Sign-out cleanup: Moodle sign-out failed: $e');
     }

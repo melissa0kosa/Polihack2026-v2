@@ -71,6 +71,7 @@ void main() {
         'study_tasks',
         'study_preferences',
         'concept_links',
+        'moodle_accounts',
       });
     });
 

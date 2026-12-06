@@ -257,4 +257,12 @@ final List<SyncTable> syncTables = [
     // One live row per user on the server (#247).
     beforePush: StudyPreferencesRepository.mergeDuplicates,
   ),
+  SyncTable(
+    name: 'moodle_accounts',
+    table: (db) => db.moodleAccounts,
+    fromJson: MoodleAccountRow.fromJson,
+    // Written only by link_moodle_account / unlink_moodle_account (contracts §2.18).
+    pushable: false,
+    optional: true,
+  ),
 ];

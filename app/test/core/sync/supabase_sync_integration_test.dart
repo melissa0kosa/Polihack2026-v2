@@ -17,9 +17,12 @@ import 'package:study_app/core/db/repositories/drift_courses_repository.dart';
 import 'package:study_app/core/db/repositories/drift_notes_repository.dart';
 import 'package:study_app/core/db/study_plan_repository.dart';
 import 'package:study_app/core/models/lecture.dart';
+import 'package:study_app/core/moodle/moodle_account.dart';
+import 'package:study_app/core/moodle/moodle_client.dart';
 import 'package:study_app/core/planner/planner.dart';
 import 'package:study_app/core/sync/remote_store.dart';
 import 'package:study_app/core/sync/sync_service.dart';
+import 'package:study_app/features/sources/data/moodle_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 final _env = Platform.environment;
@@ -277,5 +280,85 @@ void main() {
     final localLive = (await plans.watchPlan(courseId).first)!.tasks;
     expect(serverTasks, hasLength(localLive.length));
     expect(serverTasks.where((t) => t['done_at'] != null), hasLength(1));
+  }, skip: skip);
+
+  test('a Moodle account is linked to one Sparq account and pulled to devices (#338)', () async {
+    final random = Random();
+    Future<(SupabaseClient, String)> newUser() async {
+      final client = SupabaseClient(
+        _url!,
+        _anon!,
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+      );
+      final email = 'moodle-${random.nextInt(1 << 32)}@example.com';
+      await client.auth.signUp(email: email, password: 'test-pass-123');
+      final id = client.auth.currentUser!.id;
+      final admin = SupabaseClient(_url!, _service!);
+      addTearDown(() => admin.auth.admin.deleteUser(id));
+      return (client, id);
+    }
+
+    MoodleAccountLinker linkerFor(SupabaseClient c) =>
+        SupabaseMoodleAccountLinker(
+          (function, params) => c.rpc<Object?>(function, params: params),
+          signedIn: () => c.auth.currentSession != null,
+        );
+
+    final (alice, _) = await newUser();
+    final (bob, _) = await newUser();
+    // A Moodle user id no other test run uses, on a made-up site.
+    final moodleUserId = 1 + random.nextInt(1 << 30);
+    final identity = MoodleIdentity(
+      siteUrl: 'https://moodle.example.edu',
+      moodleUserId: moodleUserId,
+      username: 'alice',
+      siteName: 'Example Moodle',
+      fullName: 'Alice A',
+    );
+
+    await linkerFor(alice).link(identity);
+
+    // Alice's device pulls the link; the push side never sends it.
+    final device = AppDatabase(NativeDatabase.memory());
+    addTearDown(device.close);
+    final sync = SyncService(device, SupabaseRemoteStore(alice));
+    final result = await sync.syncOnce();
+    expect(result.failed, 0);
+    final local = await device.select(device.moodleAccounts).getSingle();
+    expect(local.moodleUserId, moodleUserId);
+    expect(local.username, 'alice');
+    expect(local.deletedAt, isNull);
+
+    // Bob can neither see nor take Alice's Moodle account.
+    expect(await bob.from('moodle_accounts').select(), isEmpty);
+    await expectLater(
+      linkerFor(bob).link(identity),
+      throwsA(
+        isA<MoodleException>().having(
+          (e) => e.code,
+          'code',
+          MoodleErrorCode.accountTaken,
+        ),
+      ),
+    );
+    // Writing the table directly is refused too.
+    await expectLater(
+      bob.from('moodle_accounts').insert({
+        'site_url': 'https://moodle.example.edu',
+        'moodle_user_id': moodleUserId,
+        'username': 'bob',
+      }),
+      throwsA(isA<PostgrestException>()),
+    );
+
+    // Alice disconnects: the device pulls the soft delete, and Bob may link it now.
+    await linkerFor(alice).unlink();
+    await sync.syncOnce();
+    final after = await device.select(device.moodleAccounts).getSingle();
+    expect(after.deletedAt, isNotNull);
+    await linkerFor(bob).link(identity);
+    expect(await bob.from('moodle_accounts').select(), hasLength(1));
   }, skip: skip);
 }

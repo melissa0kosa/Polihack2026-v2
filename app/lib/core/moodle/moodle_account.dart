@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../features/sources/data/moodle_auth.dart';
 import '../../features/sources/data/moodle_url.dart';
+import '../sync/sync_providers.dart';
 import 'moodle_client.dart';
 
 /// Where the Moodle token is kept. Never the password.
@@ -85,16 +86,120 @@ class MoodleAccount {
   };
 }
 
+/// The Moodle identity stored on the Sparq account (contracts §2.18): never the token.
+class MoodleIdentity {
+  const MoodleIdentity({
+    required this.siteUrl,
+    required this.moodleUserId,
+    required this.username,
+    this.siteName,
+    this.fullName,
+  });
+
+  final String siteUrl;
+  final int moodleUserId;
+  final String username;
+  final String? siteName;
+  final String? fullName;
+}
+
+/// Thrown by [MoodleAccountLinker] when the account can't be linked right now (no Sparq
+/// session, offline, server error): the link is retried later.
+class MoodleLinkUnavailable implements Exception {
+  const MoodleLinkUnavailable([this.cause]);
+
+  final Object? cause;
+
+  @override
+  String toString() => 'MoodleLinkUnavailable($cause)';
+}
+
+/// Links the Moodle account to the signed-in Sparq account on the server (contracts §2.18).
+abstract interface class MoodleAccountLinker {
+  /// Throws [MoodleException] with [MoodleErrorCode.accountTaken] when another Sparq account
+  /// has it, or [MoodleLinkUnavailable] when it can't be done now.
+  Future<void> link(MoodleIdentity identity);
+
+  /// Removes the link. Throws [MoodleLinkUnavailable] when it can't be done now.
+  Future<void> unlink();
+}
+
+/// [MoodleAccountLinker] with the Supabase functions `link_moodle_account` and
+/// `unlink_moodle_account`.
+class SupabaseMoodleAccountLinker implements MoodleAccountLinker {
+  SupabaseMoodleAccountLinker(this._call, {required this.signedIn});
+
+  /// Calls a database function with its parameters.
+  final Future<Object?> Function(String function, Map<String, Object?> params)
+  _call;
+
+  /// True while a Sparq user is signed in.
+  final bool Function() signedIn;
+
+  @override
+  Future<void> link(MoodleIdentity identity) => _run('link_moodle_account', {
+    'site_url': identity.siteUrl,
+    'site_name': identity.siteName,
+    'moodle_user_id': identity.moodleUserId,
+    'username': identity.username,
+    'full_name': identity.fullName,
+  });
+
+  @override
+  Future<void> unlink() => _run('unlink_moodle_account', const {});
+
+  Future<void> _run(String function, Map<String, Object?> params) async {
+    if (!signedIn()) throw const MoodleLinkUnavailable('signed out');
+    try {
+      await _call(function, params);
+    } catch (e) {
+      if (e.toString().contains('moodle_account_taken')) {
+        throw const MoodleException(MoodleErrorCode.accountTaken);
+      }
+      throw MoodleLinkUnavailable(e);
+    }
+  }
+}
+
+/// Whether this device's Moodle account is linked to the Sparq account (contracts §2.18).
+enum MoodleLinkState {
+  /// No Moodle account on this device, or not checked yet.
+  none,
+
+  /// Linked during this run of the app.
+  linked,
+
+  /// Not linked yet (no Sparq session, offline, local-only build): retried before the next
+  /// Moodle sync.
+  pending,
+
+  /// Another Sparq account has this Moodle account: Moodle sync is paused until the user
+  /// disconnects Moodle here.
+  taken,
+}
+
 /// Signs in to Moodle (issue #16) and keeps only the token, in [MoodleTokenStore].
 class MoodleAccountService implements MoodleAuthService {
   MoodleAccountService({
     MoodleTokenStore store = const SecureMoodleTokenStore(),
     MoodleClient Function(String siteUrl)? client,
+    this.linker,
   }) : _store = store, // ignore: prefer_initializing_formals
        _client = client ?? MoodleClient.new;
 
   final MoodleTokenStore _store;
   final MoodleClient Function(String siteUrl) _client;
+
+  /// Links the account to the Sparq account; null in a build without Supabase.
+  final MoodleAccountLinker? linker;
+  MoodleLinkState _linkState = MoodleLinkState.none;
+  final _linkStates = StreamController<MoodleLinkState>.broadcast();
+
+  /// Whether the connected account is linked to the Sparq account (contracts §2.18).
+  MoodleLinkState get linkState => _linkState;
+
+  /// Emits every change of [linkState].
+  Stream<MoodleLinkState> get linkStates => _linkStates.stream;
   final _changes = StreamController<MoodleConnection?>.broadcast();
   MoodleAccount? _account;
   Future<void>? _loaded;
@@ -142,7 +247,7 @@ class MoodleAccountService implements MoodleAuthService {
       throw const MoodleException(MoodleErrorCode.ssoRequired);
     }
     final token = await client.login(username.trim(), password);
-    return _connect(client, token);
+    return _connect(client, token, username: username.trim());
   });
 
   @override
@@ -157,8 +262,11 @@ class MoodleAccountService implements MoodleAuthService {
     return _connect(_client(_site(siteUrl)), key);
   });
 
+  /// Disconnects Moodle on this device. With [unlink] (the default, for "Disconnect" on the
+  /// Sources screen) the link on the Sparq account is removed too (contracts §2.18). Signing
+  /// out of Sparq passes false: the account stays linked.
   @override
-  Future<void> signOut() async {
+  Future<void> signOut({bool unlink = true}) async {
     _account = null;
     _loaded = Future.value();
     try {
@@ -166,15 +274,72 @@ class MoodleAccountService implements MoodleAuthService {
     } catch (e) {
       debugPrint('Moodle: could not delete the token: $e');
     }
+    _setLinkState(MoodleLinkState.none);
     _notify();
+    if (unlink && linker != null) {
+      try {
+        await linker!.unlink();
+      } catch (e) {
+        // The other devices' next start links the account again anyway.
+        debugPrint('Moodle: could not unlink the account: $e');
+      }
+    }
   }
 
-  Future<void> dispose() => _changes.close();
+  /// Makes sure the connected account is linked to the Sparq account (contracts §2.18):
+  /// once per run of the app, and again while it is pending. Returns false only when another
+  /// Sparq account has it ([MoodleLinkState.taken]); Moodle sync then pauses. Never throws.
+  Future<bool> ensureLinked() async {
+    final account = await this.account();
+    if (account == null) {
+      _setLinkState(MoodleLinkState.none);
+      return true;
+    }
+    if (_linkState == MoodleLinkState.linked) return true;
+    if (_linkState == MoodleLinkState.taken) return false;
+    if (linker == null) {
+      _setLinkState(MoodleLinkState.pending);
+      return true;
+    }
+    try {
+      final info = await _client(account.siteUrl).siteInfo(account.token);
+      if (!identical(account, _account)) return true; // disconnected meanwhile
+      await _link(account.siteUrl, info, typedUsername: null);
+    } on MoodleException catch (e) {
+      if (e.code == MoodleErrorCode.accountTaken) {
+        _setLinkState(MoodleLinkState.taken);
+        return false;
+      }
+      debugPrint('Moodle: link later ($e)');
+      _setLinkState(MoodleLinkState.pending);
+    } catch (e) {
+      debugPrint('Moodle: link later ($e)');
+      _setLinkState(MoodleLinkState.pending);
+    }
+    return _linkState != MoodleLinkState.taken;
+  }
+
+  Future<void> dispose() async {
+    await _changes.close();
+    await _linkStates.close();
+  }
 
   // ---------------------------------------------------------------------------
 
-  Future<MoodleConnection> _connect(MoodleClient client, String token) async {
+  Future<MoodleConnection> _connect(
+    MoodleClient client,
+    String token, {
+    String? username,
+  }) async {
     final info = await client.siteInfo(token);
+    // Before the token is stored: a Moodle account that belongs to another Sparq account is
+    // refused here (contracts §2.18). Any other failure only delays the link.
+    try {
+      await _link(client.siteUrl, info, typedUsername: username);
+    } on MoodleLinkUnavailable catch (e) {
+      debugPrint('Moodle: link later ($e)');
+      _setLinkState(MoodleLinkState.pending);
+    }
     final account = MoodleAccount(
       siteUrl: client.siteUrl,
       token: token,
@@ -224,6 +389,41 @@ class MoodleAccountService implements MoodleAuthService {
     }
   }
 
+  /// Links [info]'s account and sets [linkState] to linked. Throws [MoodleException]
+  /// (accountTaken) or [MoodleLinkUnavailable] without changing [linkState], so a refused
+  /// sign-in doesn't pause the account already connected.
+  Future<void> _link(
+    String siteUrl,
+    MoodleSiteInfo info, {
+    required String? typedUsername,
+  }) async {
+    final linker = this.linker;
+    if (linker == null) {
+      _setLinkState(MoodleLinkState.pending);
+      return;
+    }
+    final username = info.username ?? typedUsername;
+    if (username == null || username.trim().isEmpty) {
+      throw const MoodleLinkUnavailable('no username from Moodle');
+    }
+    await linker.link(
+      MoodleIdentity(
+        siteUrl: siteUrl,
+        moodleUserId: info.userId,
+        username: username.trim(),
+        siteName: info.siteName,
+        fullName: info.userFullName,
+      ),
+    );
+    _setLinkState(MoodleLinkState.linked);
+  }
+
+  void _setLinkState(MoodleLinkState state) {
+    if (_linkState == state) return;
+    _linkState = state;
+    if (!_linkStates.isClosed) _linkStates.add(state);
+  }
+
   void _notify() {
     if (!_changes.isClosed) _changes.add(_account?.connection);
   }
@@ -234,9 +434,22 @@ final moodleTokenStoreProvider = Provider<MoodleTokenStore>(
   (ref) => const SecureMoodleTokenStore(),
 );
 
+/// Links the Moodle account to the Sparq account; null without Supabase (local-only build).
+final moodleAccountLinkerProvider = Provider<MoodleAccountLinker?>((ref) {
+  final client = ref.watch(supabaseClientProvider);
+  if (client == null) return null;
+  return SupabaseMoodleAccountLinker(
+    (function, params) => client
+        .rpc<Object?>(function, params: params)
+        .timeout(const Duration(seconds: 20)),
+    signedIn: () => client.auth.currentSession != null,
+  );
+});
+
 final moodleAccountServiceProvider = Provider<MoodleAccountService>((ref) {
   final service = MoodleAccountService(
     store: ref.watch(moodleTokenStoreProvider),
+    linker: ref.watch(moodleAccountLinkerProvider),
   );
   ref.onDispose(service.dispose);
   return service;

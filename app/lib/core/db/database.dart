@@ -25,6 +25,7 @@ part 'database.g.dart';
     StudyTasks,
     StudyPreferences,
     ConceptLinks,
+    MoodleAccounts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -43,7 +44,7 @@ class AppDatabase extends _$AppDatabase {
   );
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -104,6 +105,10 @@ class AppDatabase extends _$AppDatabase {
       if (from < 7) {
         // Concept links, the knowledge graph (#315, contracts §2.16).
         await m.createTable(conceptLinks);
+      }
+      if (from < 8) {
+        // Contract v12 (#338): the linked Moodle account.
+        await m.createTable(moodleAccounts);
       }
     },
   );
