@@ -9,7 +9,13 @@ import '../data/upcoming_exams.dart';
 /// "Upcoming exams" on Today: a countdown card per course with an exam,
 /// soonest first. Nothing at all when no exam is coming.
 class ExamCountdown extends ConsumerWidget {
-  const ExamCountdown({super.key});
+  const ExamCountdown({super.key}) : list = false;
+
+  /// One compact row per exam, without the heading: for a column beside
+  /// another section.
+  const ExamCountdown.list({super.key}) : list = true;
+
+  final bool list;
 
   /// The most cards shown; the rest are counted below them.
   static const shown = 4;
@@ -20,6 +26,24 @@ class ExamCountdown extends ConsumerWidget {
     if (exams.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final more = exams.length - shown;
+    final moreText = more <= 0
+        ? null
+        : Text(
+            more == 1 ? '1 more exam' : '$more more exams',
+            style: theme.textTheme.bodySmall,
+          );
+    if (list) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final e in exams.take(shown)) ...[
+            _ExamCard(exam: e, oneLine: true, row: true),
+            const SizedBox(height: 8),
+          ],
+          ?moreText,
+        ],
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 28),
       child: Column(
@@ -49,13 +73,7 @@ class ExamCountdown extends ConsumerWidget {
               );
             },
           ),
-          if (more > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              more == 1 ? '1 more exam' : '$more more exams',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
+          if (moreText != null) ...[const SizedBox(height: 8), moreText],
         ],
       ),
     );
@@ -72,9 +90,16 @@ class ExamCountdown extends ConsumerWidget {
     };
 
 class _ExamCard extends ConsumerWidget {
-  const _ExamCard({required this.exam, required this.oneLine});
+  const _ExamCard({
+    required this.exam,
+    required this.oneLine,
+    this.row = false,
+  });
 
   final UpcomingExam exam;
+
+  /// The countdown at the left and the course beside it, in one row.
+  final bool row;
 
   /// Side by side, names stay on one line so the cards line up; the
   /// tooltip and the screen-reader label give the full name.
@@ -104,38 +129,83 @@ class _ExamCard extends ConsumerWidget {
             context.go('/plan');
           },
           child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(label.figure, style: theme.textTheme.headlineMedium),
-                    if (label.unit.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Text(label.unit, style: theme.textTheme.titleSmall),
+            padding: row
+                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
+                : const EdgeInsets.all(16),
+            child: row
+                ? _row(theme, label)
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            label.figure,
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                          if (label.unit.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Text(label.unit, style: theme.textTheme.titleSmall),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Tooltip(
+                        message: oneLine ? exam.courseName : '',
+                        child: Text(
+                          exam.courseName,
+                          style: theme.textTheme.titleSmall,
+                          maxLines: oneLine ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        formatDate(exam.date),
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Tooltip(
-                  message: oneLine ? exam.courseName : '',
-                  child: Text(
-                    exam.courseName,
-                    style: theme.textTheme.titleSmall,
-                    maxLines: oneLine ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(formatDate(exam.date), style: theme.textTheme.bodySmall),
-              ],
-            ),
           ),
         ),
       ),
     );
   }
+
+  Widget _row(ThemeData theme, ({String figure, String unit}) label) => Row(
+    children: [
+      SizedBox(
+        width: 64,
+        child: Column(
+          children: [
+            Text(label.figure, style: theme.textTheme.titleLarge),
+            if (label.unit.isNotEmpty)
+              Text(label.unit, style: theme.textTheme.labelSmall),
+          ],
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Tooltip(
+              message: exam.courseName,
+              child: Text(
+                exam.courseName,
+                style: theme.textTheme.titleSmall,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(formatDate(exam.date), style: theme.textTheme.bodySmall),
+          ],
+        ),
+      ),
+      const Icon(Icons.chevron_right),
+    ],
+  );
 }

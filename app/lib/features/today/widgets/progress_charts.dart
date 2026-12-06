@@ -48,6 +48,30 @@ class ProgressCharts extends ConsumerWidget {
   }
 }
 
+/// Just the ring: today's planned minutes done (Today's top row).
+class TodayRing extends ConsumerWidget {
+  const TodayRing({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(progressStatsProvider).value;
+    return stats == null ? const SizedBox.shrink() : _PlanRing(stats: stats);
+  }
+}
+
+/// Just the week's bars: minutes studied per day.
+class WeekBars extends ConsumerWidget {
+  const WeekBars({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(progressStatsProvider).value;
+    return stats == null
+        ? const SizedBox.shrink()
+        : _Productivity(stats: stats);
+  }
+}
+
 /// The chart colours: the palette's ink, and a lighter (dark mode: darker)
 /// step of the same hue for the ring's track. Validated against the card
 /// surface in both modes (one hue, track contrast >= 2:1).
