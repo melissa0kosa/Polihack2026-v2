@@ -64,7 +64,7 @@ class CourseTerm {
   }
 }
 
-/// A choice in the Courses semester filter.
+/// A choice in the Courses filter (by school year).
 sealed class TermFilter {
   const TermFilter();
 
@@ -80,7 +80,7 @@ class AllTerms extends TermFilter {
   bool matches(Course course) => true;
 
   @override
-  String get label => 'All semesters';
+  String get label => 'All years';
 
   @override
   bool operator ==(Object other) => other is AllTerms;
@@ -127,7 +127,7 @@ class OtherTerms extends TermFilter {
   bool matches(Course course) => CourseTerm.of(course) == null;
 
   @override
-  String get label => 'No semester';
+  String get label => 'No year';
 
   @override
   bool operator ==(Object other) => other is OtherTerms;
@@ -137,25 +137,22 @@ class OtherTerms extends TermFilter {
 }
 
 /// The filter choices for [courses]: all, then each school year (newest
-/// first) followed by its semesters, then courses with no year.
+/// first), then courses with no year. Semesters are not separate choices: most
+/// courses name the same one, so they only repeated the year.
 List<TermFilter> termFilters(List<Course> courses) {
-  final years = <int, Set<int>>{};
+  final years = <int>{};
   var other = false;
   for (final c in courses) {
     final t = CourseTerm.of(c);
     if (t == null) {
       other = true;
-      continue;
+    } else {
+      years.add(t.startYear);
     }
-    final sems = years.putIfAbsent(t.startYear, () => {});
-    if (t.semester != null) sems.add(t.semester!);
   }
   return [
     const AllTerms(),
-    for (final y in years.keys.toList()..sort((a, b) => b - a)) ...[
-      YearTerm(y),
-      for (final s in years[y]!.toList()..sort()) YearTerm(y, s),
-    ],
+    for (final y in years.toList()..sort((a, b) => b - a)) YearTerm(y),
     if (other) const OtherTerms(),
   ];
 }

@@ -44,20 +44,12 @@ void main() {
       expect(CourseTerm.parse('2025/2027'), isNull, reason: 'not one year');
     });
 
-    test('filter choices: newest year first, its semesters, then other', () {
+    test('filter choices: newest year first, then courses with no year', () {
       expect(
         [
           for (final f in termFilters([af, oop, cp, alp, sec])) f.label,
         ],
-        [
-          'All semesters',
-          '2026/2027',
-          '2026/2027 · Semester 1',
-          '2025/2026',
-          '2025/2026 · Semester 1',
-          '2025/2026 · Semester 2',
-          'No semester',
-        ],
+        ['All years', '2026/2027', '2025/2026', 'No year'],
       );
       expect(const YearTerm(2026).matches(oop), isTrue);
       expect(const YearTerm(2026, 1).matches(oop), isFalse);
@@ -136,18 +128,16 @@ void main() {
     expect(shownNames(tester), hasLength(5));
   });
 
-  testWidgets('semester filter', (tester) async {
+  testWidgets('year filter', (tester) async {
     await pump(tester);
-    await tester.tap(find.text('Semester'));
+    await tester.tap(find.text('Filter'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('2025/2026 · Semester 2'));
+    expect(find.textContaining('Semester'), findsNothing);
+    await tester.tap(find.text('2025/2026'));
     await tester.pumpAndSettle();
-    expect(shownNames(tester), ['alp']);
+    expect(shownNames(tester), unorderedEquals(['cp', 'alp']));
     // The button says what is chosen.
-    expect(
-      find.widgetWithText(OutlinedButton, '2025/2026 · Semester 2'),
-      findsOneWidget,
-    );
+    expect(find.widgetWithText(OutlinedButton, '2025/2026'), findsOneWidget);
   });
 
   testWidgets('dragging a course moves it, and the order is kept', (
