@@ -10,6 +10,7 @@ import 'package:study_app/core/moodle/moodle_account.dart';
 import 'package:study_app/features/account/data/account_providers.dart';
 import 'package:study_app/features/account/data/account_service.dart';
 import 'package:study_app/features/account/data/remember_me.dart';
+import 'package:study_app/features/shell/app_shell.dart';
 import 'package:study_app/features/welcome/brand.dart';
 import 'package:study_app/features/welcome/data/auth_gate.dart';
 
@@ -72,7 +73,7 @@ void main() {
     await tester.pump(StudyApp.startScreenTime);
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(FloatingNavPanel), findsNothing);
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Email'),
@@ -85,7 +86,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
     await tester.pumpAndSettle();
     expect(title('Today'), findsOneWidget);
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
   });
 
   testWidgets('remembered account opens straight into the app', (tester) async {
@@ -105,7 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('ana@uni.edu'), findsOneWidget);
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(FloatingNavPanel), findsNothing);
 
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Password'),
@@ -143,7 +144,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
-    expect(find.byType(NavigationRail), findsNothing);
+    expect(find.byType(FloatingNavPanel), findsNothing);
   });
 
   testWidgets('local-only build (no accounts) opens without signing in', (

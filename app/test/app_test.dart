@@ -3,7 +3,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:study_app/features/shell/app_shell.dart' show sidebarHidden;
+import 'package:study_app/features/shell/app_shell.dart'
+    show FloatingNavPanel, sidebarHidden;
 import 'package:study_app/app/app.dart';
 import 'package:study_app/app/routes.dart';
 import 'package:study_app/app/theme.dart';
@@ -46,7 +47,7 @@ Future<void> pumpApp(
 Finder appBarTitle(String text) =>
     find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
-/// The Settings list (the sidebar has its own scrollable too).
+/// The Settings list (pages can have other scrollables too).
 Finder settingsList() => find
     .descendant(of: find.byType(ListView), matching: find.byType(Scrollable))
     .first;
@@ -59,64 +60,64 @@ Future<void> tapInSettings(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
-Finder navItem(Type navType, String label) =>
-    find.descendant(of: find.byType(navType), matching: find.text(label));
+/// A destination in the floating panel (#362), by its label.
+Finder navItem(String label) => find.descendant(
+  of: find.byType(FloatingNavPanel),
+  matching: find.bySemanticsLabel(label),
+);
+
+int? selectedSection(WidgetTester tester) => tester
+    .widget<FloatingNavPanel>(find.byType(FloatingNavPanel))
+    .selectedIndex;
 
 void main() {
   const large = Size(1400, 900);
   const medium = Size(800, 600);
   const small = Size(400, 800);
 
-  testWidgets('large window: extended sidebar reaches every section', (
+  testWidgets('large window: the floating panel reaches every section', (
     tester,
   ) async {
     await pumpApp(tester, size: large);
 
-    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isTrue);
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
     expect(appBarTitle('Today'), findsOneWidget);
 
-    // Settings is in the profile menu, not the sidebar.
-    expect(navItem(NavigationRail, 'Settings'), findsNothing);
+    // Settings is in the profile menu, not the panel.
+    expect(navItem('Settings'), findsNothing);
     for (final d in appDestinations.where(
       (d) => !sidebarHidden.contains(d.path),
     )) {
-      await tester.tap(navItem(NavigationRail, d.label));
+      await tester.tap(navItem(d.label));
       await tester.pumpAndSettle();
       expect(appBarTitle(d.label), findsOneWidget, reason: d.label);
-      expect(
-        tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex,
-        appDestinations.indexOf(d),
-      );
+      expect(selectedSection(tester), appDestinations.indexOf(d));
     }
   });
 
-  testWidgets('medium window: compact sidebar with labels', (tester) async {
+  testWidgets('medium window: the floating panel with labels', (tester) async {
     await pumpApp(tester, size: medium);
 
-    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.extended, isFalse);
-    expect(rail.labelType, NavigationRailLabelType.all);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
 
-    await tester.tap(navItem(NavigationRail, 'Study plan'));
+    await tester.tap(navItem('Study plan'));
     await tester.pumpAndSettle();
     expect(appBarTitle('Study plan'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('small window: bottom navigation reaches every section', (
+  testWidgets('small window: the floating panel reaches every section', (
     tester,
   ) async {
     await pumpApp(tester, size: small);
 
-    expect(find.byType(NavigationRail), findsNothing);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
 
-    for (final d in appDestinations.reversed) {
-      await tester.tap(navItem(NavigationBar, d.label));
+    for (final d in appDestinations.reversed.where(
+      (d) => !sidebarHidden.contains(d.path),
+    )) {
+      await tester.tap(navItem(d.label));
       await tester.pumpAndSettle();
       expect(appBarTitle(d.label), findsOneWidget, reason: d.label);
     }
@@ -129,7 +130,7 @@ void main() {
 
     tester.view.physicalSize = small;
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(FloatingNavPanel), findsOneWidget);
     expect(appBarTitle('Study plan'), findsOneWidget);
   });
 
@@ -149,14 +150,11 @@ void main() {
     expect(appBarTitle('Courses'), findsOneWidget);
   });
 
-  testWidgets('short window: sidebar does not overflow', (tester) async {
+  testWidgets('short window: the panel does not overflow', (tester) async {
     await pumpApp(tester, size: const Size(800, 300));
     expect(tester.takeException(), isNull);
 
-    // The last destination is below the fold: scroll the sidebar to it.
-    final plan = navItem(NavigationRail, 'Study plan');
-    await tester.ensureVisible(plan);
-    await tester.pumpAndSettle();
+    final plan = navItem('Study plan');
     await tester.tap(plan);
     await tester.pumpAndSettle();
     expect(appBarTitle('Study plan'), findsOneWidget);
@@ -351,7 +349,7 @@ void main() {
     );
     expect(canvas.onPressed, isNull);
 
-    expect(navItem(NavigationRail, 'Sources'), findsNothing);
+    expect(navItem('Sources'), findsNothing);
 
     // Each source opens its own page, inside Courses, with a way back.
     await tester.tap(find.text('Connect').first);
@@ -360,7 +358,7 @@ void main() {
     expect(find.text('Moodle address'), findsOneWidget);
     expect(find.text('Watched folders'), findsNothing);
     expect(
-      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      selectedSection(tester),
       appDestinations.indexWhere((d) => d.path == '/courses'),
     );
     await tester.tap(find.byType(BackButton));
@@ -376,7 +374,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(appBarTitle('Courses'), findsOneWidget);
 
-    await tester.tap(navItem(NavigationRail, 'Today'));
+    await tester.tap(navItem('Today'));
     await tester.pumpAndSettle();
     expect(find.text('Lecture sources', skipOffstage: true), findsNothing);
   });
