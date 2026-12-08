@@ -19,16 +19,10 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_KEY
         sync: false
+      # Google Gemini's free tier: no Anthropic credits are used (#413). To use Claude again, set
+      # `claude`, add ANTHROPIC_API_KEY (sync: false) and the CLAUDE_*_MODEL settings.
       - key: LLM_PROFILE
-        value: claude
-      - key: CLAUDE_FAST_MODEL
-        value: claude-haiku-5-5
-      - key: CLAUDE_STANDARD_MODEL
-        value: claude-haiku-5-5
-      - key: CLAUDE_PREMIUM_MODEL
-        value: claude-haiku-5-5
-      - key: ANTHROPIC_API_KEY
-        sync: false
+        value: free
       - key: GEMINI_API_KEY
         sync: false
       - key: TRANSCRIPTION_API_KEY
